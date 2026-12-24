@@ -35,6 +35,10 @@ export class CameraRig {
     this.want = on ? 1 : 0;
     if (instant) this.blend = this.want;
   }
+  /** 1 on the title screen, 0 once the whole board is in view. */
+  get closeness(): number { return 1 - ease(this.blend); }
+  /** How far the camera is from what it is looking at. */
+  get subject(): number { return this.now.pos.distanceTo(this.now.look); }
   shake(amount: number): void { this.trauma = Math.min(1.1, Math.max(this.trauma, amount)); }
 
   /** Turns a screen-space direction (x right, y up) into board x/z. */
@@ -50,7 +54,7 @@ export class CameraRig {
       : new THREE.Vector3(0, Math.sin(pitch), Math.cos(pitch));
     const free = { w: (this.w - ins.left - ins.right) / this.w, h: (this.h - ins.top - ins.bottom) / this.h };
     const corners: THREE.Vector3[] = [];
-    for (const x of [-HALF_W - 0.8, HALF_W + 0.8]) for (const z of [-HALF_D - 0.8, HALF_D + 0.8]) {
+    for (const x of [-HALF_W - 0.95, HALF_W + 0.95]) for (const z of [-HALF_D - 0.95, HALF_D + 0.95]) {
       corners.push(new THREE.Vector3(x, -1.2, z), new THREE.Vector3(x, 0.6, z));
     }
     const v = new THREE.Vector3();

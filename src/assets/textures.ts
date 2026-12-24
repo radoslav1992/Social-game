@@ -20,49 +20,163 @@ function asMap(c: HTMLCanvasElement): THREE.CanvasTexture {
   return t;
 }
 
-export function woodTexture(): THREE.CanvasTexture {
-  const [c, x] = canvas(1024, 256);
-  const rnd = seeded(7);
-  x.fillStyle = '#C68B59';
-  x.fillRect(0, 0, 1024, 256);
-  for (let i = 0; i < 70; i++) {
-    const y = rnd() * 256;
-    const amp = 2 + rnd() * 7;
-    const ph = rnd() * 6;
-    x.strokeStyle = rnd() > 0.5 ? `rgba(120,70,35,${0.08 + rnd() * 0.16})` : `rgba(255,214,164,${0.08 + rnd() * 0.14})`;
-    x.lineWidth = 1 + rnd() * 4;
-    x.beginPath();
-    for (let px = 0; px <= 1024; px += 32) x.lineTo(px, y + Math.sin((px / 1024) * Math.PI * 4 + ph) * amp);
-    x.stroke();
-  }
-  return asMap(c);
-}
-
-/** Moulded play-mat: soft tone blotches with a faint grid of embossed dots. */
-export function matTexture(): THREE.CanvasTexture {
-  const [c, x] = canvas(512, 512);
-  const rnd = seeded(21);
-  x.fillStyle = '#7ED4AD';
-  x.fillRect(0, 0, 512, 512);
-  for (let i = 0; i < 26; i++) {
-    const [px, py, r] = [rnd() * 512, rnd() * 512, 40 + rnd() * 90];
-    const tone = rnd() > 0.5 ? '148,226,190' : '104,196,154';
-    for (const ox of [-512, 0, 512]) for (const oy of [-512, 0, 512]) {
-      const gr = x.createRadialGradient(px + ox, py + oy, 0, px + ox, py + oy, r);
-      gr.addColorStop(0, `rgba(${tone},.4)`);
-      gr.addColorStop(1, `rgba(${tone},0)`);
-      x.fillStyle = gr;
-      x.fillRect(0, 0, 512, 512);
+/** Repeating value noise with its own cell count per axis, 0 to 1. */
+function noise(size: number, cx: number, cy: number, rnd: () => number): Float32Array {
+  const grid = Float32Array.from({ length: cx * cy }, rnd);
+  const out = new Float32Array(size * size);
+  const fade = (t: number): number => t * t * (3 - 2 * t);
+  for (let y = 0; y < size; y++) {
+    const fy = (y / size) * cy;
+    const y0 = Math.floor(fy);
+    const ty = fade(fy - y0);
+    const [r0, r1] = [(y0 % cy) * cx, ((y0 + 1) % cy) * cx];
+    for (let x = 0; x < size; x++) {
+      const fx = (x / size) * cx;
+      const x0 = Math.floor(fx);
+      const tx = fade(fx - x0);
+      const x1 = (x0 + 1) % cx;
+      const top = grid[r0 + x0] + (grid[r0 + x1] - grid[r0 + x0]) * tx;
+      out[y * size + x] = top + (grid[r1 + x0] + (grid[r1 + x1] - grid[r1 + x0]) * tx - top) * ty;
     }
   }
-  for (let i = 0; i < 8; i++) for (let j = 0; j < 8; j++) {
-    const [px, py] = [i * 64 + 32, j * 64 + 32];
-    x.fillStyle = 'rgba(66,150,112,.28)';
-    x.beginPath(); x.arc(px, py + 2, 7, 0, 7); x.fill();
-    x.fillStyle = 'rgba(166,236,204,.75)';
-    x.beginPath(); x.arc(px, py - 1, 6, 0, 7); x.fill();
+  return out;
+}
+
+let grain: THREE.DataTexture | null = null;
+/** Four tiling height patterns in one image: wood grain, brushed metal, fibres, and lumps with pits. */
+export function grainTexture(): THREE.DataTexture {
+  if (grain) return grain;
+  const S = 512;
+  const rnd = seeded(97);
+  const N = (cx: number, cy: number): Float32Array => noise(S, cx, cy, rnd);
+  const [w1, w2, w3, pores] = [N(3, 26), N(5, 90), N(10, 240), N(14, 190)];
+  const [b1, b2] = [N(5, 256), N(22, 256)];
+  const [l1, l2, l3] = [N(9, 9), N(26, 26), N(90, 90)];
+
+  const fibre = new Float32Array(S * S).fill(0.36);
+  for (let i = 0; i < 17000; i++) {
+    let [x, y] = [rnd() * S, rnd() * S];
+    const a = rnd() * 6.283;
+    const tone = 0.25 + rnd() * 0.75;
+    for (let k = 0; k < 9; k++) {
+      fibre[(Math.floor(y) & (S - 1)) * S + (Math.floor(x) & (S - 1))] = tone * (0.6 + k * 0.05);
+      x += Math.cos(a);
+      y += Math.sin(a);
+    }
   }
-  return asMap(c);
+  const data = new Uint8Array(S * S * 4);
+  const byte = (v: number): number => Math.max(0, Math.min(255, v * 255));
+  for (let i = 0; i < S * S; i++) {
+    data[i * 4] = byte(0.12 + w1[i] * 0.36 + w2[i] * 0.28 + w3[i] * 0.2 - (pores[i] > 0.76 ? (pores[i] - 0.76) * 1.6 : 0));
+    data[i * 4 + 1] = byte(0.5 + (b1[i] - 0.5) * 0.7 + (b2[i] - 0.5) * 0.4);
+    data[i * 4 + 2] = byte(fibre[i]);
+    data[i * 4 + 3] = byte(0.5 + (l1[i] - 0.5) * 0.45 + (l2[i] - 0.5) * 0.35 + (l3[i] - 0.5) * 0.45 - (l3[i] < 0.16 ? 0.22 : 0));
+  }
+  grain = new THREE.DataTexture(data, S, S);
+  grain.wrapS = grain.wrapT = THREE.RepeatWrapping;
+  grain.magFilter = THREE.LinearFilter;
+  grain.minFilter = THREE.LinearMipmapLinearFilter;
+  grain.generateMipmaps = true;
+  grain.anisotropy = 8;
+  grain.needsUpdate = true;
+  return grain;
+}
+
+export interface Spot { x: number; z: number; r: number }
+/**
+ * The whole lawn in one picture: worn grass, the sand bed under the path, and soft
+ * darkness wherever something stands. Drawn in board units.
+ */
+export function lawnTexture(halfW: number, halfD: number, route: { x: number; z: number }[], shade: Spot[]): THREE.CanvasTexture {
+  const W = 1536;
+  const k = W / (halfW * 2);
+  const [c, x] = canvas(W, Math.round(halfD * 2 * k));
+  const rnd = seeded(21);
+
+  // Broad drifts of colour come from noise on a small canvas, scaled up.
+  const S = 256;
+  const [n1, n2] = [noise(S, 7, 5, rnd), noise(S, 24, 16, rnd)];
+  const [small, sx] = canvas(S, S);
+  const img = sx.createImageData(S, S);
+  for (let i = 0; i < S * S; i++) {
+    const t = Math.max(0, Math.min(1, n1[i] * 0.65 + n2[i] * 0.55 - 0.1));
+    const dry = Math.max(0, n2[i] - 0.66) * 1.5;
+    img.data.set([88 + t * 40 + dry * 90, 140 + t * 40 + dry * 24, 66 + t * 16 + dry * 26, 255], i * 4);
+  }
+  sx.putImageData(img, 0, 0);
+  x.drawImage(small, 0, 0, c.width, c.height);
+
+  x.setTransform(k, 0, 0, k, halfW * k, halfD * k);
+  const blob = (px: number, pz: number, r: number, rgb: string, a: number, core = 0): void => {
+    const g = x.createRadialGradient(px, pz, r * core, px, pz, r);
+    g.addColorStop(0, `rgba(${rgb},${a})`);
+    g.addColorStop(1, `rgba(${rgb},0)`);
+    x.fillStyle = g;
+    x.beginPath();
+    x.arc(px, pz, r, 0, 7);
+    x.fill();
+  };
+  // Trodden earth fading into the grass, then sand with a ragged edge.
+  route.forEach((p, i) => { if (i % 6 === 0) blob(p.x + (rnd() - 0.5) * 0.5, p.z + (rnd() - 0.5) * 0.5, 1.5 + rnd() * 0.35, '124,104,62', 0.3, 0.5); });
+  route.forEach((p, i) => { if (i % 2 === 0) blob(p.x + (rnd() - 0.5) * 0.22, p.z + (rnd() - 0.5) * 0.22, 1.12 + rnd() * 0.16, '150,122,82', 0.62, 0.86); });
+  for (const s of shade) blob(s.x, s.z, s.r, '20,34,16', 0.62, 0.45);
+  // A little shade along the inside of the wooden rim.
+  for (const [ax, az, bx, bz] of [[-1, 0, 1, 0], [1, 0, -1, 0], [0, -1, 0, 1], [0, 1, 0, -1]]) {
+    const g = x.createLinearGradient(ax * halfW, az * halfD, ax * halfW + bx * 0.8, az * halfD + bz * 0.8);
+    g.addColorStop(0, 'rgba(20,34,16,.55)');
+    g.addColorStop(1, 'rgba(20,34,16,0)');
+    x.fillStyle = g;
+    x.fillRect(-halfW, -halfD, halfW * 2, halfD * 2);
+  }
+  const t = asMap(c);
+  t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping;
+  return t;
+}
+
+/** The room behind the table, far out of focus: a lit window, a shelf of toys, warm walls. */
+export function roomTexture(): THREE.CanvasTexture {
+  const [W, H] = [1024, 512];
+  const [c, x] = canvas(W, H);
+  const rnd = seeded(5);
+  const wall = x.createLinearGradient(0, 0, 0, H);
+  wall.addColorStop(0, '#e9d9c0');
+  wall.addColorStop(0.46, '#d3b893');
+  wall.addColorStop(0.56, '#8a6547');
+  wall.addColorStop(1, '#3b281b');
+  x.fillStyle = wall;
+  x.fillRect(0, 0, W, H);
+  const glow = (px: number, py: number, rx: number, ry: number, rgb: string, a: number, core = 0): void => {
+    // Drawn three times so the picture joins up where it wraps.
+    for (const o of [-W, 0, W]) {
+      x.save();
+      x.translate(px + o, py);
+      x.scale(rx, ry);
+      const g = x.createRadialGradient(0, 0, core, 0, 0, 1);
+      g.addColorStop(0, `rgba(${rgb},${a})`);
+      g.addColorStop(1, `rgba(${rgb},0)`);
+      x.fillStyle = g;
+      x.fillRect(-1, -1, 2, 2);
+      x.restore();
+    }
+  };
+  glow(40, 210, 190, 170, '255,244,214', 0.95);
+  for (const [px, py] of [[8, 190], [66, 190], [8, 244], [66, 244]]) glow(px, py, 36, 34, '255,253,240', 0.95, 0.5);
+  const toys = ['226,92,84', '242,190,58', '74,130,214', '92,170,120', '236,226,204', '168,120,206'];
+  for (let i = 0; i < 46; i++) glow(130 + i * 9.5 + rnd() * 6, 250 - rnd() * 15, 8 + rnd() * 9, 9 + rnd() * 12, toys[Math.floor(rnd() * toys.length)], 0.8, 0.45);
+  glow(330, 272, 330, 9, '74,46,28', 0.85, 0.3);
+  const t = asMap(c);
+  t.mapping = THREE.EquirectangularReflectionMapping;
+  return t;
+}
+
+/** A soft round shadow for things that move. */
+export function contactTexture(): THREE.CanvasTexture {
+  const [c, x] = canvas(64, 64);
+  const g = x.createRadialGradient(32, 32, 0, 32, 32, 32);
+  for (const [at, a] of [[0, 0.8], [0.4, 0.55], [0.75, 0.14], [1, 0]]) g.addColorStop(at, `rgba(255,255,255,${a})`);
+  x.fillStyle = g;
+  x.fillRect(0, 0, 64, 64);
+  return new THREE.CanvasTexture(c);
 }
 
 /** Cells of the 8x8 sprite atlas. 0-9 are the digits. */
@@ -77,7 +191,7 @@ export function spriteAtlas(): THREE.CanvasTexture {
     draw();
     x.restore();
   };
-  const ink = '#27335A';
+  const ink = '#2E1F16';
   const text = (s: string) => (): void => {
     x.font = "900 104px 'Grandstander Variable', 'Arial Rounded MT Bold', sans-serif";
     x.textAlign = 'center';

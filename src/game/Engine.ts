@@ -1,9 +1,13 @@
 import * as THREE from 'three';
 import type { AudioEngine } from '../audio/AudioEngine';
 import { PALETTE, START_GOLD, START_LIVES, TOWERS, type HeroId, type SkinId, type TowerKind } from './config';
+import { PHONE } from './device';
+import { roomTexture } from '../assets/textures';
 import { CameraRig, type Insets } from './CameraRig';
+import { Contacts } from './Contacts';
 import { Enemies } from './Enemies';
 import { Hero } from './Hero';
+import { Lens } from './Lens';
 import { GameMap, MENU_SPOT, PADS } from './Map';
 import { Particles } from './Particles';
 import { Powerups } from './Powerups';
@@ -32,6 +36,7 @@ export class Engine {
   readonly rig = new CameraRig();
   readonly map = new GameMap();
   readonly particles = new Particles();
+  readonly contacts = new Contacts();
   readonly audio: AudioEngine;
   readonly waves = new WaveManager(this);
   readonly enemies = new Enemies(this);
@@ -56,6 +61,7 @@ export class Engine {
   private last = 0;
   private ratio: number;
   private slowFor = 0;
+  private lens: Lens | null = null;
   private lookYaw = 0.42;
 
   constructor(canvas: HTMLCanvasElement, audio: AudioEngine, insets: () => Insets) {
@@ -69,57 +75,62 @@ export class Engine {
     this.renderer.toneMappingExposure = 1.0;
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
-    this.scene.background = new THREE.Color(PALETTE.sky);
+    this.scene.background = roomTexture();
     this.light(this.scene, true);
 
     const disc = new THREE.Mesh(new THREE.CircleGeometry(1, 64).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.2, depthWrite: false }));
     const edge = new THREE.RingGeometry(0.965, 1, 72).rotateX(-Math.PI / 2);
-    const rim = new THREE.Mesh(edge, new THREE.MeshBasicMaterial({ color: PALETTE.blue, transparent: true, opacity: 0.95, depthWrite: false }));
-    this.rangeNext = new THREE.Mesh(edge, new THREE.MeshBasicMaterial({ color: PALETTE.yellow, transparent: true, opacity: 0.95, depthWrite: false }));
+    const rim = new THREE.Mesh(edge, new THREE.MeshBasicMaterial({ color: PALETTE.markBlue, transparent: true, opacity: 0.95, depthWrite: false }));
+    this.rangeNext = new THREE.Mesh(edge, new THREE.MeshBasicMaterial({ color: PALETTE.markGold, transparent: true, opacity: 0.95, depthWrite: false }));
     disc.renderOrder = 2;
     rim.renderOrder = this.rangeNext.renderOrder = 3;
     this.range.add(disc, rim, this.rangeNext);
     this.range.visible = false;
     this.range.position.y = 0.19;
 
-    this.scene.add(this.map.group, this.towers.group, this.enemies.group, this.projectiles.group, this.hero.group, this.powerups.group, this.particles.group, this.range);
+    this.scene.add(this.map.group, this.towers.group, this.enemies.group, this.projectiles.group, this.hero.group, this.powerups.group, this.contacts.mesh, this.particles.group, this.range);
+    // Phones keep the plain picture, which spares the battery. Others lose it if they cannot keep up.
+    if (!PHONE) this.lens = new Lens(this.renderer);
     this.toMenu(true);
     window.addEventListener('resize', () => this.resize());
   }
 
-  /** Key, fill and rim lights, a hemisphere fill, and softbox reflections for the vinyl gloss. */
+  /** One tall window for the main light, and a small model of the room to fill the shade and reflect in the metal. */
   private light(scene: THREE.Scene, shadows: boolean): void {
-    const key = new THREE.DirectionalLight(0xfff1dc, 2.15);
-    key.position.set(-9, 21, 10);
+    const sun = new THREE.DirectionalLight(0xffe6c4, 3.1);
+    sun.position.set(-13, 19, 10.5);
     if (shadows) {
-      key.castShadow = true;
-      const size = matchMedia('(pointer: coarse)').matches ? 1024 : 2048;
-      key.shadow.mapSize.set(size, size);
-      Object.assign(key.shadow.camera, { left: -18, right: 18, top: 15, bottom: -15, near: 2, far: 50 });
-      key.shadow.bias = -0.0006;
-      key.shadow.normalBias = 0.06;
-      key.shadow.radius = 4;
+      sun.castShadow = true;
+      const size = PHONE ? 1536 : 2048;
+      sun.shadow.mapSize.set(size, size);
+      Object.assign(sun.shadow.camera, { left: -16.5, right: 16.5, top: 13.5, bottom: -13.5, near: 2, far: 50 });
+      sun.shadow.bias = -0.0005;
+      sun.shadow.normalBias = 0.05;
+      sun.shadow.radius = 3;
     }
-    const fill = new THREE.DirectionalLight(0xfff6ea, 0.75);
-    fill.position.set(14, 10, 8);
-    const rim = new THREE.DirectionalLight(0xffffff, 0.8);
-    rim.position.set(4, 9, -16);
-    scene.add(key, fill, rim, new THREE.HemisphereLight(0xffffff, 0xf0dcc0, 1.15));
+    const back = new THREE.DirectionalLight(0xbcd4ff, 0.55);
+    back.position.set(9, 8, -15);
+    scene.add(sun, back);
 
-    const studio = new THREE.Scene();
-    studio.background = new THREE.Color(0xb4b4b4);
-    const box = (x: number, y: number, z: number, w: number, h: number, power: number): void => {
-      const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ color: new THREE.Color(power, power, power), side: THREE.DoubleSide }));
+    const room = new THREE.Scene();
+    room.background = new THREE.Color(0.34, 0.31, 0.28);
+    const panel = (x: number, y: number, z: number, w: number, h: number, r: number, g: number, b: number): void => {
+      const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ color: new THREE.Color(r, g, b), side: THREE.DoubleSide }));
       m.position.set(x, y, z);
       m.lookAt(0, 0, 0);
-      studio.add(m);
+      room.add(m);
     };
-    box(-6, 8, 5, 6, 5, 7);
-    box(8, 5, 3, 3, 7, 3);
-    box(0, 5, -9, 9, 2, 4);
+    panel(0, 9, 0, 22, 22, 0.75, 0.72, 0.68);
+    panel(0, -7, 0, 30, 30, 0.3, 0.19, 0.12);
+    // The window, in four panes.
+    for (const [x, y] of [[-1, 0], [1, 0], [-1, 1], [1, 1]]) panel(-7.5 + x * 1.15, 4.6 + y * 3, 6.5 + x * 1.3, 2.9, 2.6, 15, 14, 12.4);
+    panel(9, 3.5, 2, 2.4, 5, 3.4, 2.5, 1.6);
+    panel(1, 4, -10, 9, 1.6, 2.2, 2.4, 2.9);
+    // A pale wall behind the camera, so that brass facing us has something to shine with.
+    panel(4, 3.5, 11, 13, 7, 1.15, 1.05, 0.92);
     const pmrem = new THREE.PMREMGenerator(this.renderer);
-    scene.environment = pmrem.fromScene(studio, 0.03).texture;
-    scene.environmentIntensity = 0.32;
+    scene.environment = pmrem.fromScene(room, 0.02).texture;
+    scene.environmentIntensity = 0.82;
     pmrem.dispose();
   }
 
@@ -213,7 +224,7 @@ export class Engine {
     this.map.hit();
     this.rig.shake(boss ? 0.9 : 0.3);
     this.audio.play('leak');
-    this.particles.confetti(this.map.core.x, 1.6, this.map.core.z, 10, PALETTE.coral);
+    this.particles.confetti(this.map.core.x, 1.6, this.map.core.z, 10, PALETTE.red);
     if (this.lives > 0) return;
     this.mode = 'lost';
     this.audio.stopBeat();
@@ -316,12 +327,16 @@ export class Engine {
     this.rig.update(real, this.time);
     this.hero.draw(this.time, this.paused ? 0 : real);
     this.particles.beginDraw();
+    this.contacts.begin();
+    this.contacts.add(this.hero.x, 0.15, this.hero.z, 0.95, this.hero.height);
     this.enemies.draw(this.time);
     this.towers.draw(this.time, this.rig.camera.matrixWorldInverse);
     this.projectiles.draw();
+    this.contacts.end();
     this.particles.endDraw();
     this.beat();
-    this.renderer.render(this.scene, this.rig.camera);
+    if (this.lens) this.lens.render(this.scene, this.rig.camera, this.particles.group, this.rig.closeness, this.rig.subject);
+    else this.renderer.render(this.scene, this.rig.camera);
     this.events.emit('frame');
   }
 
@@ -332,12 +347,18 @@ export class Engine {
     this.audio.update(!this.paused, boss ? Math.max(boss.dist / this.map.path.length, 1 - boss.hp / boss.maxHp) : 0);
   }
 
-  /** Drops render resolution a notch when a device cannot hold about 50 FPS for two seconds. */
+  /** When a device cannot hold about 50 FPS for two seconds, gives up some sharpness, then the camera effects, then more sharpness. */
   private adapt(dt: number): void {
-    if (dt > 0.25 || this.ratio <= 1) return;
-    this.slowFor = dt > 0.0205 ? this.slowFor + dt : Math.max(0, this.slowFor - dt * 2);
+    if (this.ratio <= 1 && !this.lens) return;
+    // Capped, so that coming back to a hidden tab does not count as one very slow frame.
+    this.slowFor = dt > 0.0205 ? this.slowFor + Math.min(dt, 0.25) : Math.max(0, this.slowFor - dt * 2);
     if (this.slowFor < 2) return;
     this.slowFor = 0;
+    if (this.lens && this.ratio <= 1.5) {
+      this.lens.dispose();
+      this.lens = null;
+      return;
+    }
     this.ratio = Math.max(1, this.ratio - 0.25);
     this.renderer.setPixelRatio(this.ratio); // the layout is unchanged, so no 'resize' event
   }

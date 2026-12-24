@@ -59,8 +59,8 @@ async function boot(): Promise<void> {
   const heroArt = {} as Record<HeroId, string>;
   const skinArt = {} as Record<SkinId, string>;
   const towerArt = {} as Record<SkinId, Record<TowerKind, string>>;
-  const bgs = ['#FFD3D3', '#CFE3FF', '#FFF0B3'];
-  const towerShots = (skin: SkinId): Generator<string> => engine.portraits(TOWER_ORDER.map((k) => ({ group: towerModel(k, 0, skin).group, bg: '#D8F3E6' })));
+  const bgs = ['#EFC3AE', '#BBD2E6', '#F1DCA0'];
+  const towerShots = (skin: SkinId): Generator<string> => engine.portraits(TOWER_ORDER.map((k) => ({ group: towerModel(k, 0, skin).group, bg: '#CFDDB4' })));
   const byTower = (urls: string[]): Record<TowerKind, string> => Object.fromEntries(urls.map((u, i) => [TOWER_ORDER[i], u])) as Record<TowerKind, string>;
   const towerThumbs = (skin: SkinId): Record<TowerKind, string> => (towerArt[skin] ??= byTower([...towerShots(skin)]));
   const drawAll = async (shots: Generator<string>): Promise<string[]> => {
@@ -69,21 +69,22 @@ async function boot(): Promise<void> {
     return urls;
   };
   (await drawAll(engine.portraits(HERO_ORDER.map((id, i) => ({ group: heroModel(id).group, bg: bgs[i], yaw: 0.35 }))))).forEach((u, i) => { heroArt[HERO_ORDER[i]] = u; });
-  (await drawAll(engine.portraits(SKIN_ORDER.map((s) => ({ group: towerModel('cannon', 2, s).group, bg: '#D8F3E6' }))))).forEach((u, i) => { skinArt[SKIN_ORDER[i]] = u; });
+  (await drawAll(engine.portraits(SKIN_ORDER.map((s) => ({ group: towerModel('cannon', 2, s).group, bg: '#CFDDB4' }))))).forEach((u, i) => { skinArt[SKIN_ORDER[i]] = u; });
   await waited;
   let skin = session.profile.skin;
   towerArt[skin] = byTower(await drawAll(towerShots(skin)));
 
   // ---- UI ----
   const ui = $(document, '#ui');
+  ui.before(html('<div class="vignette"></div>'));
   const notes = html('<div class="absolute inset-x-0 top-[24%] grid justify-items-center gap-2 px-4" aria-live="polite"></div>');
   const toast = (text: string): void => {
-    const t = html(`<div class="toast rounded-2xl border-[3px] border-ink bg-white px-4 pt-2 pb-1.5 text-center font-extrabold">${text}</div>`);
+    const t = html(`<div class="toast card px-4 pt-2 pb-1.5 text-center font-extrabold">${text}</div>`);
     notes.replaceChildren(t);
     setTimeout(() => t.remove(), 2400);
   };
   const banner = (text: string, color: string): void => {
-    const t = html(`<div class="banner rounded-2xl border-[3px] border-ink px-6 pt-3 pb-2 text-3xl font-black sm:text-5xl" style="background:${color}">${text}</div>`);
+    const t = html(`<div class="banner rounded-2xl px-6 pt-3 pb-2 text-3xl font-black sm:text-5xl" style="--c:${color}">${text}</div>`);
     notes.replaceChildren(t);
     setTimeout(() => t.remove(), 2100);
   };
@@ -110,7 +111,7 @@ async function boot(): Promise<void> {
 
   const pauseModal = new Modal('Paused');
   pauseModal.el.style.width = 'min(92vw, 380px)';
-  pauseModal.body.append(html(`<div class="grid gap-3"><button class="btn !bg-mint" data-a="resume">Resume</button>
+  pauseModal.body.append(html(`<div class="grid gap-3"><button class="btn c-mint" data-a="resume">Resume</button>
     <button class="btn" data-a="shop">Store</button><button class="btn" data-a="quit">Leave battle</button></div>`));
   const pause = (): void => {
     if (engine.mode !== 'battle' || engine.paused) return;
@@ -183,10 +184,10 @@ async function boot(): Promise<void> {
     $(result.el, '[data-title]').textContent = won ? 'The crystal is safe' : 'The crystal broke';
     result.body.innerHTML = `
       <p class="mb-3 leading-snug">${won ? 'You cleared all ten waves.<span data-unlocked></span>' : `You held out until wave ${engine.waves.wave}. Try more slowing towers near the bends.`}</p>
-      <dl class="mb-4 grid grid-cols-[1fr_auto] items-center gap-y-1 rounded-2xl border-[3px] border-ink bg-white p-3">
+      <dl class="mb-4 grid grid-cols-[1fr_auto] items-center gap-y-1 card p-3">
         <dt>Waves cleared</dt><dd class="text-right font-extrabold">${engine.waves.cleared}</dd>
         <dt>Diamonds earned</dt><dd class="flex items-center justify-end gap-1 font-extrabold"><i class="size-5">${icon.diamond}</i><span data-earned>${session.earned}</span></dd></dl>
-      <div class="grid gap-3">${won ? '<button class="btn !bg-mint" data-a="endless">Keep going in Endless</button>' : '<button class="btn !bg-coral" data-a="retry">Try again</button>'}
+      <div class="grid gap-3">${won ? '<button class="btn c-mint" data-a="endless">Keep going in Endless</button>' : '<button class="btn c-coral" data-a="retry">Try again</button>'}
         <button class="btn" data-a="menu">Main menu</button></div>`;
     syncResult();
     setTimeout(() => result.open(), won ? 1500 : 900);
@@ -202,7 +203,7 @@ async function boot(): Promise<void> {
 
   engine.events.on('waveStart', (wave, boss) => {
     audio.play('wave');
-    banner(boss ? 'Boss wave' : `Wave ${wave}`, boss ? '#FF7F7F' : '#FFD93D');
+    banner(boss ? 'Boss wave' : `Wave ${wave}`, boss ? 'var(--color-coral)' : 'var(--color-sun)');
   });
   engine.events.on('waveCleared', (wave) => session.waveCleared(wave));
   engine.events.on('bossDown', () => { session.bossDown(); toast(`Boss down. +${DIAMONDS_PER_BOSS} diamonds`); });

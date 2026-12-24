@@ -10,6 +10,8 @@ export class Hero implements XZ {
   readonly group = new THREE.Group();
   id: HeroId = 'captain';
   x = 0; z = 0; yaw = 0;
+  /** How far off the ground, for the shadow. */
+  height = 0;
   cdQ = 0; cdE = 0;
   private vx = 0; private vz = 0;
   private cool = 0;
@@ -200,7 +202,8 @@ export class Hero implements XZ {
     const leap = this.id === 'sparky' ? dash * 2 : 0;
     const hop = Math.sin((this.hopT / 0.5) * Math.PI) * 0.6;
     const bob = Math.abs(Math.sin(this.stride)) * 0.16 * sp;
-    g.position.set(this.x, 0.1 + bob + leap + hop, this.z);
+    this.height = bob + leap + hop;
+    g.position.set(this.x, 0.1 + this.height, this.z);
     g.rotation.y = this.yaw + (this.spinT / 0.5) * Math.PI * 4;
     const breathe = Math.sin(time * 3) * 0.018 * (1 - sp);
     const sy = 1 + breathe + bob * 0.4 - (this.id === 'sparky' ? 0 : dash * 0.16) - this.swing * 0.05;

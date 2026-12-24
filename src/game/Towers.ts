@@ -158,6 +158,7 @@ export class Towers {
       const grow = backOut(Math.min(1, t.age / 0.4));
       const k = t.recoil * t.recoil;
       const { group, head } = t.model;
+      this.game.contacts.add(t.x, 0.19, t.z, 1.42 * grow);
       group.scale.set(grow * (1 + k * 0.07), grow * (1 - k * 0.1), grow * (1 + k * 0.07));
       head.rotation.y = t.yaw;
       const back = t.kind === 'tesla' ? 0 : k * 0.22;

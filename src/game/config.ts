@@ -4,15 +4,19 @@ export type HeroId = 'captain' | 'snowbot' | 'sparky';
 export type SkinId = 'classic' | 'candy' | 'arcade' | 'trophy';
 export type PowerupId = 'meteor' | 'freeze';
 
+/** The paints and metals the whole toy set shares, plus three brighter tones for markers. */
 export const PALETTE = {
-  sky: 0xddeeff,
-  mint: 0x7ed4ad,
-  wood: 0xc68b59,
-  cream: 0xfff8e7,
-  coral: 0xff6b6b,
-  yellow: 0xffd93d,
-  blue: 0x4d96ff,
-  ink: 0x27335a,
+  red: 0xd9483f,
+  yellow: 0xf0b429,
+  blue: 0x2f6fc4,
+  green: 0x3f9b63,
+  cream: 0xf3e6cb,
+  oak: 0xa9784a,
+  brass: 0xe9b653,
+  steel: 0xc4ccd6,
+  markBlue: 0x4d96ff,
+  markGold: 0xffd34d,
+  markRed: 0xff6b6b,
 } as const;
 
 export const START_GOLD = 190;

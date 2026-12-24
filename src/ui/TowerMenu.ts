@@ -83,12 +83,12 @@ export class TowerMenu {
     const card = html(`
       <div class="panel toast absolute p-3" style="width:${W}px">
         <div class="flex items-center gap-2.5">
-          <img src="${this.thumbs[t.kind]}" alt="" class="size-12 rounded-xl border-2 border-ink" draggable="false" />
+          <img src="${this.thumbs[t.kind]}" alt="" class="size-12 rounded-xl" draggable="false" />
           <div><div class="pt-0.5 text-lg font-black leading-none">${def.name}</div><div class="text-sm font-semibold">Level ${t.tier + 1} of 3</div></div>
         </div>
         <dl class="my-2.5 grid grid-cols-[1fr_auto] gap-x-3 text-sm leading-snug">${statRows(t)}</dl>
         <div class="flex gap-2">
-          ${t.next ? `<button class="btn flex-1 !bg-mint disabled:!bg-[#e4e9f2] !px-2" data-quiet data-up>${icon.up}<span class="flex items-center gap-1">Upgrade <b data-cost>${t.next.cost}</b></span></button>` : '<div class="flex-1 self-center text-sm font-bold">Fully upgraded</div>'}
+          ${t.next ? `<button class="btn flex-1 c-mint !px-2" data-quiet data-up>${icon.up}<span class="flex items-center gap-1">Upgrade <b data-cost>${t.next.cost}</b></span></button>` : '<div class="flex-1 self-center text-sm font-bold">Fully upgraded</div>'}
           <button class="btn !px-2.5" data-quiet data-sell>Sell ${t.sellValue}</button>
         </div>
       </div>`);

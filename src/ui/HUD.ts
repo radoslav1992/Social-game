@@ -17,8 +17,8 @@ export class HUD {
     this.engine = engine;
     this.session = session;
     const round = (act: string, color: string, size: string, key: string, badge = ''): string => `
-      <div class="ability-wrap"><button class="ability ${size}" style="background:${color}" data-quiet data-act="${act}"></button>
-      ${badge ? `<span class="key !bg-sun" data-count="${badge}">0</span>` : ''}
+      <div class="ability-wrap"><button class="ability ${size}" style="--c:${color}" data-quiet data-act="${act}"></button>
+      ${badge ? `<span class="key c-sun" data-count="${badge}">0</span>` : ''}
       <span class="key key-hint" style="${badge ? 'right:auto;left:-5px;' : ''}">${key}</span></div>`;
     this.el = html(`
       <div class="hud" hidden>
@@ -28,7 +28,7 @@ export class HUD {
         </div>
         <div class="flex items-start justify-center gap-2" style="grid-area:wave">
           <div class="chip justify-center !px-3 whitespace-nowrap"><span data-wave></span></div>
-          <button class="btn !bg-mint whitespace-nowrap !py-0 !min-h-[42px]" data-quiet data-act="next"><span class="pt-0.5" data-next></span></button>
+          <button class="btn c-mint whitespace-nowrap !py-0 !min-h-[42px]" data-quiet data-act="next"><span class="pt-0.5" data-next></span></button>
         </div>
         <div class="flex items-start justify-end gap-2" style="grid-area:tools">
           <button class="btn btn-square !h-[42px] !min-h-[42px] text-lg" data-act="speed" aria-label="Game speed"><span class="pt-1" data-speed>1x</span></button>
@@ -36,8 +36,8 @@ export class HUD {
           <button class="btn btn-square !h-[42px] !min-h-[42px]" data-act="pause" aria-label="Pause">${icon.pause}</button>
         </div>
         <div class="hud-actions">
-          ${round('meteor', 'var(--color-cream)', 'small', '1', 'meteor')}
-          ${round('freeze', 'var(--color-cream)', 'small', '2', 'freeze')}
+          ${round('meteor', '#f7efde', 'small', '1', 'meteor')}
+          ${round('freeze', '#f7efde', 'small', '2', 'freeze')}
           ${round('q', 'var(--color-toy)', 'big', 'Q')}
           ${round('e', 'var(--color-coral)', 'big', 'E')}
         </div>
@@ -82,7 +82,7 @@ export class HUD {
   toggleSpeed(): void {
     this.engine.speed = this.engine.speed === 1 ? 2 : 1;
     setText($(this.el, '[data-speed]'), `${this.engine.speed}x`);
-    $(this.el, '[data-act=speed]').classList.toggle('!bg-sun', this.engine.speed === 2);
+    $(this.el, '[data-act=speed]').classList.toggle('c-sun', this.engine.speed === 2);
   }
   setMuted(muted: boolean): void {
     const b = $(this.el, '[data-act=mute]');
