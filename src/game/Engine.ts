@@ -123,14 +123,15 @@ export class Engine {
     pmrem.dispose();
   }
 
-  /** Renders models to small images for the shop and build menu. Call before start(). */
-  portraits(models: { group: THREE.Object3D; bg: string; yaw?: number }[]): string[] {
+  /** Renders models to small images for the menus, one per turn so that callers can pause between them. */
+  *portraits(models: { group: THREE.Object3D; bg: string; yaw?: number }[]): Generator<string> {
     const scene = new THREE.Scene();
     this.light(scene, false);
     const cam = new THREE.PerspectiveCamera(26, 1, 0.1, 50);
-    this.renderer.setPixelRatio(1);
-    this.renderer.setSize(224, 224, false);
-    const out = models.map(({ group, bg, yaw = 0.5 }) => {
+    for (const { group, bg, yaw = 0.5 } of models) {
+      // Set every time, because the window may have been resized during a pause.
+      this.renderer.setPixelRatio(1);
+      this.renderer.setSize(224, 224, false);
       const parent = group.parent;
       scene.background = new THREE.Color(bg);
       scene.add(group);
@@ -144,11 +145,10 @@ export class Engine {
       const url = this.canvas.toDataURL('image/png');
       scene.remove(group);
       parent?.add(group);
-      return url;
-    });
+      yield url;
+    }
     scene.environment?.dispose();
     this.renderer.setPixelRatio(this.ratio);
-    return out;
   }
 
   start(): void {

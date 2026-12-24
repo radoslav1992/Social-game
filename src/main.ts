@@ -15,6 +15,7 @@ import { Account } from './ui/Account';
 import { $, clickSounds, html, Modal } from './ui/dom';
 import { HUD } from './ui/HUD';
 import { icon } from './ui/icons';
+import { Loader } from './ui/Loader';
 import { MainMenu } from './ui/MainMenu';
 import { Shop } from './ui/Shop';
 import { TouchControls } from './ui/TouchControls';
@@ -23,14 +24,18 @@ import { TowerMenu } from './ui/TowerMenu';
 const MUTE_KEY = 'toybox.muted';
 
 async function boot(): Promise<void> {
-  // The digit sprites are drawn with the display face, so it has to be ready first.
-  await document.fonts.load("900 40px 'Grandstander Variable'", '0123456789').catch(() => []);
+  // The font, the engine, then a portrait for every hero, skin and tower.
+  const loader = new Loader(2 + HERO_ORDER.length + SKIN_ORDER.length + TOWER_ORDER.length);
 
   const session = new Session(new AuthService(), new SaveService());
   const store = new StoreService(session, new SimulatedPayments());
-  // Normally answers at once. A slow server must not hold up the menu; its reply is shown when it comes.
+  // Loads alongside everything else. A slow server must not hold up the menu; its reply is shown when it comes.
   const started = session.start();
-  await Promise.race([started, new Promise((done) => setTimeout(done, 1500))]);
+  const waited = Promise.race([started, new Promise((done) => setTimeout(done, 1500))]);
+
+  // The digit sprites are drawn with the display face, so it has to be ready first.
+  await document.fonts.load("900 40px 'Grandstander Variable'", '0123456789').catch(() => []);
+  await loader.step();
 
   const root = document.documentElement;
   let touch = matchMedia('(pointer: coarse)').matches;
@@ -48,17 +53,26 @@ async function boot(): Promise<void> {
   };
   const canvas = $<HTMLCanvasElement>(document, '#game');
   const engine = new Engine(canvas, audio, insets);
+  await loader.step();
 
   // Portraits for menus, rendered once from the real models.
   const heroArt = {} as Record<HeroId, string>;
   const skinArt = {} as Record<SkinId, string>;
   const towerArt = {} as Record<SkinId, Record<TowerKind, string>>;
   const bgs = ['#FFD3D3', '#CFE3FF', '#FFF0B3'];
-  engine.portraits(HERO_ORDER.map((id, i) => ({ group: heroModel(id).group, bg: bgs[i], yaw: 0.35 }))).forEach((u, i) => { heroArt[HERO_ORDER[i]] = u; });
-  engine.portraits(SKIN_ORDER.map((s) => ({ group: towerModel('cannon', 2, s).group, bg: '#D8F3E6' }))).forEach((u, i) => { skinArt[SKIN_ORDER[i]] = u; });
-  const towerThumbs = (skin: SkinId): Record<TowerKind, string> => (towerArt[skin] ??= Object.fromEntries(
-    engine.portraits(TOWER_ORDER.map((k) => ({ group: towerModel(k, 0, skin).group, bg: '#D8F3E6' }))).map((u, i) => [TOWER_ORDER[i], u]),
-  ) as Record<TowerKind, string>);
+  const towerShots = (skin: SkinId): Generator<string> => engine.portraits(TOWER_ORDER.map((k) => ({ group: towerModel(k, 0, skin).group, bg: '#D8F3E6' })));
+  const byTower = (urls: string[]): Record<TowerKind, string> => Object.fromEntries(urls.map((u, i) => [TOWER_ORDER[i], u])) as Record<TowerKind, string>;
+  const towerThumbs = (skin: SkinId): Record<TowerKind, string> => (towerArt[skin] ??= byTower([...towerShots(skin)]));
+  const drawAll = async (shots: Generator<string>): Promise<string[]> => {
+    const urls: string[] = [];
+    for (const url of shots) { urls.push(url); await loader.step(); }
+    return urls;
+  };
+  (await drawAll(engine.portraits(HERO_ORDER.map((id, i) => ({ group: heroModel(id).group, bg: bgs[i], yaw: 0.35 }))))).forEach((u, i) => { heroArt[HERO_ORDER[i]] = u; });
+  (await drawAll(engine.portraits(SKIN_ORDER.map((s) => ({ group: towerModel('cannon', 2, s).group, bg: '#D8F3E6' }))))).forEach((u, i) => { skinArt[SKIN_ORDER[i]] = u; });
+  await waited;
+  let skin = session.profile.skin;
+  towerArt[skin] = byTower(await drawAll(towerShots(skin)));
 
   // ---- UI ----
   const ui = $(document, '#ui');
@@ -76,7 +90,7 @@ async function boot(): Promise<void> {
 
   const shop = new Shop(session, store, audio, { heroes: heroArt, skins: skinArt });
   const account = new Account(session);
-  const towerMenu = new TowerMenu(engine, towerThumbs(session.profile.skin));
+  const towerMenu = new TowerMenu(engine, towerThumbs(skin));
   const joystick = new TouchControls(engine);
 
   const usePower = (id: PowerupId): void => {
@@ -196,9 +210,8 @@ async function boot(): Promise<void> {
   engine.events.on('lost', () => showResult(false));
   engine.events.on('frame', () => { hud.update(); towerMenu.update(); });
 
-  let skin = session.profile.skin;
   session.onProblem = toast;
-  session.onChange(() => {
+  const showProfile = (): void => {
     hud.syncPowerups();
     syncResult();
     if (session.profile.skin !== skin) {
@@ -212,7 +225,9 @@ async function boot(): Promise<void> {
       engine.hero.setModel(session.profile.hero);
       hud.show(true);
     }
-  });
+  };
+  session.onChange(showProfile);
+  showProfile(); // catches a reply that arrived while the last portraits were being drawn
 
   // ---- input ----
   const held = new Set<string>();
@@ -259,11 +274,13 @@ async function boot(): Promise<void> {
 
   menu.show(true);
   engine.start();
+  await loader.finish();
   void started.then((online) => { if (!online) toast('The server could not be reached. You can play, but progress will not be saved.'); });
   if (import.meta.env.DEV) Object.assign(window, { game: engine, session });
 }
 
 boot().catch((err: unknown) => {
   console.error(err);
+  document.querySelector('#loader')?.remove();
   $(document, '#ui').append(html('<p class="panel absolute inset-x-4 top-1/3 mx-auto max-w-md p-5 text-center text-lg font-extrabold">Toybox Bastion needs WebGL 2. Turn on hardware acceleration or try another browser.</p>'));
 });
