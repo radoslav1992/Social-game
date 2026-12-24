@@ -4,7 +4,7 @@ A 3D tower defense game on a tabletop toy diorama, with a hero you steer yoursel
 
 ```sh
 npm install
-npm run dev      # also reachable from a phone on the same network
+npm run dev      # game, API and a local database, with no Cloudflare account needed
 npm run build    # type-check and bundle into dist/
 ```
 
@@ -16,4 +16,21 @@ npm run build    # type-check and bundle into dist/
 | Build, upgrade, sell | Click a pad or tower | Tap a pad or tower |
 | Pause | Esc | Pause button |
 
-Design decisions and how to connect real accounts and payments are in [NOTES.md](NOTES.md).
+## Deploy to Cloudflare
+
+One Worker serves both the game and its API, with a D1 database behind it. First time only:
+
+```sh
+npx wrangler login
+npx wrangler d1 create toybox-bastion
+```
+
+Copy the `database_id` it prints into the `DB` entry in `wrangler.jsonc` and commit it. Then, every time:
+
+```sh
+npm run deploy   # build, apply new database migrations, publish
+```
+
+The test checkout gives out free diamonds. Set `TEST_CHECKOUT` to `"false"` in `wrangler.jsonc` before balances matter.
+
+Design decisions, and what is left before taking payments, are in [NOTES.md](NOTES.md).

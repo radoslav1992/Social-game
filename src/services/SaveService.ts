@@ -1,28 +1,16 @@
-import { newProfile, storage, type Profile } from './types';
+import type { HeroId, PowerupId, SkinId } from '../game/config';
+import { api } from './api';
+import type { PlayerState } from './types';
 
-/** Profile persistence. A Supabase version is one `profiles` row per user id. */
-export interface SaveService {
-  load(userId: string): Promise<Profile>;
-  save(userId: string, profile: Profile): Promise<void>;
-  clear(userId: string): Promise<void>;
-}
+export type Equip = { kind: 'hero'; id: HeroId } | { kind: 'skin'; id: SkinId };
 
-const key = (userId: string): string => `toybox.profile.${userId}`;
-
-export class LocalSaveService implements SaveService {
-  async load(userId: string): Promise<Profile> {
-    const base = newProfile();
-    try {
-      const raw = JSON.parse(storage.get(key(userId)) ?? 'null') as Partial<Profile> | null;
-      return raw ? { ...base, ...raw, powerups: { ...base.powerups, ...raw.powerups } } : base;
-    } catch {
-      return base;
-    }
-  }
-  async save(userId: string, profile: Profile): Promise<void> {
-    storage.set(key(userId), JSON.stringify(profile));
-  }
-  async clear(userId: string): Promise<void> {
-    storage.remove(key(userId));
+/** Profile and battle progress. The server owns the numbers; this only reports what happened. */
+export class SaveService {
+  load(): Promise<PlayerState> { return api('me'); }
+  equip(item: Equip): Promise<PlayerState> { return api('equip', item); }
+  usePowerup(id: PowerupId): Promise<PlayerState> { return api('powerups/use', { id }); }
+  startRun(): Promise<PlayerState & { runId: string }> { return api('runs', {}); }
+  reportRun(runId: string, cleared: number, bosses: number): Promise<PlayerState & { earned: number }> {
+    return api(`runs/${runId}`, { cleared, bosses });
   }
 }

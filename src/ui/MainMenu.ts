@@ -1,6 +1,6 @@
 import { HEROES, HERO_ORDER, type HeroId } from '../game/config';
 import type { Session } from '../services/Session';
-import { HERO_PRICES } from '../services/StoreService';
+import { HERO_PRICES } from '../services/catalog';
 import { $, esc, html } from './dom';
 import { icon } from './icons';
 
@@ -49,7 +49,7 @@ export class MainMenu {
       case 'unlock': this.actions.unlock(this.shown); break;
       case 'hero': {
         const id = b.dataset.id as HeroId;
-        if (this.session.profile.heroes.includes(id)) this.session.update((p) => { p.hero = id; });
+        if (this.session.profile.heroes.includes(id)) this.session.equip({ kind: 'hero', id });
         else { this.shown = id; this.actions.preview(id); this.render(); }
         $(this.el, `[data-id=${id}]`).focus({ preventScroll: true });
       }

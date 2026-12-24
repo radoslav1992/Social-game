@@ -20,20 +20,21 @@
 - `src/assets/Toy.ts` merges primitives into one mesh per model, with colour and finish stored per vertex so nearly every toy shares one material. Enemies and projectiles are instanced. Particles, digits, health bars and lightning share two sprite batches.
 - If a device cannot hold about 50 FPS for two seconds, render resolution drops a step (never below 1x).
 
-## Connecting real services
+## Backend
 
-`src/main.ts` constructs the three implementations to replace:
+`worker/` holds the API, `migrations/` the database schema. The Worker imports prices and wave data from `src/services/catalog.ts` and `src/game/config.ts`, so the two sides cannot disagree.
 
-| Interface | Now | Replace with |
-|---|---|---|
-| `AuthService` | `LocalAuthService` | Supabase Auth |
-| `SaveService` | `LocalSaveService` | A `profiles` row per user with row-level security |
-| `PaymentProvider` | `SimulatedPayments` | Stripe Checkout or Lemon Squeezy |
+- **Guests** get a database row the first time they do something worth saving. Registering turns that row into the account, which carries progress over. Signing in to a different account leaves the guest's progress on the device for later.
+- **Sessions** are random tokens in HttpOnly cookies, valid for 30 days (a year for guests). The database keeps only their hashes.
+- **Passwords** never leave the browser. It runs 600,000 rounds of PBKDF2 and sends the result, which the Worker salts and hashes again. The slow part runs in the browser because the Workers free plan allows 10 ms of CPU per request. The cost is that the server cannot check password length itself.
+- **Purchases** are single conditional updates, so simultaneous requests cannot overspend or buy twice.
+- **Battle rewards** are calculated by the server. The battle itself runs in the browser, so the server checks reported waves against the shortest time they could take. A script can still claim waves at that pace; stopping that would mean simulating battles on the server.
+- **One battle at a time** earns diamonds per player. Starting another, in a second tab for example, ends rewards for the first.
+- **Offline**, the game is playable but nothing is saved.
+- **Wrangler** and version 1 of Cloudflare's Vite plugin are used. Version 2 needs the newer `cf` tool, and `cf migrate` converts the config if you want to switch.
 
-Before taking real money:
+## Before launch
 
-- Grant diamonds on a server, from the payment provider's webhook. At present the browser owns the balance, so a player can edit it.
-- Do the same for spending, or a tampered client can unlock everything.
-- A hosted checkout redirects away and back, so `confirm` needs to run on return.
-
-Local accounts exist only on the device. Passwords are stored as salted PBKDF2 hashes, which requires https or localhost; on a plain http address (such as a phone on your network) registration is refused and guest play still works.
+- **Payments.** Create a Stripe Checkout or Lemon Squeezy session in `createOrder` (`worker/player.ts`), add a webhook route that verifies the provider's signature and marks the order paid, and replace `SimulatedPayments` in the client.
+- **Password reset and email verification** need an email-sending service, so neither exists yet. A player who forgets their password cannot get back in.
+- **Account deletion** has no button yet. Deleting a `users` row removes everything linked to it.

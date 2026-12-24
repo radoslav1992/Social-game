@@ -2,14 +2,15 @@ import './ui/style.css';
 import { AudioEngine } from './audio/AudioEngine';
 import { heroModel } from './assets/heroes';
 import { towerModel } from './assets/towers';
-import { DIAMONDS_FIRST_WIN, DIAMONDS_PER_BOSS, DIAMONDS_PER_WAVE, HERO_ORDER, TOWER_ORDER, type HeroId, type PowerupId, type SkinId, type TowerKind } from './game/config';
+import { DIAMONDS_PER_BOSS, HERO_ORDER, TOWER_ORDER, type HeroId, type PowerupId, type SkinId, type TowerKind } from './game/config';
 import type { Insets } from './game/CameraRig';
 import { Engine } from './game/Engine';
-import { LocalAuthService } from './services/AuthService';
-import { LocalSaveService } from './services/SaveService';
+import { AuthService } from './services/AuthService';
+import { SaveService } from './services/SaveService';
 import { Session } from './services/Session';
-import { POWERUPS, SimulatedPayments, SKIN_ORDER, StoreService } from './services/StoreService';
-import { storage } from './services/types';
+import { POWERUPS, SKIN_ORDER } from './services/catalog';
+import { storage } from './services/storage';
+import { SimulatedPayments, StoreService } from './services/StoreService';
 import { Account } from './ui/Account';
 import { $, clickSounds, html, Modal } from './ui/dom';
 import { HUD } from './ui/HUD';
@@ -25,10 +26,9 @@ async function boot(): Promise<void> {
   // The digit sprites are drawn with the display face, so it has to be ready first.
   await document.fonts.load("900 40px 'Grandstander Variable'", '0123456789').catch(() => []);
 
-  // Swap these three lines for Supabase, Stripe or Lemon Squeezy implementations.
-  const session = new Session(new LocalAuthService(), new LocalSaveService());
+  const session = new Session(new AuthService(), new SaveService());
   const store = new StoreService(session, new SimulatedPayments());
-  await session.start();
+  const online = await session.start();
 
   const root = document.documentElement;
   let touch = matchMedia('(pointer: coarse)').matches;
@@ -83,7 +83,7 @@ async function boot(): Promise<void> {
       openShop('powerups', `You are out of ${POWERUPS[id].name}. The battle is paused while you shop.`);
       return;
     }
-    if (id === 'meteor' ? engine.powerups.meteor() : engine.powerups.freeze()) session.update((p) => { p.powerups[id]--; });
+    if (id === 'meteor' ? engine.powerups.meteor() : engine.powerups.freeze()) session.usePowerup(id);
     else { audio.play('deny'); toast('No enemies on the board yet.'); }
   };
   const toggleMute = (): void => {
@@ -125,8 +125,10 @@ async function boot(): Promise<void> {
     play: (endless) => startBattle(endless),
     preview: (id) => { if (engine.mode === 'menu' && engine.hero.id !== id) engine.hero.setModel(id); },
     unlock: (id) => {
-      if (store.buyHero(id)) audio.play('buy');
-      else { audio.play('deny'); shop.open('diamonds', 'You need more diamonds for that hero. Earn them by clearing waves, or pick up a pack.'); }
+      store.buyHero(id).then((ok) => {
+        audio.play(ok ? 'buy' : 'deny');
+        if (!ok) shop.open('diamonds', 'You need more diamonds for that hero. Earn them by clearing waves, or pick up a pack.');
+      }, (e: Error) => { audio.play('deny'); toast(e.message); });
     },
     shop: () => shop.open(),
     diamonds: () => shop.open('diamonds'),
@@ -135,10 +137,8 @@ async function boot(): Promise<void> {
   ui.append(joystick.el, hud.el, towerMenu.el, menu.el, notes);
 
   // ---- flow ----
-  let earned = 0;
-  const award = (n: number): void => { earned += n; session.update((p) => { p.diamonds += n; }); };
   const startBattle = (endless: boolean): void => {
-    earned = 0;
+    session.startBattle();
     engine.startBattle(session.profile.hero, session.profile.skin, endless);
     menu.show(false);
     hud.show(true);
@@ -163,7 +163,7 @@ async function boot(): Promise<void> {
       <p class="mb-3 leading-snug">${won ? 'You cleared all ten waves. Endless Mode is unlocked.' : `You held out until wave ${engine.waves.wave}. Try more slowing towers near the bends.`}</p>
       <dl class="mb-4 grid grid-cols-[1fr_auto] items-center gap-y-1 rounded-2xl border-[3px] border-ink bg-white p-3">
         <dt>Waves cleared</dt><dd class="text-right font-extrabold">${cleared}</dd>
-        <dt>Diamonds earned</dt><dd class="flex items-center justify-end gap-1 font-extrabold"><i class="size-5">${icon.diamond}</i>${earned}</dd></dl>
+        <dt>Diamonds earned</dt><dd class="flex items-center justify-end gap-1 font-extrabold"><i class="size-5">${icon.diamond}</i><span data-earned>${session.earned}</span></dd></dl>
       <div class="grid gap-3">${won ? '<button class="btn !bg-mint" data-a="endless">Keep going in Endless</button>' : '<button class="btn !bg-coral" data-a="retry">Try again</button>'}
         <button class="btn" data-a="menu">Main menu</button></div>`;
     setTimeout(() => result.open(), won ? 1500 : 900);
@@ -181,24 +181,18 @@ async function boot(): Promise<void> {
     audio.play('wave');
     banner(boss ? 'Boss wave' : `Wave ${wave}`, boss ? '#FF7F7F' : '#FFD93D');
   });
-  engine.events.on('waveCleared', (wave) => {
-    award(DIAMONDS_PER_WAVE);
-    session.update((p) => { p.highestWave = Math.max(p.highestWave, wave); });
-  });
-  engine.events.on('bossDown', () => { award(DIAMONDS_PER_BOSS); toast(`Boss down. +${DIAMONDS_PER_BOSS} diamonds`); });
-  engine.events.on('won', () => {
-    if (!session.profile.endlessUnlocked) {
-      award(DIAMONDS_FIRST_WIN);
-      session.update((p) => { p.endlessUnlocked = true; });
-    }
-    showResult(true);
-  });
+  engine.events.on('waveCleared', (wave) => session.waveCleared(wave));
+  engine.events.on('bossDown', () => { session.bossDown(); toast(`Boss down. +${DIAMONDS_PER_BOSS} diamonds`); });
+  engine.events.on('won', () => showResult(true));
   engine.events.on('lost', () => showResult(false));
   engine.events.on('frame', () => { hud.update(); towerMenu.update(); });
 
   let skin = session.profile.skin;
+  session.onProblem = toast;
   session.onChange(() => {
     hud.syncPowerups();
+    const paid = result.body.querySelector('[data-earned]');
+    if (paid) paid.textContent = String(session.earned);
     if (session.profile.skin !== skin) {
       skin = session.profile.skin;
       engine.towers.setSkin(skin);
@@ -257,6 +251,7 @@ async function boot(): Promise<void> {
 
   menu.show(true);
   engine.start();
+  if (!online) toast('The server could not be reached. You can play, but progress will not be saved.');
   if (import.meta.env.DEV) Object.assign(window, { game: engine, session });
 }
 

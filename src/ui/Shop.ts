@@ -1,6 +1,7 @@
 import { HEROES, HERO_ORDER, type HeroId, type PowerupId, type SkinId } from '../game/config';
 import type { Session } from '../services/Session';
-import { DIAMOND_PACKS, HERO_PRICES, POWERUPS, SKINS, SKIN_ORDER, type CheckoutSession, type StoreService } from '../services/StoreService';
+import { DIAMOND_PACKS, HERO_PRICES, POWERUPS, SKINS, SKIN_ORDER } from '../services/catalog';
+import type { CheckoutSession, StoreService } from '../services/StoreService';
 import type { AudioEngine } from '../audio/AudioEngine';
 import { $, html, Modal, setText } from './dom';
 import { icon } from './icons';
@@ -53,39 +54,58 @@ export class Shop {
     }
     const id = b.dataset.id ?? '';
     switch (b.dataset.do) {
-      case 'hero': this.bought(this.store.buyHero(id as HeroId)); break;
-      case 'skin': this.bought(this.store.buySkin(id as SkinId)); break;
-      case 'power': this.bought(this.store.buyPowerup(id as PowerupId)); break;
-      case 'use-hero': this.session.update((p) => { p.hero = id as HeroId; }); break;
-      case 'use-skin': this.session.update((p) => { p.skin = id as SkinId; }); break;
+      case 'hero': void this.bought(this.store.buyHero(id as HeroId)); break;
+      case 'skin': void this.bought(this.store.buySkin(id as SkinId)); break;
+      case 'power': void this.bought(this.store.buyPowerup(id as PowerupId)); break;
+      case 'use-hero': this.session.equip({ kind: 'hero', id: id as HeroId }); break;
+      case 'use-skin': this.session.equip({ kind: 'skin', id: id as SkinId }); break;
       case 'pack': void this.startCheckout(id); break;
       case 'pay': void this.pay(); break;
       case 'cancel': this.checkout = null; this.render(); break;
     }
   }
-  private bought(ok: boolean): void {
-    if (ok) { this.audio.play('buy'); return; }
+  /** One request at a time, so a double tap cannot buy twice. */
+  private async bought(purchase: Promise<boolean>): Promise<void> {
+    this.busy = true;
+    try {
+      if (await purchase) { this.audio.play('buy'); return; }
+    } catch (e) {
+      this.fail(e as Error);
+      return;
+    } finally { this.busy = false; }
     this.audio.play('deny');
     this.tab = 'diamonds';
     this.notice = 'You need more diamonds for that. Earn them by clearing waves, or pick up a pack.';
     this.render();
   }
+  private fail(e: Error): void {
+    this.busy = false;
+    this.notice = e.message;
+    this.audio.play('deny');
+    this.render();
+  }
   private async startCheckout(id: string): Promise<void> {
     const pack = DIAMOND_PACKS.find((p) => p.id === id);
     if (!pack) return;
-    this.checkout = await this.store.startCheckout(pack);
-    this.render();
+    this.busy = true;
+    try {
+      this.checkout = await this.store.startCheckout(pack);
+      this.busy = false;
+      this.render();
+    } catch (e) { this.fail(e as Error); }
   }
   private async pay(): Promise<void> {
     if (!this.checkout) return;
     const { pack } = this.checkout;
     this.busy = true;
     this.render();
-    const ok = await this.store.finishCheckout(this.checkout).catch(() => false);
+    let problem: Error | null = null;
+    await this.store.finishCheckout(this.checkout).catch((e: Error) => { problem = e; });
     this.busy = false;
     this.checkout = null;
-    this.notice = ok ? `${pack.diamonds} diamonds added.` : 'The checkout did not go through, and nothing was charged. Try again.';
-    this.audio.play(ok ? 'buy' : 'deny');
+    if (problem) { this.fail(problem); return; }
+    this.notice = `${pack.diamonds} diamonds added.`;
+    this.audio.play('buy');
     this.render();
   }
 

@@ -1,0 +1,142 @@
+import { CAMPAIGN_WAVES, DIAMONDS_FIRST_WIN, DIAMONDS_PER_BOSS, DIAMONDS_PER_WAVE, HEROES, waveGroups } from '../src/game/config';
+import { DIAMOND_PACKS, HERO_PRICES, POWERUPS, SKINS } from '../src/services/catalog';
+import type { PlayerState } from '../src/services/types';
+import { ensureUser, state } from './auth';
+import { ApiError, oneOf, text, type Ctx } from './http';
+
+const changed = (r: D1Result): boolean => r.meta.changes > 0;
+
+// Every purchase is one conditional UPDATE, so two at once can never overspend.
+export async function buy(ctx: Ctx): Promise<PlayerState> {
+  const body = await ctx.body();
+  const user = await ensureUser(ctx);
+  const { DB } = ctx.env;
+  let done: D1Result;
+  if (body.kind === 'powerup') {
+    const id = oneOf(body.id, POWERUPS);
+    const { price } = POWERUPS[id];
+    done = await DB.prepare(`UPDATE profiles SET diamonds = diamonds - ?1, ${id} = ${id} + 1 WHERE user_id = ?2 AND diamonds >= ?1`).bind(price, user.id).run();
+  } else if (body.kind === 'hero' || body.kind === 'skin') {
+    const hero = body.kind === 'hero';
+    const id = hero ? oneOf(body.id, HEROES) : oneOf(body.id, SKINS);
+    const price = hero ? HERO_PRICES[id as keyof typeof HEROES] : SKINS[id as keyof typeof SKINS].price;
+    const [list, active] = hero ? ['heroes', 'hero'] : ['skins', 'skin'];
+    done = await DB.prepare(`UPDATE profiles SET diamonds = diamonds - ?1, ${list} = json_insert(${list}, '$[#]', ?2), ${active} = ?2
+      WHERE user_id = ?3 AND diamonds >= ?1 AND NOT EXISTS (SELECT 1 FROM json_each(${list}) WHERE value = ?2)`).bind(price, id, user.id).run();
+    if (!changed(done)) {
+      const now = await state(ctx, user);
+      if ((now.profile[hero ? 'heroes' : 'skins'] as string[]).includes(id)) return now;
+    }
+  } else throw new ApiError(400, 'Unknown item.');
+  if (!changed(done)) throw new ApiError(402, 'You need more diamonds for that.');
+  return state(ctx, user);
+}
+
+export async function equip(ctx: Ctx): Promise<PlayerState> {
+  const body = await ctx.body();
+  const user = await ensureUser(ctx);
+  const [list, active, id] = body.kind === 'hero' ? ['heroes', 'hero', oneOf(body.id, HEROES)] : ['skins', 'skin', oneOf(body.id, SKINS)];
+  const done = await ctx.env.DB.prepare(`UPDATE profiles SET ${active} = ?1 WHERE user_id = ?2 AND EXISTS (SELECT 1 FROM json_each(${list}) WHERE value = ?1)`).bind(id, user.id).run();
+  if (!changed(done)) throw new ApiError(403, 'Unlock that first.');
+  return state(ctx, user);
+}
+
+export async function usePowerup(ctx: Ctx): Promise<PlayerState> {
+  const id = oneOf((await ctx.body()).id, POWERUPS);
+  const user = await ensureUser(ctx);
+  await ctx.env.DB.prepare(`UPDATE profiles SET ${id} = ${id} - 1 WHERE user_id = ? AND ${id} > 0`).bind(user.id).run();
+  return state(ctx, user);
+}
+
+// ---- battles ----
+
+export async function startRun(ctx: Ctx): Promise<PlayerState & { runId: string }> {
+  await ctx.body();
+  const user = await ensureUser(ctx);
+  const id = crypto.randomUUID();
+  await ctx.env.DB.prepare(`INSERT INTO runs (user_id, id, started_at) VALUES (?1, ?2, ?3)
+    ON CONFLICT (user_id) DO UPDATE SET id = ?2, started_at = ?3, cleared = 0, bosses = 0, earned = 0`).bind(user.id, id, Date.now()).run();
+  return { ...(await state(ctx, user)), runId: id };
+}
+
+/** Slack for a run that was registered late, plus rounding. */
+const GRACE_SECONDS = 5;
+
+/**
+ * The furthest a run can honestly be after this long. A wave cannot be called until the one
+ * before has finished spawning, and the game runs at most at double speed.
+ */
+export function reachable(seconds: number): { waves: number; bosses: number } {
+  let left = seconds + GRACE_SECONDS;
+  let bosses = 0;
+  for (let wave = 1; ; wave++) {
+    const groups = waveGroups(wave);
+    // The wave in progress counts: its boss can fall before the wave is cleared.
+    bosses += groups.reduce((n, g) => n + (g.kind === 'boss' ? g.count : 0), 0);
+    left -= Math.max(...groups.map((g) => g.delay + g.gap * (g.count - 1))) / 2;
+    if (left < 0) return { waves: wave - 1, bosses };
+  }
+}
+
+/**
+ * Progress arrives as running totals, so a repeated or lost report is harmless: the next one
+ * pays the difference. Claims beyond what the clock allows are cut down to it.
+ */
+export async function reportRun(ctx: Ctx, runId: string): Promise<PlayerState & { earned: number }> {
+  const body = await ctx.body();
+  const count = (v: unknown): number => (Number.isSafeInteger(v) && (v as number) >= 0 ? (v as number) : 0);
+  const user = await ensureUser(ctx);
+  const { DB } = ctx.env;
+  const run = await DB.prepare('SELECT started_at, cleared, bosses, earned FROM runs WHERE user_id = ? AND id = ?').bind(user.id, runId)
+    .first<{ started_at: number; cleared: number; bosses: number; earned: number }>();
+  if (!run) throw new ApiError(409, 'Another battle was started, so this one no longer earns diamonds.');
+
+  const max = reachable(Math.min(86_400, (Date.now() - run.started_at) / 1000));
+  const cleared = Math.max(run.cleared, Math.min(count(body.cleared), max.waves));
+  const bosses = Math.max(run.bosses, Math.min(count(body.bosses), max.bosses));
+  if (cleared > run.cleared || bosses > run.bosses) {
+    const pay = (cleared - run.cleared) * DIAMONDS_PER_WAVE + (bosses - run.bosses) * DIAMONDS_PER_BOSS;
+    const won = cleared >= CAMPAIGN_WAVES ? 1 : 0;
+    const firstWin = `(CASE WHEN ${won} AND (SELECT endless_unlocked FROM profiles WHERE user_id = ?1) = 0 THEN ${DIAMONDS_FIRST_WIN} ELSE 0 END)`;
+    // The first statement matches only if no other request got here first; the second pays only if it did.
+    await DB.batch([
+      DB.prepare(`UPDATE runs SET cleared = ?3, bosses = ?4, earned = earned + ?5 + ${firstWin} WHERE user_id = ?1 AND id = ?2 AND cleared = ?6 AND bosses = ?7`)
+        .bind(user.id, runId, cleared, bosses, pay, run.cleared, run.bosses),
+      DB.prepare(`UPDATE profiles SET diamonds = diamonds + ?2 + ${firstWin}, highest_wave = MAX(highest_wave, ?3), endless_unlocked = MAX(endless_unlocked, ${won})
+        WHERE user_id = ?1 AND changes() > 0`).bind(user.id, pay, cleared),
+    ]);
+  }
+  const earned = await DB.prepare('SELECT earned FROM runs WHERE user_id = ? AND id = ?').bind(user.id, runId).first<number>('earned');
+  return { ...(await state(ctx, user)), earned: earned ?? run.earned };
+}
+
+// ---- diamond packs ----
+
+/**
+ * With a real provider, create its hosted checkout here and return the URL, then mark the order
+ * paid from the provider's signed webhook. Only the test path below grants on the player's say-so.
+ */
+export async function createOrder(ctx: Ctx): Promise<{ orderId: string }> {
+  const packId = text((await ctx.body()).packId);
+  const pack = DIAMOND_PACKS.find((p) => p.id === packId);
+  if (!pack) throw new ApiError(400, 'Unknown pack.');
+  if (ctx.env.TEST_CHECKOUT !== 'true') throw new ApiError(503, 'Diamond packs are not on sale yet.');
+  const user = await ensureUser(ctx);
+  const id = crypto.randomUUID();
+  await ctx.env.DB.prepare("INSERT INTO orders (id, user_id, pack_id, diamonds, provider, status, created_at) VALUES (?, ?, ?, ?, 'test', 'pending', ?)")
+    .bind(id, user.id, pack.id, pack.diamonds, Date.now()).run();
+  return { orderId: id };
+}
+
+export async function confirmOrder(ctx: Ctx, orderId: string): Promise<PlayerState> {
+  await ctx.body();
+  if (ctx.env.TEST_CHECKOUT !== 'true') throw new ApiError(503, 'Diamond packs are not on sale yet.');
+  const user = await ensureUser(ctx);
+  const { DB } = ctx.env;
+  const [paid] = await DB.batch([
+    DB.prepare("UPDATE orders SET status = 'paid' WHERE id = ? AND user_id = ? AND status = 'pending' AND provider = 'test'").bind(orderId, user.id),
+    DB.prepare('UPDATE profiles SET diamonds = diamonds + (SELECT diamonds FROM orders WHERE id = ?1) WHERE user_id = ?2 AND changes() > 0').bind(orderId, user.id),
+  ]);
+  if (!changed(paid)) throw new ApiError(409, 'That order is already finished.');
+  return state(ctx, user);
+}
