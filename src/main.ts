@@ -1,0 +1,266 @@
+import './ui/style.css';
+import { AudioEngine } from './audio/AudioEngine';
+import { heroModel } from './assets/heroes';
+import { towerModel } from './assets/towers';
+import { DIAMONDS_FIRST_WIN, DIAMONDS_PER_BOSS, DIAMONDS_PER_WAVE, HERO_ORDER, TOWER_ORDER, type HeroId, type PowerupId, type SkinId, type TowerKind } from './game/config';
+import type { Insets } from './game/CameraRig';
+import { Engine } from './game/Engine';
+import { LocalAuthService } from './services/AuthService';
+import { LocalSaveService } from './services/SaveService';
+import { Session } from './services/Session';
+import { POWERUPS, SimulatedPayments, SKIN_ORDER, StoreService } from './services/StoreService';
+import { storage } from './services/types';
+import { Account } from './ui/Account';
+import { $, clickSounds, html, Modal } from './ui/dom';
+import { HUD } from './ui/HUD';
+import { icon } from './ui/icons';
+import { MainMenu } from './ui/MainMenu';
+import { Shop } from './ui/Shop';
+import { TouchControls } from './ui/TouchControls';
+import { TowerMenu } from './ui/TowerMenu';
+
+const MUTE_KEY = 'toybox.muted';
+
+async function boot(): Promise<void> {
+  // The digit sprites are drawn with the display face, so it has to be ready first.
+  await document.fonts.load("900 40px 'Grandstander Variable'", '0123456789').catch(() => []);
+
+  // Swap these three lines for Supabase, Stripe or Lemon Squeezy implementations.
+  const session = new Session(new LocalAuthService(), new LocalSaveService());
+  const store = new StoreService(session, new SimulatedPayments());
+  await session.start();
+
+  const root = document.documentElement;
+  let touch = matchMedia('(pointer: coarse)').matches;
+  root.classList.toggle('touch', touch);
+
+  const audio = new AudioEngine();
+  audio.setMuted(storage.get(MUTE_KEY) === '1');
+  clickSounds(audio);
+
+  const insets = (): Insets => {
+    const [w, h] = [innerWidth, innerHeight];
+    if (h > w) return { top: 118, bottom: touch ? 186 : 96, left: 6, right: 6 };
+    if (touch) return { top: h < 480 ? 54 : 66, bottom: 10, left: 132, right: h < 480 ? 92 : 176 };
+    return { top: 70, bottom: 74, left: 16, right: 16 };
+  };
+  const canvas = $<HTMLCanvasElement>(document, '#game');
+  const engine = new Engine(canvas, audio, insets);
+
+  // Portraits for menus, rendered once from the real models.
+  const heroArt = {} as Record<HeroId, string>;
+  const skinArt = {} as Record<SkinId, string>;
+  const towerArt = {} as Record<SkinId, Record<TowerKind, string>>;
+  const bgs = ['#FFD3D3', '#CFE3FF', '#FFF0B3'];
+  engine.portraits(HERO_ORDER.map((id, i) => ({ group: heroModel(id).group, bg: bgs[i], yaw: 0.35 }))).forEach((u, i) => { heroArt[HERO_ORDER[i]] = u; });
+  engine.portraits(SKIN_ORDER.map((s) => ({ group: towerModel('cannon', 2, s).group, bg: '#D8F3E6' }))).forEach((u, i) => { skinArt[SKIN_ORDER[i]] = u; });
+  const towerThumbs = (skin: SkinId): Record<TowerKind, string> => (towerArt[skin] ??= Object.fromEntries(
+    engine.portraits(TOWER_ORDER.map((k) => ({ group: towerModel(k, 0, skin).group, bg: '#D8F3E6' }))).map((u, i) => [TOWER_ORDER[i], u]),
+  ) as Record<TowerKind, string>);
+
+  // ---- UI ----
+  const ui = $(document, '#ui');
+  const notes = html('<div class="absolute inset-x-0 top-[24%] grid justify-items-center gap-2 px-4" aria-live="polite"></div>');
+  const toast = (text: string): void => {
+    const t = html(`<div class="toast rounded-2xl border-[3px] border-ink bg-white px-4 pt-2 pb-1.5 text-center font-extrabold">${text}</div>`);
+    notes.replaceChildren(t);
+    setTimeout(() => t.remove(), 2400);
+  };
+  const banner = (text: string, color: string): void => {
+    const t = html(`<div class="banner rounded-2xl border-[3px] border-ink px-6 pt-3 pb-2 text-3xl font-black sm:text-5xl" style="background:${color}">${text}</div>`);
+    notes.replaceChildren(t);
+    setTimeout(() => t.remove(), 2100);
+  };
+
+  const shop = new Shop(session, store, audio, { heroes: heroArt, skins: skinArt });
+  const account = new Account(session);
+  const towerMenu = new TowerMenu(engine, towerThumbs(session.profile.skin));
+  const joystick = new TouchControls(engine);
+
+  const usePower = (id: PowerupId): void => {
+    if (engine.mode !== 'battle' || engine.paused) return;
+    if (session.profile.powerups[id] < 1) {
+      openShop('powerups', `You are out of ${POWERUPS[id].name}. The battle is paused while you shop.`);
+      return;
+    }
+    if (id === 'meteor' ? engine.powerups.meteor() : engine.powerups.freeze()) session.update((p) => { p.powerups[id]--; });
+    else { audio.play('deny'); toast('No enemies on the board yet.'); }
+  };
+  const toggleMute = (): void => {
+    audio.setMuted(!audio.muted);
+    storage.set(MUTE_KEY, audio.muted ? '1' : '0');
+    hud.setMuted(audio.muted);
+  };
+
+  const pauseModal = new Modal('Paused');
+  pauseModal.el.style.width = 'min(92vw, 380px)';
+  pauseModal.body.append(html(`<div class="grid gap-3"><button class="btn !bg-mint" data-a="resume">Resume</button>
+    <button class="btn" data-a="shop">Store</button><button class="btn" data-a="quit">Leave battle</button></div>`));
+  const pause = (): void => {
+    if (engine.mode !== 'battle' || engine.paused) return;
+    engine.paused = true;
+    pauseModal.open();
+  };
+  const resumeIfClear = (): void => {
+    if (!document.querySelector('dialog[open]')) { engine.paused = false; canvas.focus(); }
+  };
+  pauseModal.onClose = resumeIfClear;
+  shop.modal.onClose = resumeIfClear;
+
+  const hud = new HUD(engine, session, { power: usePower, pause, mute: toggleMute });
+  const openShop = (tab?: Parameters<Shop['open']>[0], note?: string): void => {
+    if (engine.mode === 'battle') engine.paused = true;
+    shop.open(tab, note);
+  };
+  pauseModal.body.addEventListener('click', (e) => {
+    const a = (e.target as HTMLElement).dataset.a;
+    if (a === 'shop') openShop();
+    else if (a) {
+      pauseModal.close();
+      if (a === 'quit') goMenu();
+    }
+  });
+
+  const menu = new MainMenu(session, heroArt, {
+    play: (endless) => startBattle(endless),
+    preview: (id) => { if (engine.mode === 'menu' && engine.hero.id !== id) engine.hero.setModel(id); },
+    unlock: (id) => {
+      if (store.buyHero(id)) audio.play('buy');
+      else { audio.play('deny'); shop.open('diamonds', 'You need more diamonds for that hero. Earn them by clearing waves, or pick up a pack.'); }
+    },
+    shop: () => shop.open(),
+    diamonds: () => shop.open('diamonds'),
+    account: () => account.open(),
+  });
+  ui.append(joystick.el, hud.el, towerMenu.el, menu.el, notes);
+
+  // ---- flow ----
+  let earned = 0;
+  const award = (n: number): void => { earned += n; session.update((p) => { p.diamonds += n; }); };
+  const startBattle = (endless: boolean): void => {
+    earned = 0;
+    engine.startBattle(session.profile.hero, session.profile.skin, endless);
+    menu.show(false);
+    hud.show(true);
+    joystick.show(touch);
+    toast(touch ? 'Tap a glowing pad to build. Drag on the left to move.' : 'Click a glowing pad to build. Move with WASD.');
+  };
+  const goMenu = (): void => {
+    towerMenu.close();
+    engine.toMenu();
+    hud.show(false);
+    joystick.show(false);
+    menu.show(true);
+  };
+
+  const result = new Modal('Result', '', false);
+  result.el.style.width = 'min(92vw, 420px)';
+  const showResult = (won: boolean): void => {
+    towerMenu.close();
+    $(result.el, '[data-title]').textContent = won ? 'The crystal is safe' : 'The crystal broke';
+    const cleared = won ? engine.waves.wave : Math.max(0, engine.waves.wave - 1);
+    result.body.innerHTML = `
+      <p class="mb-3 leading-snug">${won ? 'You cleared all ten waves. Endless Mode is unlocked.' : `You held out until wave ${engine.waves.wave}. Try more slowing towers near the bends.`}</p>
+      <dl class="mb-4 grid grid-cols-[1fr_auto] items-center gap-y-1 rounded-2xl border-[3px] border-ink bg-white p-3">
+        <dt>Waves cleared</dt><dd class="text-right font-extrabold">${cleared}</dd>
+        <dt>Diamonds earned</dt><dd class="flex items-center justify-end gap-1 font-extrabold"><i class="size-5">${icon.diamond}</i>${earned}</dd></dl>
+      <div class="grid gap-3">${won ? '<button class="btn !bg-mint" data-a="endless">Keep going in Endless</button>' : '<button class="btn !bg-coral" data-a="retry">Try again</button>'}
+        <button class="btn" data-a="menu">Main menu</button></div>`;
+    setTimeout(() => result.open(), won ? 1500 : 900);
+  };
+  result.body.addEventListener('click', (e) => {
+    const a = (e.target as HTMLElement).dataset.a;
+    if (!a) return;
+    result.close();
+    if (a === 'endless') engine.continueEndless();
+    else if (a === 'retry') startBattle(engine.waves.endless);
+    else goMenu();
+  });
+
+  engine.events.on('waveStart', (wave, boss) => {
+    audio.play('wave');
+    banner(boss ? 'Boss wave' : `Wave ${wave}`, boss ? '#FF7F7F' : '#FFD93D');
+  });
+  engine.events.on('waveCleared', (wave) => {
+    award(DIAMONDS_PER_WAVE);
+    session.update((p) => { p.highestWave = Math.max(p.highestWave, wave); });
+  });
+  engine.events.on('bossDown', () => { award(DIAMONDS_PER_BOSS); toast(`Boss down. +${DIAMONDS_PER_BOSS} diamonds`); });
+  engine.events.on('won', () => {
+    if (!session.profile.endlessUnlocked) {
+      award(DIAMONDS_FIRST_WIN);
+      session.update((p) => { p.endlessUnlocked = true; });
+    }
+    showResult(true);
+  });
+  engine.events.on('lost', () => showResult(false));
+  engine.events.on('frame', () => { hud.update(); towerMenu.update(); });
+
+  let skin = session.profile.skin;
+  session.onChange(() => {
+    hud.syncPowerups();
+    if (session.profile.skin !== skin) {
+      skin = session.profile.skin;
+      engine.towers.setSkin(skin);
+      towerMenu.close();
+      towerMenu.setThumbs(towerThumbs(skin));
+      engine.resize();
+    }
+    if (engine.mode === 'battle' && engine.hero.id !== session.profile.hero) {
+      engine.hero.setModel(session.profile.hero);
+      hud.show(true);
+    }
+  });
+
+  // ---- input ----
+  const held = new Set<string>();
+  const readKeys = (): void => {
+    if (joystick.active) return;
+    const on = (...codes: string[]): number => (codes.some((c) => held.has(c)) ? 1 : 0);
+    engine.input.x = on('KeyD', 'ArrowRight') - on('KeyA', 'ArrowLeft');
+    engine.input.y = on('KeyW', 'ArrowUp') - on('KeyS', 'ArrowDown');
+  };
+  addEventListener('keydown', (e) => {
+    audio.unlock();
+    if (engine.mode !== 'battle' || engine.paused || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (e.code.startsWith('Arrow')) e.preventDefault();
+    held.add(e.code);
+    readKeys();
+    if (e.repeat) return;
+    if (e.code === 'KeyQ') engine.abilityQ() || audio.play('deny');
+    else if (e.code === 'KeyE') engine.abilityE() || audio.play('deny');
+    else if (e.code === 'Digit1' || e.code === 'Numpad1') usePower('meteor');
+    else if (e.code === 'Digit2' || e.code === 'Numpad2') usePower('freeze');
+    else if (e.code === 'Escape') {
+      e.preventDefault();
+      if (towerMenu.isOpen) towerMenu.close();
+      else pause();
+    }
+  });
+  addEventListener('keyup', (e) => { held.delete(e.code); readKeys(); });
+  addEventListener('blur', () => { held.clear(); readKeys(); });
+
+  canvas.tabIndex = -1;
+  canvas.addEventListener('pointerdown', (e) => { e.preventDefault(); canvas.focus(); engine.tap(e.clientX, e.clientY); });
+  addEventListener('pointerdown', (e) => {
+    audio.unlock();
+    if (e.pointerType !== 'touch' || touch) return;
+    touch = true;
+    root.classList.add('touch');
+    if (engine.mode === 'battle') joystick.show(true);
+    engine.resize();
+  }, true);
+  for (const type of ['gesturestart', 'gesturechange', 'contextmenu']) document.addEventListener(type, (e) => e.preventDefault());
+  document.addEventListener('touchmove', (e) => { if (!(e.target as Element).closest('dialog')) e.preventDefault(); }, { passive: false });
+  document.addEventListener('dblclick', (e) => e.preventDefault());
+  document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); });
+
+  menu.show(true);
+  engine.start();
+  if (import.meta.env.DEV) Object.assign(window, { game: engine, session });
+}
+
+boot().catch((err: unknown) => {
+  console.error(err);
+  $(document, '#ui').append(html('<p class="panel absolute inset-x-4 top-1/3 mx-auto max-w-md p-5 text-center text-lg font-extrabold">Toybox Bastion needs WebGL 2. Turn on hardware acceleration or try another browser.</p>'));
+});

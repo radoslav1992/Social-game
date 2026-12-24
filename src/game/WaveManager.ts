@@ -1,0 +1,75 @@
+import { CAMPAIGN_WAVES, isBossWave, waveClearGold, waveGroups, type EnemyKind } from './config';
+import type { Engine } from './Engine';
+
+interface Spawn { t: number; kind: EnemyKind; wave: number }
+
+const FIRST_WAIT = 25;
+const NEXT_WAIT = 22;
+const CLEAR_WAIT = 7;
+
+/**
+ * Wave n+1 becomes callable once wave n has finished spawning. Calling early pays gold for
+ * the seconds skipped. Waves may overlap, so each is tracked until its last enemy is gone.
+ */
+export class WaveManager {
+  wave = 0;
+  endless = false;
+  countdown = FIRST_WAIT;
+  private clock = 0;
+  private queue: Spawn[] = [];
+  private cleared = 0;
+  private game: Engine;
+
+  constructor(game: Engine) { this.game = game; }
+
+  reset(endless: boolean): void {
+    this.wave = this.cleared = this.clock = 0;
+    this.queue = [];
+    this.endless = endless;
+    this.countdown = FIRST_WAIT;
+  }
+  get spawning(): boolean { return this.queue.length > 0; }
+  get canCall(): boolean { return !this.spawning && (this.endless || this.wave < CAMPAIGN_WAVES); }
+  get earlyBonus(): number { return this.wave === 0 ? 0 : Math.ceil(Math.max(0, this.countdown) * 1.5); }
+
+  callNext(): boolean {
+    if (!this.canCall) return false;
+    const bonus = this.earlyBonus;
+    if (bonus > 0) this.game.addGold(bonus);
+    this.begin();
+    return true;
+  }
+
+  private begin(): void {
+    this.wave++;
+    this.clock = 0;
+    this.countdown = NEXT_WAIT;
+    for (const g of waveGroups(this.wave)) {
+      for (let i = 0; i < g.count; i++) this.queue.push({ t: g.delay + i * g.gap, kind: g.kind, wave: this.wave });
+    }
+    this.queue.sort((a, b) => b.t - a.t);
+    this.game.events.emit('waveStart', this.wave, isBossWave(this.wave));
+  }
+
+  update(dt: number): void {
+    this.clock += dt;
+    while (this.queue.length && this.queue[this.queue.length - 1].t <= this.clock) {
+      const s = this.queue.pop()!;
+      this.game.enemies.spawn(s.kind, s.wave);
+    }
+    if (this.spawning) return;
+    const empty = this.game.enemies.list.length === 0;
+    if (empty && this.cleared < this.wave) {
+      while (this.cleared < this.wave) {
+        this.cleared++;
+        this.game.addGold(waveClearGold(this.cleared));
+        this.game.events.emit('waveCleared', this.cleared);
+      }
+      if (!this.endless && this.wave >= CAMPAIGN_WAVES) { this.game.win(); return; }
+      this.countdown = Math.min(this.countdown, CLEAR_WAIT);
+    }
+    if (!this.canCall) return;
+    this.countdown -= dt;
+    if (this.countdown <= 0) this.begin();
+  }
+}

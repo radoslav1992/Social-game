@@ -1,0 +1,108 @@
+import * as THREE from 'three';
+import { GLOSS, GLOW, METAL, Toy, vinyl } from '../assets/Toy';
+import { CELL } from '../assets/textures';
+import type { Engine } from './Engine';
+import type { Enemy, HitOpts } from './Enemies';
+
+export type ShotKind = 'bolt' | 'ball' | 'slush' | 'snow' | 'spark';
+
+interface Shot {
+  kind: ShotKind; target: Enemy | null; uid: number;
+  sx: number; sy: number; sz: number; tx: number; ty: number; tz: number;
+  x: number; y: number; z: number;
+  t: number; dur: number; arc: number; damage: number; splash: number; hit: HitOpts;
+}
+const SPEED: Record<ShotKind, number> = { bolt: 20, ball: 11, slush: 12, snow: 16, spark: 19 };
+const ARC: Record<ShotKind, number> = { bolt: 0, ball: 1.7, slush: 1.1, snow: 0.5, spark: 0 };
+const TRAIL: Record<ShotKind, [number, number, number]> = {
+  bolt: [CELL.soft, 0xfff8e7, 0.2], ball: [CELL.puff, 0xffffff, 0.34], slush: [CELL.soft, 0x9fe3ff, 0.34], snow: [CELL.soft, 0xffffff, 0.3], spark: [CELL.spark, 0x6ff3ff, 0.4],
+};
+const KINDS = Object.keys(SPEED) as ShotKind[];
+const CAP = 48;
+
+/** Shots fly along a fixed-duration arc toward a target that may still be moving. */
+export class Projectiles {
+  readonly group = new THREE.Group();
+  private live: Shot[] = [];
+  private free: Shot[] = [];
+  private mesh = {} as Record<ShotKind, THREE.InstancedMesh>;
+  private dummy = new THREE.Object3D();
+  private game: Engine;
+
+  constructor(game: Engine) {
+    this.game = game;
+    const geo: Record<ShotKind, Toy> = {
+      bolt: new Toy().cyl(0.05, 0.05, 0.75, 0xc68b59, { r: [Math.PI / 2, 0, 0] }, 6).cone(0.13, 0.28, 0xffd93d, { p: [0, 0, 0.45], r: [Math.PI / 2, 0, 0], f: METAL }, 8)
+        .box(0.3, 0.04, 0.22, 0xff6b6b, { p: [0, 0, -0.34] }, 0.015),
+      ball: new Toy().ball(0.27, 0x3a4670, { f: GLOSS }, 12),
+      slush: new Toy().ball(0.24, 0x9fe3ff, { f: GLOW }, 10).ball(0.13, 0xffffff, { p: [0.12, 0.12, 0], f: GLOSS }, 8),
+      snow: new Toy().ball(0.21, 0xffffff, { f: GLOSS }, 10),
+      spark: new Toy().gem(0.2, 0x6ff3ff, { s: [0.7, 0.7, 1.8], f: GLOW }),
+    };
+    for (const k of KINDS) {
+      const m = new THREE.InstancedMesh(geo[k].geometry(), vinyl, CAP);
+      m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+      m.count = 0;
+      m.frustumCulled = false;
+      m.castShadow = k === 'ball';
+      this.mesh[k] = m;
+      this.group.add(m);
+    }
+  }
+
+  fire(kind: ShotKind, x: number, y: number, z: number, target: Enemy, damage: number, splash: number, hit: HitOpts = {}): void {
+    if (this.live.length >= CAP * 3) return;
+    const s = this.free.pop() ?? ({} as Shot);
+    const d = Math.hypot(target.x - x, target.z - z);
+    Object.assign(s, { kind, target, uid: target.uid, sx: x, sy: y, sz: z, x, y, z, tx: target.x, ty: target.height * 0.5, tz: target.z,
+      t: 0, dur: Math.max(0.08, d / SPEED[kind]), arc: ARC[kind], damage, splash, hit });
+    this.live.push(s);
+  }
+
+  update(dt: number): void {
+    for (let i = this.live.length - 1; i >= 0; i--) {
+      const s = this.live[i];
+      if (s.target && (!s.target.alive || s.target.uid !== s.uid)) s.target = null;
+      if (s.target) { s.tx = s.target.x; s.tz = s.target.z; }
+      s.t += dt;
+      const k = Math.min(1, s.t / s.dur);
+      s.x = s.sx + (s.tx - s.sx) * k;
+      s.y = s.sy + (s.ty - s.sy) * k + Math.sin(k * Math.PI) * s.arc;
+      s.z = s.sz + (s.tz - s.sz) * k;
+      const [cell, color, size] = TRAIL[s.kind];
+      if (Math.random() < dt * 40) this.game.particles.emit(s.x, s.y, s.z, 0, 0, 0, 0.22, size, cell, color, 0, -size * 2);
+      if (k >= 1) {
+        this.land(s);
+        this.live[i] = this.live[this.live.length - 1];
+        this.live.pop();
+        this.free.push(s);
+      }
+    }
+  }
+  private land(s: Shot): void {
+    const { enemies, particles, audio } = this.game;
+    if (s.splash > 0) {
+      for (const e of enemies.within({ x: s.x, z: s.z }, s.splash)) enemies.damage(e, s.damage, s.hit);
+      if (s.kind === 'ball') { particles.explosion(s.x, s.z, s.splash); audio.play('boom'); }
+      else { particles.frost(s.x, s.z, s.splash); audio.play('shatter'); }
+    } else if (s.target) enemies.damage(s.target, s.damage, s.hit);
+  }
+
+  draw(): void {
+    const n: Record<ShotKind, number> = { bolt: 0, ball: 0, slush: 0, snow: 0, spark: 0 };
+    const d = this.dummy;
+    for (const s of this.live) {
+      if (n[s.kind] >= CAP) continue;
+      d.position.set(s.x, s.y, s.z);
+      d.lookAt(s.tx, s.ty + (s.arc ? s.arc * Math.cos((s.t / s.dur) * Math.PI) : 0), s.tz);
+      d.updateMatrix();
+      this.mesh[s.kind].setMatrixAt(n[s.kind]++, d.matrix);
+    }
+    for (const k of KINDS) {
+      this.mesh[k].count = n[k];
+      this.mesh[k].visible = n[k] > 0;
+      this.mesh[k].instanceMatrix.needsUpdate = true;
+    }
+  }
+  clear(): void { this.free.push(...this.live); this.live.length = 0; }
+}
