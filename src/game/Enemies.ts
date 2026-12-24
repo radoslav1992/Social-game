@@ -21,7 +21,9 @@ export class Enemy implements XZ {
   get height(): number { return ENEMIES[this.kind].height; }
 }
 
-export interface HitOpts { slow?: number; slowTime?: number; stun?: number; freeze?: number; knock?: number; pierce?: boolean; color?: number }
+export interface HitOpts { slow?: number; slowTime?: number; stun?: number; freeze?: number; knock?: number; pierce?: boolean; color?: number;
+  /** The part of a second this hit stands for. Beams tick, and armor must not count in full each time. */
+  tick?: number }
 
 const CAP: Record<EnemyKind, number> = { grunt: 70, runner: 70, tank: 50, swarm: 120, boss: 6 };
 const TINT: Record<EnemyKind, number> = { grunt: 0x9d78f2, runner: 0xff9a3d, tank: 0x8296b8, swarm: 0xff5fa8, boss: 0xd63d73 };
@@ -140,7 +142,7 @@ export class Enemies {
 
   damage(e: Enemy, amount: number, o: HitOpts = {}): void {
     if (!e.alive) return;
-    const dealt = o.pierce ? amount : Math.max(amount * 0.3, amount - e.armor);
+    const dealt = o.pierce ? amount : Math.max(amount * 0.3, amount - e.armor * (o.tick ?? 1));
     e.hp -= dealt;
     e.hitT = 1;
     e.showBar = 2.5;

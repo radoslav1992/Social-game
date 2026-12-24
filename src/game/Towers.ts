@@ -146,8 +146,9 @@ export class Towers {
     if (t.cool > 0) return;
     t.cool = 0.1 * speed;
     t.recoil = Math.max(t.recoil, 0.35);
-    let dmg = s.damage * 0.1 * speed;
-    for (const e of t.beams) { enemies.damage(e, dmg, { color: 0xcfa8ff }); dmg *= 0.6; }
+    const tick = 0.1 * speed;
+    let dmg = s.damage * tick;
+    for (const e of t.beams) { enemies.damage(e, dmg, { color: 0xcfa8ff, tick }); dmg *= 0.6; }
     audio.play('zap');
   }
 

@@ -28,7 +28,9 @@ async function boot(): Promise<void> {
 
   const session = new Session(new AuthService(), new SaveService());
   const store = new StoreService(session, new SimulatedPayments());
-  const online = await session.start();
+  // Normally answers at once. A slow server must not hold up the menu; its reply is shown when it comes.
+  const started = session.start();
+  await Promise.race([started, new Promise((done) => setTimeout(done, 1500))]);
 
   const root = document.documentElement;
   let touch = matchMedia('(pointer: coarse)').matches;
@@ -84,7 +86,7 @@ async function boot(): Promise<void> {
       return;
     }
     if (id === 'meteor' ? engine.powerups.meteor() : engine.powerups.freeze()) session.usePowerup(id);
-    else { audio.play('deny'); toast('No enemies on the board yet.'); }
+    else { audio.play('deny'); toast(engine.enemies.list.length ? `${POWERUPS[id].name} is still working.` : 'No enemies on the board yet.'); }
   };
   const toggleMute = (): void => {
     audio.setMuted(!audio.muted);
@@ -155,17 +157,24 @@ async function boot(): Promise<void> {
 
   const result = new Modal('Result', '', false);
   result.el.style.width = 'min(92vw, 420px)';
+  /** The server decides both of these, and its answer can come after the screen is built. */
+  const syncResult = (): void => {
+    const paid = result.body.querySelector('[data-earned]');
+    if (paid) paid.textContent = String(session.earned);
+    const unlocked = result.body.querySelector('[data-unlocked]');
+    if (unlocked) unlocked.textContent = session.profile.endlessUnlocked ? ' Endless Mode is unlocked.' : '';
+  };
   const showResult = (won: boolean): void => {
     towerMenu.close();
     $(result.el, '[data-title]').textContent = won ? 'The crystal is safe' : 'The crystal broke';
-    const cleared = won ? engine.waves.wave : Math.max(0, engine.waves.wave - 1);
     result.body.innerHTML = `
-      <p class="mb-3 leading-snug">${won ? 'You cleared all ten waves. Endless Mode is unlocked.' : `You held out until wave ${engine.waves.wave}. Try more slowing towers near the bends.`}</p>
+      <p class="mb-3 leading-snug">${won ? 'You cleared all ten waves.<span data-unlocked></span>' : `You held out until wave ${engine.waves.wave}. Try more slowing towers near the bends.`}</p>
       <dl class="mb-4 grid grid-cols-[1fr_auto] items-center gap-y-1 rounded-2xl border-[3px] border-ink bg-white p-3">
-        <dt>Waves cleared</dt><dd class="text-right font-extrabold">${cleared}</dd>
+        <dt>Waves cleared</dt><dd class="text-right font-extrabold">${engine.waves.cleared}</dd>
         <dt>Diamonds earned</dt><dd class="flex items-center justify-end gap-1 font-extrabold"><i class="size-5">${icon.diamond}</i><span data-earned>${session.earned}</span></dd></dl>
       <div class="grid gap-3">${won ? '<button class="btn !bg-mint" data-a="endless">Keep going in Endless</button>' : '<button class="btn !bg-coral" data-a="retry">Try again</button>'}
         <button class="btn" data-a="menu">Main menu</button></div>`;
+    syncResult();
     setTimeout(() => result.open(), won ? 1500 : 900);
   };
   result.body.addEventListener('click', (e) => {
@@ -191,8 +200,7 @@ async function boot(): Promise<void> {
   session.onProblem = toast;
   session.onChange(() => {
     hud.syncPowerups();
-    const paid = result.body.querySelector('[data-earned]');
-    if (paid) paid.textContent = String(session.earned);
+    syncResult();
     if (session.profile.skin !== skin) {
       skin = session.profile.skin;
       engine.towers.setSkin(skin);
@@ -251,7 +259,7 @@ async function boot(): Promise<void> {
 
   menu.show(true);
   engine.start();
-  if (!online) toast('The server could not be reached. You can play, but progress will not be saved.');
+  void started.then((online) => { if (!online) toast('The server could not be reached. You can play, but progress will not be saved.'); });
   if (import.meta.env.DEV) Object.assign(window, { game: engine, session });
 }
 

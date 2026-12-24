@@ -15,9 +15,10 @@ export class WaveManager {
   wave = 0;
   endless = false;
   countdown = FIRST_WAIT;
+  /** Waves whose every enemy is gone, which can trail `wave` when waves overlap. */
+  cleared = 0;
   private clock = 0;
   private queue: Spawn[] = [];
-  private cleared = 0;
   private game: Engine;
 
   constructor(game: Engine) { this.game = game; }

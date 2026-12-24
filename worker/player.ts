@@ -15,7 +15,16 @@ export async function buy(ctx: Ctx): Promise<PlayerState> {
   if (body.kind === 'powerup') {
     const id = oneOf(body.id, POWERUPS);
     const { price } = POWERUPS[id];
-    done = await DB.prepare(`UPDATE profiles SET diamonds = diamonds - ?1, ${id} = ${id} + 1 WHERE user_id = ?2 AND diamonds >= ?1`).bind(price, user.id).run();
+    // `have` is how many the player saw when they pressed Buy. If the reply to a purchase is lost
+    // and they press again, the count has already moved on, so they are not charged twice.
+    const have = body.have;
+    if (!Number.isSafeInteger(have)) throw new ApiError(400, 'That request could not be read.');
+    done = await DB.prepare(`UPDATE profiles SET diamonds = diamonds - ?1, ${id} = ${id} + 1 WHERE user_id = ?2 AND diamonds >= ?1 AND ${id} = ?3`).bind(price, user.id, have).run();
+    if (!changed(done)) {
+      const now = await state(ctx, user);
+      if (now.profile.powerups[id] > (have as number)) return now;
+      if (now.profile.powerups[id] < (have as number)) throw new ApiError(409, 'Your powerups changed on another device. Try again.');
+    }
   } else if (body.kind === 'hero' || body.kind === 'skin') {
     const hero = body.kind === 'hero';
     const id = hero ? oneOf(body.id, HEROES) : oneOf(body.id, SKINS);
@@ -116,7 +125,7 @@ export async function reportRun(ctx: Ctx, runId: string): Promise<PlayerState & 
  * With a real provider, create its hosted checkout here and return the URL, then mark the order
  * paid from the provider's signed webhook. Only the test path below grants on the player's say-so.
  */
-export async function createOrder(ctx: Ctx): Promise<{ orderId: string }> {
+export async function createOrder(ctx: Ctx): Promise<PlayerState & { orderId: string }> {
   const packId = text((await ctx.body()).packId);
   const pack = DIAMOND_PACKS.find((p) => p.id === packId);
   if (!pack) throw new ApiError(400, 'Unknown pack.');
@@ -125,7 +134,7 @@ export async function createOrder(ctx: Ctx): Promise<{ orderId: string }> {
   const id = crypto.randomUUID();
   await ctx.env.DB.prepare("INSERT INTO orders (id, user_id, pack_id, diamonds, provider, status, created_at) VALUES (?, ?, ?, ?, 'test', 'pending', ?)")
     .bind(id, user.id, pack.id, pack.diamonds, Date.now()).run();
-  return { orderId: id };
+  return { ...(await state(ctx, user)), orderId: id };
 }
 
 export async function confirmOrder(ctx: Ctx, orderId: string): Promise<PlayerState> {

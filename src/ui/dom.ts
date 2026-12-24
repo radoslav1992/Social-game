@@ -38,6 +38,7 @@ export class Modal {
   readonly el: HTMLDialogElement;
   readonly body: HTMLElement;
   onClose: () => void = () => {};
+  private closing = false;
 
   constructor(title: string, extra = '', closable = true) {
     this.el = html<HTMLDialogElement>(`
@@ -49,17 +50,29 @@ export class Modal {
         <div class="min-h-0 overflow-y-auto p-4" data-body></div>
       </dialog>`);
     this.body = $(this.el, '[data-body]');
-    this.el.addEventListener('close', () => this.onClose());
+    this.el.addEventListener('close', () => {
+      // Browsers let a repeated Esc close any dialog, even one that cancels it.
+      if (!closable && !this.closing) { this.open(); return; }
+      this.closing = false;
+      this.onClose();
+    });
     if (closable) {
       $(this.el, '[data-close]').addEventListener('click', () => this.el.close());
       let onBackdrop = false;
       this.el.addEventListener('pointerdown', (e) => { onBackdrop = e.target === this.el; });
       this.el.addEventListener('click', (e) => { if (onBackdrop && e.target === this.el) this.el.close(); });
-    } else this.el.addEventListener('cancel', (e) => e.preventDefault());
+    } else {
+      this.el.setAttribute('closedby', 'none');
+      this.el.addEventListener('cancel', (e) => e.preventDefault());
+    }
     document.body.append(this.el);
   }
   open(): void { if (!this.el.open) this.el.showModal(); }
-  close(): void { if (this.el.open) this.el.close(); }
+  close(): void {
+    if (!this.el.open) return;
+    this.closing = true;
+    this.el.close();
+  }
 }
 
 export function clickSounds(audio: AudioEngine): void {

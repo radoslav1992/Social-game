@@ -26,8 +26,8 @@
 
 - **Guests** get a database row the first time they do something worth saving. Registering turns that row into the account, which carries progress over. Signing in to a different account leaves the guest's progress on the device for later.
 - **Sessions** are random tokens in HttpOnly cookies, valid for 30 days (a year for guests). The database keeps only their hashes.
-- **Passwords** never leave the browser. It runs 600,000 rounds of PBKDF2 and sends the result, which the Worker salts and hashes again. The slow part runs in the browser because the Workers free plan allows 10 ms of CPU per request. The cost is that the server cannot check password length itself.
-- **Purchases** are single conditional updates, so simultaneous requests cannot overspend or buy twice.
+- **Passwords** never leave the browser. It runs 600,000 rounds of PBKDF2 and sends the result, which the Worker salts and hashes again. The slow part runs in the browser because the Workers free plan allows 10 ms of CPU per request. The cost is that the server cannot check password length itself. Sign-in attempts are limited per IP address, not per email, so nobody can lock a player out by failing on purpose.
+- **Purchases** are single conditional updates, so simultaneous requests cannot overspend or buy twice. Pressing Buy again after a lost reply does not charge twice either.
 - **Battle rewards** are calculated by the server. The battle itself runs in the browser, so the server checks reported waves against the shortest time they could take. A script can still claim waves at that pace; stopping that would mean simulating battles on the server.
 - **One battle at a time** earns diamonds per player. Starting another, in a second tab for example, ends rewards for the first.
 - **Offline**, the game is playable but nothing is saved.

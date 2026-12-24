@@ -6,11 +6,13 @@ import { rand, type XZ } from './util';
 
 const FALL = 0.85;
 const RADIUS = 4.2;
+const FREEZE = 5;
 
 export class Powerups {
   readonly group = new THREE.Group();
   private rock: THREE.Mesh;
   private t = -1;
+  private frozen = 0;
   private spot: XZ = { x: 0, z: 0 };
   private game: Engine;
 
@@ -35,16 +37,18 @@ export class Powerups {
   }
   freeze(): boolean {
     const { enemies, particles, audio, rig } = this.game;
-    if (!enemies.list.length) return false;
-    enemies.freezeAll(5);
+    if (!enemies.list.length || this.frozen > 0) return false;
+    this.frozen = FREEZE;
+    enemies.freezeAll(FREEZE);
     particles.ring(0, 0, 16, 0xbdeeff, 0.8);
     rig.shake(0.25);
     audio.play('freezeAll');
     return true;
   }
-  clear(): void { this.t = -1; this.rock.visible = false; }
+  clear(): void { this.t = -1; this.frozen = 0; this.rock.visible = false; }
 
   update(dt: number): void {
+    this.frozen = Math.max(0, this.frozen - dt);
     if (this.t < 0) return;
     const { enemies, particles, rig, audio, waves } = this.game;
     this.t += dt;
@@ -54,7 +58,8 @@ export class Powerups {
     this.rock.rotation.x += dt * 7;
     particles.emit(this.rock.position.x, y + 1, this.rock.position.z, rand(-1, 1), rand(1, 3), rand(-1, 1), 0.45, 1.1, CELL.puff, Math.random() > 0.5 ? 0xffb25e : 0xffd93d, 0, -1.2);
     if (k < 1) return;
-    this.clear();
+    this.t = -1;
+    this.rock.visible = false;
     const base = 220 * Math.pow(1.16, waves.wave - 1);
     for (const e of enemies.within(this.spot, RADIUS)) enemies.damage(e, base + e.maxHp * (e.kind === 'boss' ? 0.12 : 0.4), { stun: 1, pierce: true });
     particles.explosion(this.spot.x, this.spot.z, RADIUS);

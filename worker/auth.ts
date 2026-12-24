@@ -128,8 +128,8 @@ export async function register(ctx: Ctx): Promise<PlayerState> {
 
 export async function signIn(ctx: Ctx): Promise<PlayerState> {
   const { email, key } = credentials(await ctx.body());
+  // Per address only. A limit per email would let anyone lock a player out by failing on purpose.
   await ctx.limit(ctx.env.AUTH_LIMIT, `auth:${ctx.ip}`);
-  await ctx.limit(ctx.env.AUTH_LIMIT, `email:${email}`);
   const { DB } = ctx.env;
   const row = await DB.prepare('SELECT id, name, pass_salt, pass_hash FROM users WHERE email = ?').bind(email).first<{ id: string; name: string; pass_salt: string; pass_hash: string }>();
   const ok = sameHex(await sha256((row?.pass_salt ?? '') + key), row?.pass_hash ?? '');

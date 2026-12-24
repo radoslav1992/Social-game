@@ -339,6 +339,6 @@ export class Engine {
     if (this.slowFor < 2) return;
     this.slowFor = 0;
     this.ratio = Math.max(1, this.ratio - 0.25);
-    this.resize();
+    this.renderer.setPixelRatio(this.ratio); // the layout is unchanged, so no 'resize' event
   }
 }

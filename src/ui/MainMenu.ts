@@ -20,12 +20,18 @@ export class MainMenu {
   private art: Record<HeroId, string>;
   private actions: MenuActions;
   private shown: HeroId = 'captain';
+  private equipped: HeroId = 'captain';
 
   constructor(session: Session, art: Record<HeroId, string>, actions: MenuActions) {
     this.session = session;
     this.art = art;
     this.actions = actions;
-    session.onChange(() => { if (!this.el.hidden) this.sync(); });
+    session.onChange(() => {
+      if (this.el.hidden) return;
+      // Keep a locked hero on show while they read about it, unless the equipped hero changed.
+      if (session.profile.hero === this.equipped) this.render();
+      else this.sync();
+    });
     this.el.addEventListener('click', (e) => this.click(e));
   }
   show(on: boolean): void {
@@ -33,7 +39,7 @@ export class MainMenu {
     if (on) this.sync();
   }
   private sync(): void {
-    this.shown = this.session.profile.hero;
+    this.shown = this.equipped = this.session.profile.hero;
     this.actions.preview(this.shown);
     this.render();
   }

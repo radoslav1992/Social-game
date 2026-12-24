@@ -12,16 +12,13 @@ export interface CheckoutSession { id: string; pack: DiamondPack }
  */
 export interface PaymentProvider {
   readonly simulated: boolean;
-  create(pack: DiamondPack): Promise<CheckoutSession>;
+  create(pack: DiamondPack): Promise<PlayerState & { orderId: string }>;
   confirm(checkoutId: string): Promise<PlayerState>;
 }
 
 export class SimulatedPayments implements PaymentProvider {
   readonly simulated = true;
-  async create(pack: DiamondPack): Promise<CheckoutSession> {
-    const { orderId } = await api<{ orderId: string }>('orders', { packId: pack.id });
-    return { id: orderId, pack };
-  }
+  create(pack: DiamondPack): Promise<PlayerState & { orderId: string }> { return api('orders', { packId: pack.id }); }
   confirm(orderId: string): Promise<PlayerState> { return api(`orders/${orderId}/confirm`, {}); }
 }
 
@@ -33,20 +30,23 @@ export class StoreService {
     this.payments = payments;
   }
 
-  startCheckout(pack: DiamondPack): Promise<CheckoutSession> { return this.payments.create(pack); }
+  async startCheckout(pack: DiamondPack): Promise<CheckoutSession> {
+    const { orderId } = await this.session.run(() => this.payments.create(pack));
+    return { id: orderId, pack };
+  }
   async finishCheckout(checkout: CheckoutSession): Promise<void> {
     await this.session.run(() => this.payments.confirm(checkout.id));
   }
 
   /** Each buy resolves to false when the player cannot afford it, and throws if the server fails. */
-  buyHero(id: HeroId): Promise<boolean> { return this.buy('hero', id, HERO_PRICES[id]); }
-  buySkin(id: SkinId): Promise<boolean> { return this.buy('skin', id, SKINS[id].price); }
-  buyPowerup(id: PowerupId): Promise<boolean> { return this.buy('powerup', id, POWERUPS[id].price); }
+  buyHero(id: HeroId): Promise<boolean> { return this.buy({ kind: 'hero', id }, HERO_PRICES[id]); }
+  buySkin(id: SkinId): Promise<boolean> { return this.buy({ kind: 'skin', id }, SKINS[id].price); }
+  buyPowerup(id: PowerupId): Promise<boolean> { return this.buy({ kind: 'powerup', id, have: this.session.profile.powerups[id] }, POWERUPS[id].price); }
 
-  private async buy(kind: string, id: string, price: number): Promise<boolean> {
+  private async buy(item: Record<string, unknown>, price: number): Promise<boolean> {
     if (this.session.profile.diamonds < price) return false;
     try {
-      await this.session.run(() => api<PlayerState>('buy', { kind, id }));
+      await this.session.run(() => api<PlayerState>('buy', item));
       return true;
     } catch (e) {
       if (e instanceof RequestError && e.status === 402) return false;

@@ -5,6 +5,13 @@ import type { Equip, SaveService } from './SaveService';
 import { GUEST, newProfile, type PlayerState, type Profile, type User } from './types';
 
 const RETRIES = 5;
+/** Tries to register a battle, five seconds apart. */
+const START_TRIES = 40;
+
+/** Problems that may pass by themselves, as opposed to a request the server refused. */
+const passing = (e: unknown): boolean => e instanceof RequestError && (e.status === 0 || e.status === 429 || e.status >= 500);
+
+interface Battle { id: string | null; cleared: number; bosses: number }
 
 /**
  * The current player as last confirmed by the server. Requests run one at a time, and only the
@@ -20,7 +27,8 @@ export class Session {
   private listeners = new Set<() => void>();
   private tail: Promise<unknown> = Promise.resolve();
   private waiting = 0;
-  private battle: { id: string | null; cleared: number; bosses: number } = { id: null, cleared: 0, bosses: 0 };
+  private sent = 0;
+  private battle: Battle = { id: null, cleared: 0, bosses: 0 };
   private auth: AuthService;
   private saves: SaveService;
 
@@ -46,6 +54,7 @@ export class Session {
   /** Queues a request and adopts the player state it returns. */
   async run<T extends PlayerState>(request: () => Promise<T>): Promise<T> {
     this.waiting++;
+    this.sent++;
     const job = this.tail.then(request);
     this.tail = job.catch(() => undefined);
     try {
@@ -55,12 +64,19 @@ export class Session {
       return result;
     } catch (e) {
       this.waiting--;
-      // Undo anything shown early, unless the server is gone or a later reply will do it.
-      if (this.waiting === 0 && !(e instanceof RequestError && e.status === 0)) {
-        await this.saves.load().then((s) => { if (this.waiting === 0) this.adopt(s); }, () => undefined);
-      }
+      // The request may have worked even if its reply was lost, so ask for the real state. When
+      // the server is out of reach that could take a while, and the caller should hear now.
+      const refreshed = this.refresh();
+      if (!(e instanceof RequestError && e.status === 0)) await refreshed;
       throw e;
     }
+  }
+  /** Reloads the player, unless a newer request is about to answer or has since been sent. */
+  private async refresh(): Promise<void> {
+    const { sent } = this;
+    if (this.waiting > 0) return;
+    const now = await this.saves.load().catch(() => null);
+    if (now && sent === this.sent) this.adopt(now);
   }
   private adopt({ user, profile }: PlayerState): void {
     this.user = user;
@@ -84,13 +100,22 @@ export class Session {
 
   // ---- battle progress ----
   startBattle(): void {
-    const battle = (this.battle = { id: null as string | null, cleared: 0, bosses: 0 });
+    this.battle = { id: null, cleared: 0, bosses: 0 };
     this.earned = 0;
+    this.registerBattle(this.battle, START_TRIES);
+  }
+  private registerBattle(battle: Battle, tries: number): void {
     this.run(async () => {
       const r = await this.saves.startRun();
       battle.id = r.runId;
       return r;
-    }).catch(() => this.onProblem('This battle is offline, so it will not earn diamonds.'));
+    }).then(() => {
+      if (battle === this.battle && (battle.cleared || battle.bosses)) this.sendProgress();
+    }, (e: Error) => {
+      if (battle !== this.battle) return;
+      if (tries === START_TRIES) this.onProblem('The server could not be reached. Diamonds will count once it is back.');
+      if (passing(e) && tries > 1) setTimeout(() => { if (battle === this.battle) this.registerBattle(battle, tries - 1); }, 5000);
+    });
   }
   waveCleared(wave: number): void { this.battle.cleared = wave; this.sendProgress(); }
   bossDown(): void { this.battle.bosses++; this.sendProgress(); }
@@ -103,8 +128,7 @@ export class Session {
       if (battle === this.battle) this.earned = r.earned;
       return r;
     }).catch((e: Error) => {
-      const passing = e instanceof RequestError && (e.status === 0 || e.status === 429 || e.status >= 500);
-      if (!passing) this.report(e);
+      if (!passing(e)) this.report(e);
       else if (tries > 0 && battle === this.battle) setTimeout(() => { if (battle === this.battle) this.sendProgress(tries - 1); }, 4000);
     });
   }
