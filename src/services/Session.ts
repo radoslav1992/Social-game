@@ -1,0 +1,135 @@
+import type { PowerupId } from '../game/config';
+import { RequestError } from './api';
+import type { AuthService } from './AuthService';
+import type { Equip, SaveService } from './SaveService';
+import { GUEST, newProfile, type PlayerState, type Profile, type User } from './types';
+
+const RETRIES = 5;
+/** Tries to register a battle, five seconds apart. */
+const START_TRIES = 40;
+
+/** Problems that may pass by themselves, as opposed to a request the server refused. */
+const passing = (e: unknown): boolean => e instanceof RequestError && (e.status === 0 || e.status === 429 || e.status >= 500);
+
+interface Battle { id: string | null; cleared: number; bosses: number }
+
+/**
+ * The current player as last confirmed by the server. Requests run one at a time, and only the
+ * reply to the last one waiting is shown, so quick changes never flicker back to older values.
+ */
+export class Session {
+  user: User = GUEST;
+  profile: Profile = newProfile();
+  /** Diamonds the server has paid for the current battle. */
+  earned = 0;
+  onProblem: (message: string) => void = () => {};
+
+  private listeners = new Set<() => void>();
+  private tail: Promise<unknown> = Promise.resolve();
+  private waiting = 0;
+  private sent = 0;
+  private battle: Battle = { id: null, cleared: 0, bosses: 0 };
+  private auth: AuthService;
+  private saves: SaveService;
+
+  constructor(auth: AuthService, saves: SaveService) {
+    this.auth = auth;
+    this.saves = saves;
+  }
+
+  onChange(fn: () => void): void { this.listeners.add(fn); }
+  private notify(): void { this.listeners.forEach((fn) => fn()); }
+
+  /** False when the server is unreachable. The game still plays, with nothing saved. */
+  async start(): Promise<boolean> {
+    try {
+      await this.run(() => this.saves.load());
+      return true;
+    } catch { return false; }
+  }
+  async register(name: string, email: string, password: string): Promise<void> { await this.run(() => this.auth.register(name, email, password)); }
+  async signIn(email: string, password: string): Promise<void> { await this.run(() => this.auth.signIn(email, password)); }
+  async signOut(): Promise<void> { await this.run(() => this.auth.signOut()); }
+
+  /** Queues a request and adopts the player state it returns. */
+  async run<T extends PlayerState>(request: () => Promise<T>): Promise<T> {
+    this.waiting++;
+    this.sent++;
+    const job = this.tail.then(request);
+    this.tail = job.catch(() => undefined);
+    try {
+      const result = await job;
+      this.waiting--;
+      if (this.waiting === 0) this.adopt(result);
+      return result;
+    } catch (e) {
+      this.waiting--;
+      // The request may have worked even if its reply was lost, so ask for the real state. When
+      // the server is out of reach that could take a while, and the caller should hear now.
+      const refreshed = this.refresh();
+      if (!(e instanceof RequestError && e.status === 0)) await refreshed;
+      throw e;
+    }
+  }
+  /** Reloads the player, unless a newer request is about to answer or has since been sent. */
+  private async refresh(): Promise<void> {
+    const { sent } = this;
+    if (this.waiting > 0) return;
+    const now = await this.saves.load().catch(() => null);
+    if (now && sent === this.sent) this.adopt(now);
+  }
+  private adopt({ user, profile }: PlayerState): void {
+    this.user = user;
+    this.profile = profile;
+    this.notify();
+  }
+  private report = (e: Error): void => this.onProblem(e.message);
+
+  // These two show their effect at once and let the server catch up.
+  equip(item: Equip): void {
+    if (item.kind === 'hero') this.profile.hero = item.id;
+    else this.profile.skin = item.id;
+    this.notify();
+    this.run(() => this.saves.equip(item)).catch(this.report);
+  }
+  usePowerup(id: PowerupId): void {
+    this.profile.powerups[id]--;
+    this.notify();
+    this.run(() => this.saves.usePowerup(id)).catch(this.report);
+  }
+
+  // ---- battle progress ----
+  startBattle(): void {
+    this.battle = { id: null, cleared: 0, bosses: 0 };
+    this.earned = 0;
+    this.registerBattle(this.battle, START_TRIES);
+  }
+  private registerBattle(battle: Battle, tries: number): void {
+    this.run(async () => {
+      const r = await this.saves.startRun();
+      battle.id = r.runId;
+      return r;
+    }).then(() => {
+      if (battle === this.battle && (battle.cleared || battle.bosses)) this.sendProgress();
+    }, (e: Error) => {
+      if (battle !== this.battle) return;
+      if (tries === START_TRIES) this.onProblem('The server could not be reached. Diamonds will count once it is back.');
+      if (passing(e) && tries > 1) setTimeout(() => { if (battle === this.battle) this.registerBattle(battle, tries - 1); }, 5000);
+    });
+  }
+  waveCleared(wave: number): void { this.battle.cleared = wave; this.sendProgress(); }
+  bossDown(): void { this.battle.bosses++; this.sendProgress(); }
+
+  private sendProgress(tries = RETRIES): void {
+    const { battle } = this;
+    this.run(async () => {
+      if (!battle.id) return { user: this.user, profile: this.profile, earned: 0 };
+      const r = await this.saves.reportRun(battle.id, battle.cleared, battle.bosses);
+      if (battle === this.battle) this.earned = r.earned;
+      return r;
+    }).catch((e: Error) => {
+      if (!passing(e)) this.report(e);
+      else if (tries > 0 && battle === this.battle) setTimeout(() => { if (battle === this.battle) this.sendProgress(tries - 1); }, 4000);
+    });
+  }
+}

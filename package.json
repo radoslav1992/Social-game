@@ -1,0 +1,29 @@
+{
+  "name": "toybox-bastion",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "scripts": {
+    "predev": "wrangler d1 migrations apply DB --local",
+    "dev": "vite --host",
+    "typecheck": "tsc --noEmit && tsc --noEmit -p worker",
+    "build": "npm run typecheck && vite build",
+    "preview": "npm run predev && vite preview --host",
+    "migrate": "wrangler d1 migrations apply DB --remote",
+    "deploy": "npm run build && npm run migrate && wrangler deploy"
+  },
+  "dependencies": {
+    "@fontsource-variable/grandstander": "^5.3.1",
+    "three": "^0.188.0"
+  },
+  "devDependencies": {
+    "@cloudflare/vite-plugin": "^1.72.4",
+    "@cloudflare/workers-types": "^5.20261217.1",
+    "@tailwindcss/vite": "^4.3.5",
+    "@types/three": "^0.188.0",
+    "tailwindcss": "^4.3.5",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.6",
+    "wrangler": "^4.177.0"
+  }
+}

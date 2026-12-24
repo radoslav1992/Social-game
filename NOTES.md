@@ -1,0 +1,40 @@
+# Notes
+
+## Assumptions
+
+- **Name.** The brief did not give one, so the game is called "Toybox Bastion".
+- **Font.** Grandstander (SIL Open Font License) is installed from npm and bundled. It is the only asset not generated in code; models, textures, icons, effects and audio all are.
+- **Hero.** The hero has no health bar. Boss slams knock the hero back and disable nearby towers for 2 seconds. Hero damage grows 12% per wave.
+- **Waves.** The next wave can be called once the current one has finished spawning. The bonus is 1.5 gold per second skipped. Waves start by themselves when the timer ends.
+- **Endless Mode** unlocks by clearing wave 10. It can continue from that win or start fresh from the menu, with a boss every 5 waves.
+- **Global Freeze** holds bosses for the full 5 seconds. Hero freezes and stuns last 35% as long on bosses.
+- **Diamonds.** 2 per cleared wave, 20 per boss, 100 for the first win. New players start with 60, plus one of each powerup.
+- **Powerups** are not spent if there are no enemies on the board. Using one you have run out of pauses the battle and opens the Store.
+- **Music** plays only while a boss is alive. Its tempo and layers build as the boss nears the core or loses health.
+- **Portrait screens** view the board from its short end, and movement stays relative to the screen.
+
+## Structure
+
+- `src/game/config.ts` holds all balance numbers.
+- `src/game/Engine.ts` owns the loop and match state. It knows nothing about accounts or diamonds; it emits events, and `src/main.ts` turns those into rewards and screens.
+- `src/assets/Toy.ts` merges primitives into one mesh per model, with colour and finish stored per vertex so nearly every toy shares one material. Enemies and projectiles are instanced. Particles, digits, health bars and lightning share two sprite batches.
+- If a device cannot hold about 50 FPS for two seconds, render resolution drops a step (never below 1x).
+
+## Backend
+
+`worker/` holds the API, `migrations/` the database schema. The Worker imports prices and wave data from `src/services/catalog.ts` and `src/game/config.ts`, so the two sides cannot disagree.
+
+- **Guests** get a database row the first time they do something worth saving. Registering turns that row into the account, which carries progress over. Signing in to a different account leaves the guest's progress on the device for later.
+- **Sessions** are random tokens in HttpOnly cookies, valid for 30 days (a year for guests). The database keeps only their hashes.
+- **Passwords** never leave the browser. It runs 600,000 rounds of PBKDF2 and sends the result, which the Worker salts and hashes again. The slow part runs in the browser because the Workers free plan allows 10 ms of CPU per request. The cost is that the server cannot check password length itself. Sign-in attempts are limited per IP address, not per email, so nobody can lock a player out by failing on purpose.
+- **Purchases** are single conditional updates, so simultaneous requests cannot overspend or buy twice. Pressing Buy again after a lost reply does not charge twice either.
+- **Battle rewards** are calculated by the server. The battle itself runs in the browser, so the server checks reported waves against the shortest time they could take. A script can still claim waves at that pace; stopping that would mean simulating battles on the server.
+- **One battle at a time** earns diamonds per player. Starting another, in a second tab for example, ends rewards for the first.
+- **Offline**, the game is playable but nothing is saved.
+- **Wrangler** and version 1 of Cloudflare's Vite plugin are used. Version 2 needs the newer `cf` tool, and `cf migrate` converts the config if you want to switch.
+
+## Before launch
+
+- **Payments.** Create a Stripe Checkout or Lemon Squeezy session in `createOrder` (`worker/player.ts`), add a webhook route that verifies the provider's signature and marks the order paid, and replace `SimulatedPayments` in the client.
+- **Password reset and email verification** need an email-sending service, so neither exists yet. A player who forgets their password cannot get back in.
+- **Account deletion** has no button yet. Deleting a `users` row removes everything linked to it.

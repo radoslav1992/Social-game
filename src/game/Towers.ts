@@ -1,0 +1,182 @@
+import * as THREE from 'three';
+import { towerModel, type TowerModel } from '../assets/towers';
+import { CELL } from '../assets/textures';
+import { SELL_RATE, TOWERS, type SkinId, type TowerKind, type TowerTier } from './config';
+import type { Engine } from './Engine';
+import type { Enemy } from './Enemies';
+import { PADS } from './Map';
+import { backOut, damp, dist2, rand, turn, type XZ } from './util';
+
+export class Tower implements XZ {
+  readonly x: number;
+  readonly z: number;
+  tier = 0;
+  spent: number;
+  cool = 0.2;
+  yaw = 0;
+  recoil = 0;
+  age = 0;
+  stunT = 0;
+  hasteT = 0;
+  model!: TowerModel;
+  beams: Enemy[] = [];
+  readonly pad: number;
+  readonly kind: TowerKind;
+
+  constructor(pad: number, kind: TowerKind) {
+    this.pad = pad;
+    this.kind = kind;
+    this.x = PADS[pad].x;
+    this.z = PADS[pad].z;
+    this.spent = TOWERS[kind].tiers[0].cost;
+  }
+  get stats(): TowerTier { return TOWERS[this.kind].tiers[this.tier]; }
+  get next(): TowerTier | null { return TOWERS[this.kind].tiers[this.tier + 1] ?? null; }
+  get sellValue(): number { return Math.floor(this.spent * SELL_RATE); }
+}
+
+export class Towers {
+  readonly group = new THREE.Group();
+  readonly list: Tower[] = [];
+  private skin: SkinId = 'classic';
+  private from = new THREE.Vector3();
+  private to = new THREE.Vector3();
+  private game: Engine;
+
+  constructor(game: Engine) { this.game = game; }
+
+  at(pad: number): Tower | undefined { return this.list.find((t) => t.pad === pad); }
+
+  build(pad: number, kind: TowerKind): Tower {
+    const t = new Tower(pad, kind);
+    this.mount(t);
+    this.list.push(t);
+    this.game.map.setOccupied(pad, true);
+    this.game.particles.confetti(t.x, 0.6, t.z, 14);
+    this.game.audio.play('build');
+    return t;
+  }
+  upgrade(t: Tower): void {
+    if (!t.next) return;
+    t.spent += t.next.cost;
+    t.tier++;
+    this.mount(t);
+    this.game.particles.confetti(t.x, 1.4, t.z, 22);
+    this.game.particles.ring(t.x, t.z, 1.9, 0xffd93d, 0.5);
+    this.game.audio.play('upgrade');
+  }
+  remove(t: Tower): void {
+    this.group.remove(t.model.group);
+    this.list.splice(this.list.indexOf(t), 1);
+    this.game.map.setOccupied(t.pad, false);
+    this.game.particles.confetti(t.x, 0.8, t.z, 10, 0xfff8e7);
+  }
+  clear(): void {
+    for (const t of this.list) this.group.remove(t.model.group);
+    this.list.length = 0;
+  }
+  setSkin(skin: SkinId): void {
+    if (skin === this.skin) return;
+    this.skin = skin;
+    for (const t of this.list) { this.mount(t); this.game.particles.confetti(t.x, 1.2, t.z, 8); }
+  }
+  private mount(t: Tower): void {
+    if (t.model) this.group.remove(t.model.group);
+    t.model = towerModel(t.kind, t.tier, this.skin);
+    t.model.group.position.set(t.x, 0.18, t.z);
+    t.age = 0;
+    this.group.add(t.model.group);
+  }
+
+  stun(p: XZ, r: number, seconds: number): void {
+    for (const t of this.list) if (dist2(p, t) < r * r) t.stunT = Math.max(t.stunT, seconds);
+  }
+  haste(p: XZ, r: number, seconds: number): void {
+    for (const t of this.list) if (dist2(p, t) < r * r) { t.hasteT = seconds; this.game.particles.ring(t.x, t.z, 1.6, 0x6ff3ff, 0.5); }
+  }
+
+  update(dt: number): void {
+    const { enemies } = this.game;
+    for (const t of this.list) {
+      t.age += dt;
+      t.recoil = Math.max(0, t.recoil - dt * 5);
+      t.hasteT = Math.max(0, t.hasteT - dt);
+      t.beams.length = 0;
+      if (t.stunT > 0) { t.stunT -= dt; continue; }
+      const speed = t.hasteT > 0 ? 1.6 : 1;
+      const s = t.stats;
+      t.cool -= dt * speed;
+      const target = enemies.leader(t, s.range);
+      if (!target) { t.yaw += dt * (t.kind === 'tesla' ? 1.2 : 0.15); continue; }
+      t.yaw = turn(t.yaw, Math.atan2(target.x - t.x, target.z - t.z), damp(14, dt));
+      if (t.kind === 'tesla') this.zap(t, target, s, speed);
+      else if (t.cool <= 0) this.shoot(t, target, s);
+    }
+  }
+  private shoot(t: Tower, target: Enemy, s: TowerTier): void {
+    const { projectiles, particles, audio } = this.game;
+    t.cool = 1 / s.rate;
+    t.recoil = 1;
+    const a = Math.atan2(target.x - t.x, target.z - t.z);
+    const y = 0.18 + t.model.head.position.y + 0.55;
+    const [mx, mz] = [t.x + Math.sin(a) * t.model.muzzle, t.z + Math.cos(a) * t.model.muzzle];
+    if (t.kind === 'crossbow') {
+      projectiles.fire('bolt', mx, y, mz, target, s.damage, 0);
+      audio.play('crossbow');
+    } else if (t.kind === 'cannon') {
+      projectiles.fire('ball', mx, y + 0.2, mz, target, s.damage, s.splash);
+      for (let i = 0; i < 3; i++) particles.emit(mx, y + 0.25, mz, Math.sin(a) * rand(1, 3), rand(0.2, 1.2), Math.cos(a) * rand(1, 3), 0.4, 0.5, CELL.puff, 0xffffff, 0, 0.6);
+      audio.play('cannon');
+    } else {
+      projectiles.fire('slush', mx, y, mz, target, s.damage, s.splash, { slow: s.slow, slowTime: 1.7, color: 0x9fe3ff });
+      audio.play('slush');
+    }
+  }
+  /** The beam ticks ten times a second and hops from the first target to its neighbours. */
+  private zap(t: Tower, first: Enemy, s: TowerTier, speed: number): void {
+    const { enemies, audio } = this.game;
+    const hit = new Set<Enemy>([first]);
+    for (let last = first, i = 0; i < s.chains; i++) {
+      const n = enemies.leader(last, 2.4, hit);
+      if (!n) break;
+      hit.add(n);
+      last = n;
+    }
+    t.beams.push(...hit);
+    if (t.cool > 0) return;
+    t.cool = 0.1 * speed;
+    t.recoil = Math.max(t.recoil, 0.35);
+    const tick = 0.1 * speed;
+    let dmg = s.damage * tick;
+    for (const e of t.beams) { enemies.damage(e, dmg, { color: 0xcfa8ff, tick }); dmg *= 0.6; }
+    audio.play('zap');
+  }
+
+  draw(time: number, view: THREE.Matrix4): void {
+    const { particles } = this.game;
+    for (const t of this.list) {
+      const grow = backOut(Math.min(1, t.age / 0.4));
+      const k = t.recoil * t.recoil;
+      const { group, head } = t.model;
+      group.scale.set(grow * (1 + k * 0.07), grow * (1 - k * 0.1), grow * (1 + k * 0.07));
+      head.rotation.y = t.yaw;
+      const back = t.kind === 'tesla' ? 0 : k * 0.22;
+      head.position.x = -Math.sin(t.yaw) * back;
+      head.position.z = -Math.cos(t.yaw) * back;
+      head.scale.set(1 + k * 0.12, 1 - k * 0.12, 1 + k * 0.12);
+      head.rotation.z = t.kind === 'tesla' ? Math.sin(time * 4 + t.x) * 0.09 : 0;
+      const y = head.position.y + 0.6;
+      this.from.set(t.x, y, t.z);
+      for (const e of t.beams) if (e.alive) {
+        this.to.set(e.x, e.height * 0.55, e.z);
+        particles.bolt(this.from, this.to, view, t.hasteT > 0 ? 0x2de2e6 : 0x9a6bff, 0.13 + t.tier * 0.045);
+        this.from.copy(this.to);
+      }
+      if (t.stunT > 0) for (let s = 0; s < 3; s++) {
+        const a = time * 5 + s * 2.1;
+        particles.mark(t.x + Math.cos(a) * 0.7, y + 0.9, t.z + Math.sin(a) * 0.7, 0.36, 0, CELL.swirl, 0xff6b6b);
+      }
+      if (t.hasteT > 0) particles.mark(t.x + Math.sin(time * 7) * 0.9, 0.7 + ((time * 1.6) % 1) * 1.6, t.z + Math.cos(time * 7) * 0.9, 0.4, 0, CELL.spark, 0x2de2e6);
+    }
+  }
+}

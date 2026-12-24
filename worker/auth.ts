@@ -1,0 +1,148 @@
+import { GUEST, newProfile, type PlayerState, type Profile, type User } from '../src/services/types';
+import { ApiError, text, type Ctx } from './http';
+
+const MONTH = 60 * 60 * 24 * 30;
+/** Guest progress lives under its own cookie, so it is still there after signing out. */
+const COOKIE = { account: 'tb_session', guest: 'tb_guest' } as const;
+const GUEST_AGE = MONTH * 12;
+
+const hex = (b: ArrayBuffer | Uint8Array): string => [...new Uint8Array(b)].map((x) => x.toString(16).padStart(2, '0')).join('');
+const randomHex = (bytes: number): string => hex(crypto.getRandomValues(new Uint8Array(bytes)));
+const sha256 = async (s: string): Promise<string> => hex(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s)));
+
+function sameHex(a: string, b: string): boolean {
+  let diff = a.length ^ b.length;
+  for (let i = 0; i < a.length; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i % (b.length || 1));
+  return diff === 0;
+}
+
+interface Row {
+  id: string; name: string; email: string | null;
+  diamonds: number; highest_wave: number; endless_unlocked: number;
+  heroes: string; hero: Profile['hero']; skins: string; skin: Profile['skin']; meteor: number; freeze: number;
+}
+const toState = (r: Row): PlayerState => ({
+  user: { id: r.id, name: r.name, email: r.email, isGuest: r.email === null },
+  profile: {
+    diamonds: r.diamonds, highestWave: r.highest_wave, endlessUnlocked: r.endless_unlocked === 1,
+    heroes: JSON.parse(r.heroes) as Profile['heroes'], hero: r.hero,
+    skins: JSON.parse(r.skins) as Profile['skins'], skin: r.skin,
+    powerups: { meteor: r.meteor, freeze: r.freeze },
+  },
+});
+
+async function byToken(ctx: Ctx, token: string | null): Promise<User | null> {
+  if (!token) return null;
+  const row = await ctx.env.DB.prepare(
+    'SELECT u.id, u.name, u.email FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token_hash = ? AND s.expires_at > ?',
+  ).bind(await sha256(token), Date.now()).first<{ id: string; name: string; email: string | null }>();
+  return row && { ...row, isGuest: row.email === null };
+}
+
+/** The signed-in player, else this device's guest, else nobody yet. */
+export const currentUser = async (ctx: Ctx): Promise<User | null> =>
+  (await byToken(ctx, ctx.cookie(COOKIE.account))) ?? (await byToken(ctx, ctx.cookie(COOKIE.guest)));
+
+export async function state(ctx: Ctx, user: User | null): Promise<PlayerState> {
+  const row = user && await ctx.env.DB.prepare('SELECT u.id, u.name, u.email, p.* FROM users u JOIN profiles p ON p.user_id = u.id WHERE u.id = ?').bind(user.id).first<Row>();
+  return row ? toState(row) : { user: GUEST, profile: newProfile() };
+}
+
+async function newSession(ctx: Ctx, kind: keyof typeof COOKIE): Promise<{ insert: (userId: string) => D1PreparedStatement; send: () => void }> {
+  const token = randomHex(32);
+  const hash = await sha256(token);
+  const age = kind === 'guest' ? GUEST_AGE : MONTH;
+  return {
+    insert: (userId) => ctx.env.DB.prepare('INSERT INTO sessions (token_hash, user_id, expires_at) VALUES (?, ?, ?)').bind(hash, userId, Date.now() + age * 1000),
+    send: () => ctx.setCookie(COOKIE[kind], token, age),
+  };
+}
+
+function insertUser(ctx: Ctx, id: string, name: string, email: string | null, salt: string | null, hash: string | null): D1PreparedStatement[] {
+  const p = newProfile();
+  return [
+    ctx.env.DB.prepare('INSERT INTO users (id, name, email, pass_salt, pass_hash, created_at) VALUES (?, ?, ?, ?, ?, ?)').bind(id, name, email, salt, hash, Date.now()),
+    ctx.env.DB.prepare(`INSERT INTO profiles (user_id, diamonds, highest_wave, endless_unlocked, heroes, hero, skins, skin, meteor, freeze)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+      .bind(id, p.diamonds, p.highestWave, 0, JSON.stringify(p.heroes), p.hero, JSON.stringify(p.skins), p.skin, p.powerups.meteor, p.powerups.freeze),
+  ];
+}
+
+/** Guests get a database row the first time they do something worth saving, not on page load. */
+export async function ensureUser(ctx: Ctx): Promise<User> {
+  const user = await currentUser(ctx);
+  if (user) return user;
+  await ctx.limit(ctx.env.AUTH_LIMIT, `guest:${ctx.ip}`);
+  const id = crypto.randomUUID();
+  const session = await newSession(ctx, 'guest');
+  await ctx.env.DB.batch([...insertUser(ctx, id, GUEST.name, null, null, null), session.insert(id)]);
+  session.send();
+  return { ...GUEST, id };
+}
+
+/**
+ * The client sends PBKDF2(password, 600k rounds), never the password. The slow part has to run
+ * in the browser because one round of it here would exceed the free plan's 10 ms of CPU. What
+ * arrives is a 256-bit key, so a single salted hash is enough to keep a leaked table useless.
+ */
+function credentials(body: Record<string, unknown>): { email: string; key: string } {
+  const email = text(body.email).trim().toLowerCase();
+  const key = text(body.key);
+  if (email.length > 254 || !/^\S+@\S+\.\S+$/.test(email)) throw new ApiError(400, 'Enter an email like name@example.com.');
+  if (!/^[0-9a-f]{64}$/.test(key)) throw new ApiError(400, 'That password could not be read. Try again.');
+  return { email, key };
+}
+
+export async function register(ctx: Ctx): Promise<PlayerState> {
+  const body = await ctx.body();
+  const { email, key } = credentials(body);
+  const name = text(body.name).trim();
+  if (name.length < 2 || name.length > 20) throw new ApiError(400, 'Pick a name with 2 to 20 characters.');
+  await ctx.limit(ctx.env.AUTH_LIMIT, `auth:${ctx.ip}`);
+  const { DB } = ctx.env;
+  if (await DB.prepare('SELECT 1 FROM users WHERE email = ?').bind(email).first()) throw new ApiError(409, 'That email already has an account. Sign in instead.');
+
+  const salt = randomHex(16);
+  const hash = await sha256(salt + key);
+  const current = await currentUser(ctx);
+  const guest = current?.isGuest ? current : null;
+  const id = guest?.id ?? crypto.randomUUID();
+  const session = await newSession(ctx, 'account');
+  try {
+    // A guest's own row becomes the account, which is what carries their progress over.
+    await DB.batch([
+      ...(guest
+        ? [DB.prepare('UPDATE users SET name = ?, email = ?, pass_salt = ?, pass_hash = ? WHERE id = ? AND email IS NULL').bind(name, email, salt, hash, id),
+          DB.prepare('DELETE FROM sessions WHERE user_id = ?').bind(id)]
+        : insertUser(ctx, id, name, email, salt, hash)),
+      session.insert(id),
+    ]);
+  } catch (e) {
+    if (String(e).includes('UNIQUE')) throw new ApiError(409, 'That email already has an account. Sign in instead.');
+    throw e;
+  }
+  session.send();
+  if (guest) ctx.setCookie(COOKIE.guest, '', 0);
+  return state(ctx, { id, name, email, isGuest: false });
+}
+
+export async function signIn(ctx: Ctx): Promise<PlayerState> {
+  const { email, key } = credentials(await ctx.body());
+  // Per address only. A limit per email would let anyone lock a player out by failing on purpose.
+  await ctx.limit(ctx.env.AUTH_LIMIT, `auth:${ctx.ip}`);
+  const { DB } = ctx.env;
+  const row = await DB.prepare('SELECT id, name, pass_salt, pass_hash FROM users WHERE email = ?').bind(email).first<{ id: string; name: string; pass_salt: string; pass_hash: string }>();
+  const ok = sameHex(await sha256((row?.pass_salt ?? '') + key), row?.pass_hash ?? '');
+  if (!row || !ok) throw new ApiError(401, 'That email and password do not match an account.');
+  const session = await newSession(ctx, 'account');
+  await DB.batch([DB.prepare('DELETE FROM sessions WHERE user_id = ? AND expires_at < ?').bind(row.id, Date.now()), session.insert(row.id)]);
+  session.send();
+  return state(ctx, { id: row.id, name: row.name, email, isGuest: false });
+}
+
+export async function signOut(ctx: Ctx): Promise<PlayerState> {
+  const token = ctx.cookie(COOKIE.account);
+  if (token) await ctx.env.DB.prepare('DELETE FROM sessions WHERE token_hash = ?').bind(await sha256(token)).run();
+  ctx.setCookie(COOKIE.account, '', 0);
+  return state(ctx, await byToken(ctx, ctx.cookie(COOKIE.guest)));
+}
