@@ -18,18 +18,17 @@ npm run build    # type-check and bundle into dist/
 
 ## Deploy to Cloudflare
 
-One Worker serves both the game and its API, with a D1 database behind it. First time only:
+One Worker serves both the game and its API, with the `toybox-bastion` D1 database behind it. Cloudflare builds it from GitHub (Workers & Pages, Create, import this repository):
 
-```sh
-npx wrangler login
-npx wrangler d1 create toybox-bastion
-```
+| Setting | Value |
+| --- | --- |
+| Worker name | `toybox-bastion` (must match `wrangler.jsonc`) |
+| Build command | `npm run build` |
+| Deploy command | `npx wrangler deploy` |
 
-Copy the `database_id` it prints into the `DB` entry in `wrangler.jsonc` and commit it. Then, every time:
+`0001_init.sql` is already applied to the live database. After adding a migration, apply it with `npx wrangler d1 migrations apply DB --remote` before the code that needs it goes live. To have every build do that, change the deploy command to `npm run migrate && npx wrangler deploy` and give the build's API token the D1 Edit permission, which the automatic token lacks.
 
-```sh
-npm run deploy   # build, apply new database migrations, publish
-```
+To deploy from your own machine instead, run `npx wrangler login` once, then `npm run deploy`.
 
 The test checkout gives out free diamonds. Set `TEST_CHECKOUT` to `"false"` in `wrangler.jsonc` before balances matter.
 

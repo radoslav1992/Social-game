@@ -9,7 +9,8 @@
     "typecheck": "tsc --noEmit && tsc --noEmit -p worker",
     "build": "npm run typecheck && vite build",
     "preview": "npm run predev && vite preview --host",
-    "deploy": "npm run build && wrangler d1 migrations apply DB --remote && wrangler deploy"
+    "migrate": "wrangler d1 migrations apply DB --remote",
+    "deploy": "npm run build && npm run migrate && wrangler deploy"
   },
   "dependencies": {
     "@fontsource-variable/grandstander": "^5.3.1",
