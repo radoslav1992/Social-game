@@ -31,7 +31,7 @@ One Worker serves both the game and its API, with the `toybox-bastion` D1 databa
 
 Migrations `0001` to `0005` are already applied to the live database. After adding a migration, apply it with `npx wrangler d1 migrations apply DB --remote` before the code that needs it goes live. To have every build do that, change the deploy command to `npm run migrate && npx wrangler deploy` and give the build's API token the D1 Edit permission, which the automatic token lacks.
 
-If a deploy fails with "missing the required `directory` property", the build command is empty: Cloudflare tried to publish the game without building it.
+Without a build command, Wrangler builds the game itself, as `wrangler.jsonc` tells it to. Cloudflare has separate build settings for `main` and for other branches, so one of them is easily left empty.
 
 Other branches do not go live. Cloudflare publishes each as a public test copy instead, using the `previews` block in `wrangler.jsonc`. The block is empty, so a test copy has no database: the game plays, but nothing is saved.
 
