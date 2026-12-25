@@ -97,8 +97,9 @@ test('the guide walks through a first battle', async ({ page, open }) => {
   await expect(card).toContainText('upgrade');
   await page.mouse.click(x, y);
   await page.click('[data-up]');
+  // The card also hides while a tower's menu is open, so wait for the guide itself to finish.
+  await page.waitForFunction(() => localStorage.getItem('toybox.guided') === '1');
   await expect(card).toBeHidden();
-  expect(await page.evaluate(() => localStorage.getItem('toybox.guided'))).toBe('1');
 });
 
 test('a battle left halfway can be continued', async ({ page, open }) => {
