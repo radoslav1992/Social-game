@@ -1,6 +1,6 @@
-export type TowerKind = 'crossbow' | 'cannon' | 'freeze' | 'tesla';
-export type EnemyKind = 'grunt' | 'runner' | 'tank' | 'swarm' | 'boss' | 'crab';
-export type HeroId = 'captain' | 'snowbot' | 'sparky';
+export type TowerKind = 'crossbow' | 'cannon' | 'freeze' | 'tesla' | 'top' | 'music';
+export type EnemyKind = 'grunt' | 'runner' | 'tank' | 'swarm' | 'snowling' | 'alien' | 'boss' | 'crab' | 'snowman' | 'saucer';
+export type HeroId = 'captain' | 'snowbot' | 'sparky' | 'rex' | 'cosmo';
 export type SkinId = 'classic' | 'candy' | 'arcade' | 'trophy';
 export type PowerupId = 'meteor' | 'freeze';
 
@@ -36,26 +36,34 @@ export interface TowerTier {
   splash: number;
   slow: number;
   chains: number;
+  /** How far a spinning top runs up the route. */
+  run: number;
+  /** How much faster this makes the towers in range, where 0.2 is a fifth. */
+  boost: number;
 }
 export interface TowerDef {
   name: string;
   role: string;
   tiers: [TowerTier, TowerTier, TowerTier];
 }
-const tier = (cost: number, damage: number, rate: number, range: number, splash = 0, slow = 0, chains = 0): TowerTier =>
-  ({ cost, damage, rate, range, splash, slow, chains });
+const tier = (cost: number, damage: number, rate: number, range: number, extra: Partial<TowerTier> = {}): TowerTier =>
+  ({ cost, damage, rate, range, splash: 0, slow: 0, chains: 0, run: 0, boost: 0, ...extra });
 
 export const TOWERS: Record<TowerKind, TowerDef> = {
   crossbow: { name: 'Crossbow Nest', role: 'Fast, one target',
     tiers: [tier(60, 9, 1.9, 4.8), tier(75, 17, 2.3, 5.3), tier(140, 30, 2.9, 5.9)] },
   cannon: { name: 'Brass Cannon', role: 'Splash damage',
-    tiers: [tier(100, 26, 0.75, 4.5, 1.6), tier(115, 50, 0.82, 4.9, 1.8), tier(200, 95, 0.9, 5.4, 2.2)] },
+    tiers: [tier(100, 26, 0.75, 4.5, { splash: 1.6 }), tier(115, 50, 0.82, 4.9, { splash: 1.8 }), tier(200, 95, 0.9, 5.4, { splash: 2.2 })] },
   freeze: { name: 'Slushie Dispenser', role: 'Slows enemies',
-    tiers: [tier(80, 5, 1.0, 4.2, 1.4, 0.35), tier(85, 10, 1.15, 4.6, 1.7, 0.45), tier(150, 20, 1.3, 5.1, 2.1, 0.55)] },
+    tiers: [tier(80, 5, 1.0, 4.2, { splash: 1.4, slow: 0.35 }), tier(85, 10, 1.15, 4.6, { splash: 1.7, slow: 0.45 }), tier(150, 20, 1.3, 5.1, { splash: 2.1, slow: 0.55 })] },
   tesla: { name: 'Tesla Bobble', role: 'High-damage beam',
-    tiers: [tier(150, 36, 0, 3.9), tier(170, 70, 0, 4.3, 0, 0, 1), tier(290, 135, 0, 4.8, 0, 0, 2)] },
+    tiers: [tier(150, 36, 0, 3.9), tier(170, 70, 0, 4.3, { chains: 1 }), tier(290, 135, 0, 4.8, { chains: 2 })] },
+  top: { name: 'Top Spinner', role: 'Hits a whole line',
+    tiers: [tier(120, 27, 0.5, 4.4, { run: 5 }), tier(130, 52, 0.56, 4.8, { run: 6.5 }), tier(230, 100, 0.62, 5.3, { run: 8 })] },
+  music: { name: 'Music Box', role: 'Speeds up towers nearby',
+    tiers: [tier(110, 0, 0, 6, { boost: 0.2 }), tier(120, 0, 0, 7, { boost: 0.3 }), tier(210, 0, 0, 8, { boost: 0.4 })] },
 };
-export const TOWER_ORDER: TowerKind[] = ['crossbow', 'cannon', 'freeze', 'tesla'];
+export const TOWER_ORDER: TowerKind[] = ['crossbow', 'cannon', 'freeze', 'tesla', 'top', 'music'];
 
 export interface EnemyDef {
   hp: number;
@@ -71,10 +79,15 @@ export const ENEMIES: Record<EnemyKind, EnemyDef> = {
   runner: { hp: 28, speed: 3.2, armor: 0, gold: 6, leak: 1, radius: 0.45, height: 1.15 },
   tank: { hp: 170, speed: 1.15, armor: 5, gold: 17, leak: 3, radius: 0.7, height: 1.75 },
   swarm: { hp: 15, speed: 2.4, armor: 0, gold: 2, leak: 1, radius: 0.32, height: 0.8 },
+  snowling: { hp: 19, speed: 2.1, armor: 0, gold: 2, leak: 1, radius: 0.36, height: 0.95 },
+  alien: { hp: 50, speed: 2.1, armor: 1, gold: 8, leak: 1, radius: 0.48, height: 1.5 },
   boss: { hp: 1300, speed: 0.95, armor: 4, gold: 140, leak: 10, radius: 1.25, height: 3.5 },
   crab: { hp: 1050, speed: 1.05, armor: 5, gold: 140, leak: 10, radius: 1.3, height: 3 },
+  snowman: { hp: 1100, speed: 0.95, armor: 4, gold: 140, leak: 10, radius: 1.3, height: 3.6 },
+  saucer: { hp: 1100, speed: 1, armor: 5, gold: 140, leak: 10, radius: 1.45, height: 2.7 },
 };
-export const isBoss = (kind: EnemyKind): boolean => kind === 'boss' || kind === 'crab';
+const BOSSES: EnemyKind[] = ['boss', 'crab', 'snowman', 'saucer'];
+export const isBoss = (kind: EnemyKind): boolean => BOSSES.includes(kind);
 
 export interface HeroDef {
   name: string;
@@ -86,19 +99,27 @@ export interface HeroDef {
   melee: boolean;
   q: { name: string; cooldown: number };
   e: { name: string; cooldown: number };
+  /** How Q moves them: for how long, how fast, and how high if it is a leap. */
+  dash: { time: number; speed: number; air: number };
 }
 export const HEROES: Record<HeroId, HeroDef> = {
   captain: { name: 'Tin Captain', blurb: 'Wades in with a sword and a very large shield.',
     speed: 6.2, range: 2.5, damage: 15, rate: 1.7, melee: true,
-    q: { name: 'Shield Dash', cooldown: 6 }, e: { name: 'Sword Nova', cooldown: 14 } },
+    q: { name: 'Shield Dash', cooldown: 6 }, e: { name: 'Sword Nova', cooldown: 14 }, dash: { time: 0.28, speed: 22, air: 0 } },
   snowbot: { name: 'Snowbot', blurb: 'Lobs snowballs that slow whatever they hit.',
     speed: 5.6, range: 5.2, damage: 13, rate: 1.6, melee: false,
-    q: { name: 'Ice Slide', cooldown: 7 }, e: { name: 'Blizzard Nova', cooldown: 15 } },
+    q: { name: 'Ice Slide', cooldown: 7 }, e: { name: 'Blizzard Nova', cooldown: 15 }, dash: { time: 0.28, speed: 22, air: 0 } },
   sparky: { name: 'Sparky', blurb: 'Zaps two at once and overclocks nearby towers.',
     speed: 5.9, range: 4.2, damage: 18, rate: 1.5, melee: false,
-    q: { name: 'Wrench Slam', cooldown: 7 }, e: { name: 'Overclock Nova', cooldown: 16 } },
+    q: { name: 'Wrench Slam', cooldown: 7 }, e: { name: 'Overclock Nova', cooldown: 16 }, dash: { time: 0.42, speed: 9.5, air: 2 } },
+  rex: { name: 'Clockwork Rex', blurb: 'Bites hard and roars until enemies run back.',
+    speed: 5.8, range: 2.4, damage: 25, rate: 1.25, melee: true,
+    q: { name: 'Stampede', cooldown: 7.5 }, e: { name: 'Mighty Roar', cooldown: 16 }, dash: { time: 0.46, speed: 18, air: 0 } },
+  cosmo: { name: 'Cosmo', blurb: 'Fires a ray through everything in a line.',
+    speed: 5.7, range: 5.6, damage: 17, rate: 1.2, melee: false,
+    q: { name: 'Lift-off', cooldown: 7 }, e: { name: 'Gravity Well', cooldown: 17 }, dash: { time: 0.6, speed: 12, air: 3 } },
 };
-export const HERO_ORDER: HeroId[] = ['captain', 'snowbot', 'sparky'];
+export const HERO_ORDER: HeroId[] = ['captain', 'snowbot', 'sparky', 'rex', 'cosmo'];
 
 export const hpScale = (wave: number): number => Math.pow(1.235, wave - 1);
 export const waveClearGold = (wave: number): number => 20 + wave * 6;

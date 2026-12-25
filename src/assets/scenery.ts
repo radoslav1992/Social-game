@@ -1,9 +1,12 @@
 import * as THREE from 'three';
-import { CLOTH, GLOSS, MATTE, METAL, PAINT, SATIN, STONE, Toy, WOOD, type Finish } from './Toy';
+import { CLOTH, GLOSS, GLOW, MATTE, METAL, PAINT, SATIN, STONE, Toy, WOOD, type Finish } from './Toy';
 import { PALETTE as P } from '../game/config';
 import { PHONE } from '../game/device';
 
 type Rnd = () => number;
+/** One cross-strip of the route, `d` along it from the gate. */
+export interface Row { x: number; z: number; yaw: number; d: number }
+export interface Rail { long: number; short: number; finish: Finish }
 const LEAF: Finish = [0.9, 0, 0, 0];
 /** Phones get fewer, larger leaves. */
 const LUSH = PHONE ? 0.55 : 1;
@@ -150,9 +153,10 @@ export const TABLE_SHADE: [number, number, number][] = [
   [18.4, 3.2, 0.9], [18.4, 1.6, 0.7], [18.4, 4.8, 0.7], [19.3, 2.4, 0.9], [-17.8, -4, 0.9],
 ];
 
-/** The tray around the board: four rails with brass corners, in bare oak or painted. */
-export function frame(t: Toy, w: number, d: number, rail: number, top: number, bottom: number, painted: boolean): void {
-  const [long, short, f] = painted ? [0x4f8fa3, 0x4a899d, PAINT] as const : [P.oak, 0xa27144, WOOD] as const;
+export const OAK_RAIL: Rail = { long: P.oak, short: 0xa27144, finish: WOOD };
+export const paintedRail = (long: number, short: number): Rail => ({ long, short, finish: PAINT });
+/** The tray around the board: four rails with brass corners. */
+export function frame(t: Toy, w: number, d: number, rail: number, top: number, bottom: number, { long, short, finish: f }: Rail): void {
   const h = top - bottom;
   const y = (top + bottom) / 2;
   for (const s of [-1, 1]) {
@@ -169,7 +173,7 @@ export function frame(t: Toy, w: number, d: number, rail: number, top: number, b
 }
 
 /** Hand-cut paving across the route: rows of two or three stones with sand between. */
-export function paving(t: Toy, rows: { x: number; z: number; yaw: number }[], rnd: Rnd): void {
+export function paving(t: Toy, rows: Row[], rnd: Rnd): void {
   const tones = [0xd8cab0, 0xcfbfa2, 0xe0d3ba, 0xc9bda8];
   rows.forEach((r, i) => {
     const cuts = i % 2 ? [0.5 + (rnd() - 0.5) * 0.16] : [0.32 + rnd() * 0.06, 0.65 + rnd() * 0.06];
@@ -184,10 +188,10 @@ export function paving(t: Toy, rows: { x: number; z: number; yaw: number }[], rn
     }
   });
 }
-export function pebbles(t: Toy, spots: { x: number; z: number }[], rnd: Rnd): void {
+export function pebbles(t: Toy, spots: { x: number; z: number }[], rnd: Rnd, [pale, dark]: [number, number]): void {
   for (const p of spots) {
     const k = 0.05 + rnd() * 0.08;
-    t.add(new THREE.IcosahedronGeometry(1, 0), rnd() > 0.5 ? 0xb7a990 : 0x9a9184, { p: [p.x, k * 0.3, p.z], r: [rnd() * 6, rnd() * 6, 0], s: [k, k * 0.7, k * 1.1], f: STONE });
+    t.add(new THREE.IcosahedronGeometry(1, 0), rnd() > 0.5 ? pale : dark, { p: [p.x, k * 0.3, p.z], r: [rnd() * 6, rnd() * 6, 0], s: [k, k * 0.7, k * 1.1], f: STONE });
   }
 }
 export function flowers(t: Toy, spots: { x: number; z: number }[], rnd: Rnd): void {
@@ -204,7 +208,7 @@ export function flowers(t: Toy, spots: { x: number; z: number }[], rnd: Rnd): vo
 const SAND = 0xd9b67c;
 
 /** Driftwood planks laid across the route, each held by a nail at either end. */
-export function boardwalk(t: Toy, rows: { x: number; z: number; yaw: number }[], rnd: Rnd): void {
+export function boardwalk(t: Toy, rows: Row[], rnd: Rnd): void {
   const tones = [0xb59b7c, 0xa88d6d, 0xc0a888, 0x9c8264, 0xb39670];
   for (const r of rows) {
     const yaw = r.yaw + (rnd() - 0.5) * 0.07;
@@ -292,4 +296,170 @@ export function shells(t: Toy, spots: { x: number; z: number }[], rnd: Rnd): voi
       t.around(5, (a) => t.box(0.018, 0.014, 0.1, color, { p: [p.x + Math.sin(a) * 0.055, 0.052, p.z + Math.cos(a) * 0.055], r: [0.55, a, 0], f: SATIN }, 0.005), yaw);
     }
   });
+}
+
+// ---- the snow ----
+const POWDER: Finish = [0.92, 0, 0.03, 3];
+const FROST = 0xf3f8fc;
+
+/** Blocks of pond ice, with snow pushed up along both sides. */
+export function icepath(t: Toy, rows: Row[], rnd: Rnd): void {
+  const tones = [0x8cc0de, 0x79b2d6, 0x9ccbe4, 0x84bada];
+  rows.forEach((r, i) => {
+    const cut = i % 2 ? 0.5 + (rnd() - 0.5) * 0.2 : 0.34 + rnd() * 0.32;
+    const W = 1.84;
+    for (const [a, b] of [[-W / 2, (cut - 0.5) * W], [(cut - 0.5) * W, W / 2]]) {
+      const mid = (a + b) / 2;
+      t.box(b - a - 0.06, 0.16, 0.57 + rnd() * 0.03, tones[Math.floor(rnd() * 4)], {
+        p: [r.x + Math.cos(r.yaw) * mid, 0.05 + rnd() * 0.02, r.z - Math.sin(r.yaw) * mid], r: [(rnd() - 0.5) * 0.02, r.yaw + (rnd() - 0.5) * 0.04, 0], f: [0.16, 0, 0.05, 4],
+      }, 0.05, 1);
+    }
+    for (const s of [-1, 1]) if (rnd() > 0.35) {
+      const [out, k] = [1.0 + rnd() * 0.12, 0.13 + rnd() * 0.12];
+      const [px, pz] = [r.x + Math.cos(r.yaw) * out * s, r.z - Math.sin(r.yaw) * out * s];
+      if (rows.some((o) => Math.hypot(o.x - px, o.z - pz) < 0.8)) continue; // not where the route crosses itself
+      t.add(new THREE.IcosahedronGeometry(1, 1), FROST, { p: [px, 0, pz], r: [0, rnd() * 6, 0], s: [k * 1.5, k * 0.8, k * 1.7], f: POWDER });
+    }
+  });
+}
+/** A fir with snow lying on every tier. */
+export function pine(t: Toy, x: number, z: number, k: number, rnd: Rnd): void {
+  const green = [0x2f6b46, 0x3a7a4a, 0x2a6152][Math.floor(rnd() * 3)];
+  t.cyl(0.07 * k, 0.1 * k, 0.3 * k, 0x6e4a2e, { p: [x, 0.14 * k, z], f: WOOD }, 9);
+  for (let i = 0; i < 4; i++) {
+    const [r, h, y] = [(0.62 - i * 0.13) * k, (0.56 - i * 0.05) * k, (0.24 + i * 0.32) * k];
+    const N = 11;
+    const turn = rnd() * 6;
+    // The skirt dips between the branches, and the snow reaches almost to their tips.
+    const tier = (radius: number, top: number, drop: number): THREE.BufferGeometry => {
+      const s = new Scraps();
+      const tip = new THREE.Vector3(0, top, 0);
+      const rim = Array.from({ length: N * 2 }, (_, j) => {
+        const a = turn + (j / (N * 2)) * Math.PI * 2;
+        const q = j % 2 ? 0.74 : 1;
+        return new THREE.Vector3(Math.sin(a) * radius * q, (j % 2 ? 0.1 : 0) * h - drop, Math.cos(a) * radius * q);
+      });
+      rim.forEach((a, j) => {
+        const b = rim[(j + 1) % rim.length];
+        const n = b.clone().sub(a).cross(tip.clone().sub(a)).normalize();
+        s.tri(a, b, tip, n, [0.72, 0.72, 1.12]);
+      });
+      return s.geometry();
+    };
+    t.add(tier(r, h, 0), green, { p: [x, y, z], f: LEAF })
+      .add(tier(r * 0.8, h * 1.02, -0.05 * k), FROST, { p: [x, y + 0.02 * k, z], f: POWDER });
+  }
+}
+/** A snow house with a tunnel for a door. */
+export function igloo(t: Toy, x: number, z: number, k: number, rnd: Rnd): void {
+  const yaw = 0.2 + rnd() * 0.8;
+  const R = 0.72 * k;
+  t.dome(R, 0xeaf3fa, { p: [x, 0, z], f: POWDER }, 26);
+  for (const h of [0.24, 0.5, 0.74]) t.ring(Math.sqrt(1 - h * h) * R + 0.004, 0.012, 0xa9c8dd, { p: [x, h * R, z], r: [Math.PI / 2, 0, 0], f: MATTE }, 30);
+  for (let i = 0; i < 3; i++) t.around(9, (a) => {
+    const lat = [0.12, 0.38, 0.63][i];
+    const c = Math.sqrt(1 - lat * lat) * R + 0.004;
+    t.box(0.014, R * 0.25, 0.014, 0xa9c8dd, { p: [x + Math.sin(a) * c, lat * R, z + Math.cos(a) * c], r: [-lat, a, 0], f: MATTE }, 0.004, 1);
+  }, i * 0.35);
+  const [sx, sz] = [Math.sin(yaw), Math.cos(yaw)];
+  t.cyl(0.3 * k, 0.3 * k, 0.44 * k, 0xdfecf6, { p: [x + sx * R, 0.1 * k, z + sz * R], r: [Math.PI / 2, 0, -yaw], f: POWDER }, 20)
+    .cyl(0.21 * k, 0.21 * k, 0.46 * k, 0x1f3a52, { p: [x + sx * R * 1.02, 0.09 * k, z + sz * R * 1.02], r: [Math.PI / 2, 0, -yaw], f: MATTE }, 18);
+}
+/** A wrapped present, or two, with ribbon and a bow. */
+export function gift(t: Toy, x: number, z: number, color: number, ribbon: number, rnd: Rnd): void {
+  const parcel = (px: number, pz: number, w: number, h: number, yaw: number, c1: number, c2: number): void => {
+    t.box(w, h, w, c1, { p: [px, h / 2, pz], r: [0, yaw, 0], f: PAINT }, 0.02)
+      .box(w * 0.2, h + 0.02, w + 0.02, c2, { p: [px, h / 2, pz], r: [0, yaw, 0], f: SATIN }, 0.01, 1)
+      .box(w + 0.02, h + 0.02, w * 0.2, c2, { p: [px, h / 2, pz], r: [0, yaw, 0], f: SATIN }, 0.01, 1);
+    for (const s of [-1, 1]) t.ring(w * 0.15, w * 0.045, c2, { p: [px + Math.cos(yaw) * s * w * 0.15, h + w * 0.08, pz - Math.sin(yaw) * s * w * 0.15], r: [0.9, yaw, s * 0.4], f: SATIN }, 14);
+  };
+  const yaw = rnd() * 3;
+  parcel(x, z, 0.6, 0.46, yaw, color, ribbon);
+  parcel(x + Math.cos(yaw + 1) * 0.58, z + Math.sin(yaw + 1) * 0.58, 0.34, 0.3, yaw + 0.7, ribbon, color);
+}
+/** A crossed pair of striped canes. */
+export function canes(t: Toy, x: number, z: number, k: number, rnd: Rnd): void {
+  const yaw = rnd() * 1.2 - 0.6;
+  const [cx, cz] = [Math.cos(yaw), -Math.sin(yaw)];
+  for (const s of [-1, 1]) {
+    // Points up the stick and round the hook, painted in turns.
+    const at = (i: number): [number, number] => {
+      if (i <= 9) return [s * (0.26 - i * 0.04), i * 0.1];
+      const a = ((i - 9) / 5) * Math.PI;
+      return [s * (-0.1 - 0.15 * (1 - Math.cos(a))), 0.9 + Math.sin(a) * 0.17];
+    };
+    for (let i = 0; i < 14; i++) {
+      const [[ax, ay], [bx, by]] = [at(i), at(i + 1)];
+      t.cyl(0.062 * k, 0.062 * k, (Math.hypot(bx - ax, by - ay) + 0.02) * k, i % 2 ? 0xfbf6ee : 0xd63a35, {
+        p: [x + cx * ((ax + bx) / 2) * k + s * 0.05 * -cz, ((ay + by) / 2) * k, z + cz * ((ax + bx) / 2) * k + s * 0.05 * cx], r: [0, yaw, -Math.atan2(bx - ax, by - ay)], f: GLOSS,
+      }, 10);
+    }
+  }
+  t.add(new THREE.IcosahedronGeometry(1, 1), FROST, { p: [x, 0, z], s: [0.42 * k, 0.12 * k, 0.34 * k], f: POWDER });
+}
+/** Soft lumps where snow has fallen from the trees. */
+export function lumps(t: Toy, spots: { x: number; z: number }[], rnd: Rnd): void {
+  for (const p of spots) {
+    const k = 0.1 + rnd() * 0.16;
+    t.add(new THREE.IcosahedronGeometry(1, 1), FROST, { p: [p.x, -k * 0.1, p.z], r: [0, rnd() * 6, 0], s: [k * 1.4, k * 0.6, k], f: POWDER });
+  }
+}
+
+// ---- the moon ----
+const DUST = 0x9d9fb0;
+/** Deck plates with lamps let into both edges. */
+export function decking(t: Toy, rows: Row[], rnd: Rnd): void {
+  const tones = [0x6d7390, 0x636985, 0x767c99];
+  rows.forEach((r, i) => {
+    const at = (o: number, y: number): [number, number, number] => [r.x + Math.cos(r.yaw) * o, y, r.z - Math.sin(r.yaw) * o];
+    t.box(1.84, 0.13, 0.585, tones[Math.floor(rnd() * 3)], { p: at(0, 0.06 + rnd() * 0.008), r: [0, r.yaw, 0], f: [0.45, 0.35, 0, 2] }, 0.035, 1);
+    if (i % 2) t.box(0.12, 0.02, 0.34, 0xf0c04a, { p: at(0, 0.135), r: [0, r.yaw, 0], f: PAINT }, 0.008, 1);
+    for (const s of [-1, 1]) {
+      if (i % 3 === 0) t.puck(0.07, 0.05, 0x7fe9ff, { p: at(s * 0.76, 0.14), f: [0.3, 0, 1.1, 0] }, 12);
+      else t.puck(0.032, 0.03, P.steel, { p: at(s * 0.76, 0.135), f: METAL }, 7);
+    }
+  });
+}
+/** The thrown-up rim of a crater. The hollow itself is painted on the ground. */
+export function crater(t: Toy, x: number, z: number, k: number, rnd: Rnd): void {
+  t.turn([[1.02 * k, -0.02], [0.98 * k, 0.02], [0.76 * k, 0.1 * k], [0.6 * k, 0.19 * k], [0.46 * k, 0.13 * k], [0.36 * k, -0.02]], DUST, { p: [x, 0, z], f: STONE }, 26);
+  for (let i = 0; i < 5; i++) {
+    const [a, r] = [rnd() * 6.28, (0.06 + rnd() * 0.1) * k];
+    t.add(new THREE.IcosahedronGeometry(1, 0), rnd() > 0.5 ? 0x8a8c9e : 0xb0b2c0, { p: [x + Math.cos(a) * 0.72 * k, 0.12 * k, z + Math.sin(a) * 0.72 * k], r: [rnd() * 6, rnd() * 6, 0], s: [r, r * 0.8, r], f: STONE });
+  }
+}
+/** A tin rocket on three fins. */
+export function rocket(t: Toy, x: number, z: number, k: number, color: number, rnd: Rnd): void {
+  const yaw = rnd() * 2;
+  t.turn([[0, 0.24], [0.16, 0.24], [0.27, 0.42], [0.31, 0.72], [0.27, 1.06], [0.2, 1.26]].map(([r, h]): [number, number] => [r * k, h * k]), 0xf2efe6, { p: [x, 0, z], f: [0.24, 0.2, 0, 2] }, 24)
+    .turn([[0.2, 1.26], [0.13, 1.44], [0.04, 1.6], [0, 1.62]].map(([r, h]): [number, number] => [r * k, h * k]), color, { p: [x, 0, z], f: GLOSS }, 24)
+    .turn([[0.27, 0.42], [0.285, 0.42], [0.302, 0.52], [0.28, 0.52]].map(([r, h]): [number, number] => [r * k, h * k]), color, { p: [x, 0, z], f: GLOSS }, 24)
+    .turn([[0.05, 0.3], [0.16, 0.1], [0.14, 0.1], [0.03, 0.26]].map(([r, h]): [number, number] => [r * k, h * k]), P.brass, { p: [x, 0, z], f: METAL }, 18)
+    .ring(0.1 * k, 0.025 * k, P.brass, { p: [x + Math.sin(yaw) * 0.29 * k, 0.86 * k, z + Math.cos(yaw) * 0.29 * k], r: [0, yaw, 0], f: METAL }, 20)
+    .ball(0.09 * k, 0x7fe9ff, { p: [x + Math.sin(yaw) * 0.27 * k, 0.86 * k, z + Math.cos(yaw) * 0.27 * k], s: [1, 1, 1], f: [0.1, 0, 0.35, 0] }, 14);
+  t.around(3, (a) => t.plate([[0.2, 0.5], [0.42, 0.28], [0.52, 0], [0.42, 0], [0.24, 0.26]].map(([r, h]): [number, number] => [r * k, h * k]), 0.05 * k, color, { p: [x, 0, z], r: [0, a, 0], f: GLOSS }, 0.012), yaw);
+}
+/** A listening dish on a stubby mast. */
+export function dish(t: Toy, x: number, z: number, k: number, rnd: Rnd): void {
+  const yaw = 0.2 + rnd() * 0.9;
+  const tilt = 0.75;
+  t.puck(0.36 * k, 0.12 * k, 0x5a607c, { p: [x, 0.06 * k, z], f: METAL }, 24).cyl(0.07 * k, 0.11 * k, 0.56 * k, 0x8b90a6, { p: [x, 0.36 * k, z], f: METAL }, 14).ball(0.12 * k, P.brass, { p: [x, 0.66 * k, z], f: METAL }, 14);
+  const up = (h: number): [number, number, number] => [x + Math.sin(yaw) * Math.sin(tilt) * h * k, (0.68 + Math.cos(tilt) * h) * k, z + Math.cos(yaw) * Math.sin(tilt) * h * k];
+  // Rotation order is x, then y, so the bowl is turned as a tilted thing and then swung round.
+  const o = new THREE.Euler().setFromQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), new THREE.Vector3(Math.sin(yaw) * Math.sin(tilt), Math.cos(tilt), Math.cos(yaw) * Math.sin(tilt))));
+  const r: [number, number, number] = [o.x, o.y, o.z];
+  t.turn([[0, 0], [0.24, 0.05], [0.48, 0.2], [0.6, 0.36], [0.63, 0.35], [0.5, 0.16], [0.26, 0.0], [0, -0.05]].reverse().map(([a, h]): [number, number] => [a * k, h * k]), 0xeceff4, { p: up(0), r, f: SATIN }, 28)
+    .turn([[0, 0.02], [0.24, 0.07], [0.48, 0.22], [0.59, 0.36]].reverse().map(([a, h]): [number, number] => [a * k, h * k]), 0xc9cfdb, { p: up(0), r, f: SATIN }, 28)
+    .cyl(0.02 * k, 0.03 * k, 0.5 * k, P.steel, { p: up(0.27), r, f: METAL }, 8).ball(0.065 * k, 0xff6a5a, { p: up(0.55), f: GLOW }, 12);
+}
+/** Crystals pushing up through the dust. */
+export function crystals(t: Toy, x: number, z: number, k: number, rnd: Rnd): void {
+  const color = [0x9a6bff, 0x4fd6e8, 0xff7fc4][Math.floor(rnd() * 3)];
+  for (let i = 0; i < 6; i++) {
+    const [a, d, h] = [i * 1.05 + rnd(), i ? 0.2 + rnd() * 0.16 : 0, (i ? 0.34 + rnd() * 0.32 : 0.86) * k];
+    const lean = i ? 0.32 : 0.05;
+    t.add(new THREE.CylinderGeometry(0.75, 1, 1, 6), color, { p: [x + Math.cos(a) * d * k, h * 0.42, z + Math.sin(a) * d * k], r: [Math.sin(a) * lean, 0, -Math.cos(a) * lean], s: [0.13 * k, h, 0.13 * k], f: [0.1, 0, 0.32, 0] })
+      .add(new THREE.ConeGeometry(0.75, 1, 6), color, { p: [x + Math.cos(a) * (d * k + Math.sin(lean) * h * 0.5), h * 0.42 + Math.cos(lean) * h * 0.62, z + Math.sin(a) * (d * k + Math.sin(lean) * h * 0.5)], r: [Math.sin(a) * lean, 0, -Math.cos(a) * lean], s: [0.13 * k, h * 0.26, 0.13 * k], f: [0.1, 0, 0.42, 0] });
+  }
+  t.add(new THREE.IcosahedronGeometry(1, 0), DUST, { p: [x, 0, z], r: [0, rnd() * 6, 0], s: [0.4 * k, 0.13 * k, 0.36 * k], f: STONE });
 }

@@ -6,6 +6,8 @@ import type { Engine } from './Engine';
 import type { Enemy } from './Enemies';
 import { backOut, damp, dist2, rand, turn, type XZ } from './util';
 
+const NOTES = [0xffd34d, 0xff8fb0, 0x7fd0ff];
+
 export class Tower implements XZ {
   readonly x: number;
   readonly z: number;
@@ -17,6 +19,8 @@ export class Tower implements XZ {
   age = 0;
   stunT = 0;
   hasteT = 0;
+  /** How much a music box in range speeds this up. */
+  tempo = 0;
   model!: TowerModel;
   beams: Enemy[] = [];
   readonly pad: number;
@@ -112,8 +116,10 @@ export class Towers {
       t.recoil = Math.max(0, t.recoil - dt * 5);
       t.hasteT = Math.max(0, t.hasteT - dt);
       t.beams.length = 0;
+      t.tempo = this.tempo(t);
       if (t.stunT > 0) { t.stunT -= dt; continue; }
-      const speed = t.hasteT > 0 ? 1.6 : 1;
+      if (t.kind === 'music') { this.play(t, dt); continue; }
+      const speed = (t.hasteT > 0 ? 1.6 : 1) * (1 + t.tempo);
       const s = t.stats;
       t.cool -= dt * speed;
       const target = enemies.leader(t, s.range);
@@ -123,8 +129,24 @@ export class Towers {
       else if (t.cool <= 0) this.shoot(t, target, s);
     }
   }
+  /** Only the best music box in range counts, so they are worth spreading out. */
+  private tempo(t: Tower): number {
+    if (t.kind === 'music') return 0;
+    return this.list.reduce((best, m) => (m.kind === 'music' && m.stunT <= 0 && dist2(m, t) < m.stats.range ** 2 ? Math.max(best, m.stats.boost) : best), 0);
+  }
+  private play(t: Tower, dt: number): void {
+    t.yaw += dt * 1.6;
+    t.cool -= dt;
+    if (t.cool > 0) return;
+    t.cool = 0.55;
+    t.recoil = 0.55;
+    this.game.particles.emit(t.x + rand(-0.3, 0.3), 1.6 + t.tier * 0.4, t.z + rand(-0.3, 0.3), rand(-0.7, 0.7), rand(1, 1.6), rand(-0.7, 0.7), 1.1, 0.5, CELL.note, NOTES[Math.floor(Math.random() * NOTES.length)], 0.2);
+  }
+  /** True while a music box stands on the board, for the tune at the start of each wave. */
+  get music(): boolean { return this.list.some((t) => t.kind === 'music'); }
+
   private shoot(t: Tower, target: Enemy, s: TowerTier): void {
-    const { projectiles, particles, audio } = this.game;
+    const { projectiles, tops, particles, audio } = this.game;
     t.cool = 1 / s.rate;
     t.recoil = 1;
     const a = Math.atan2(target.x - t.x, target.z - t.z);
@@ -137,6 +159,9 @@ export class Towers {
       projectiles.fire('ball', mx, y + 0.2, mz, target, s.damage, s.splash);
       for (let i = 0; i < 3; i++) particles.emit(mx, y + 0.25, mz, Math.sin(a) * rand(1, 3), rand(0.2, 1.2), Math.cos(a) * rand(1, 3), 0.4, 0.5, CELL.puff, 0xffffff, 0, 0.6);
       audio.play('cannon');
+    } else if (t.kind === 'top') {
+      tops.launch({ x: mx, z: mz }, y, target, s.run, s.damage);
+      audio.play('whirl');
     } else {
       projectiles.fire('slush', mx, y, mz, target, s.damage, s.splash, { slow: s.slow, slowTime: 1.7, color: 0x9fe3ff });
       audio.play('slush');
@@ -171,7 +196,7 @@ export class Towers {
       this.game.contacts.add(t.x, 0.19, t.z, 1.42 * grow);
       group.scale.set(grow * (1 + k * 0.07), grow * (1 - k * 0.1), grow * (1 + k * 0.07));
       head.rotation.y = t.yaw;
-      const back = t.kind === 'tesla' ? 0 : k * 0.22;
+      const back = t.kind === 'tesla' || t.kind === 'music' ? 0 : k * 0.22;
       head.position.x = -Math.sin(t.yaw) * back;
       head.position.z = -Math.cos(t.yaw) * back;
       head.scale.set(1 + k * 0.12, 1 - k * 0.12, 1 + k * 0.12);
@@ -187,6 +212,7 @@ export class Towers {
         const a = time * 5 + s * 2.1;
         particles.mark(t.x + Math.cos(a) * 0.7, y + 0.9, t.z + Math.sin(a) * 0.7, 0.36, 0, CELL.swirl, 0xff6b6b);
       }
+      if (t.tempo > 0) particles.mark(t.x + Math.sin(time * 2 + t.x) * 0.5, y + 0.75 + Math.sin(time * 3 + t.z) * 0.12, t.z, 0.42, Math.sin(time * 3) * 0.2, CELL.note, 0xffd34d);
       if (t.hasteT > 0) particles.mark(t.x + Math.sin(time * 7) * 0.9, 0.7 + ((time * 1.6) % 1) * 1.6, t.z + Math.cos(time * 7) * 0.9, 0.4, 0, CELL.spark, 0x2de2e6);
     }
   }

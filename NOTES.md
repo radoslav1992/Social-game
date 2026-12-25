@@ -8,13 +8,23 @@
 - **Waves.** The next wave can be called once the current one has finished spawning. The bonus is 1.5 gold per second skipped. Waves start by themselves when the timer ends.
 - **Endless Mode** unlocks by clearing wave 10. It can continue from that win or start fresh from the menu, with a boss every 5 waves.
 - **Global Freeze** holds bosses for the full 5 seconds. Hero freezes and stuns last 35% as long on bosses.
-- **Diamonds.** 2 per cleared wave and 20 per boss in the Garden, 3 and 35 in the Sandpit, 100 for the first win on either. New players start with 60, plus one of each powerup.
+- **Diamonds.** Each board pays more than the last, per cleared wave and per boss: Garden 2 and 20, Sandpit 3 and 35, Snow Day 4 and 50, Moon Base 5 and 70. The first win on any board pays 100. New players start with 60, plus one of each powerup.
 - **Powerups** are not spent if there are no enemies on the board. Using one you have run out of pauses the battle and opens the Store.
 - **Music** plays only while a boss is alive. Its tempo and layers build as the boss nears the core or loses health.
 - **Portrait screens** view the board from its short end, and movement stays relative to the screen.
 - **"Improve even further and grow"** was read two ways: more game (a second board) and more players (sharing, link previews, home-screen install). Public leaderboards were left out at first, because they would have shown player names to strangers.
-- **Sandpit.** The second board opens at a best run of wave 5, so that most players meet it before they win the first. Its route is about a quarter longer, so enemies there have 1.55x health. Scripted players win both boards if the hero fights, and lose both on towers alone. On the Sandpit, ignoring the crab while it is dug in costs 10 lives.
+- **Sandpit.** The second board opens at a best run of wave 5, so that most players meet it before they win the first. Its route is about a quarter longer, so enemies there have 1.55x health. Ignoring the crab while it is dug in costs 10 lives.
 - **Sandpit boss.** The crab dives under the boards for about three seconds at a time. Towers cannot aim at it or hurt it there, but the hero and Meteor Strike can, and either brings it up. Global Freeze brings it up too.
+- **Snow Day** opens at wave 10, so winning any board opens it. Its route crosses itself, and the pads inside the loop see everyone twice. The boss is a snowman that loses a snowball at two thirds and at one third of its health. Each one breaks into six snowlings, and what is left of it is smaller and faster.
+- **Moon Base** opens at wave 15, which means going on into Endless Mode. Scripted players with the starter towers and heroes clear 17 or 18 waves on the first two boards. The boss is a saucer that stands still for 1.7 seconds and then jumps 5.5 units ahead. Any hit from the hero or Meteor Strike in that time stops the jump and stuns it. Towers do not stop it.
+- **Difficulty.** Enemies have 1.55, 1.65 and 1.9 times the Garden's health on the other three boards. With only the starter towers, a scripted Tin Captain who fights wins all four, and towers alone lose all four. Moon Base is hard on some heroes: in two battles each, Tin Captain, Rex and Cosmo won both, Sparky won one, and Snowbot lost both near the end.
+- **Locked boards** can be looked at from the title screen, so players see what they are playing for.
+- **Bought towers** cost 180 and 260 diamonds, and are for variety more than power. A board is as winnable without them.
+  - *Top Spinner* throws a top onto the route ahead of its target. It rolls back toward the gate and hits everyone it meets once. It is about as strong as the Brass Cannon, but better against long lines than against clumps.
+  - *Music Box* never fires. It speeds up every tower in range by 20, 30 or 40%. Only the strongest box in range counts, and it multiplies with Sparky's Overclock. Its range is wide (6 to 8) because pads stand about 4 apart. It holds a player back early and pays off on a full board, by about one wave of Endless.
+- **Bought heroes** cost 500 and 650 diamonds. In scripted battles they do about as well as Tin Captain, who is free.
+  - *Clockwork Rex* bites, charges, and roars, which sends enemies running back the way they came for two seconds. Bosses run for a third of that.
+  - *Cosmo*'s ray hits everyone in a line. Lift-off scorches whatever is close and carries Cosmo over towers. Gravity Well drags enemies on that stretch of the route together. Bosses in it are only slowed.
 - **Clearing a wave.** A wave counts, and pays its gold, once all its enemies and those of every wave before it are gone. It used to wait until the board was empty, so players who called waves early or got far in Endless were credited with fewer waves than they had beaten. The Sandpit's enemies went from 1.45x to 1.55x health to make up for the gold arriving sooner.
 - **Stars.** A win gives one star, two with at least 10 of the 20 lives left, and three with at least 18. The best result per board is kept. Stars pay no diamonds, because only the browser knows how many lives were left. Wins from before stars existed have none, because their lives were never recorded.
 - **Leaderboard.** Each board ranks the most waves cleared in one battle, and any battle counts. On a tie, whoever got there first is ahead. Weeks start on Monday at 00:00 UTC, and a battle counts for the week it began in.
@@ -28,7 +38,9 @@
 
 - `src/game/config.ts` holds all balance numbers.
   The Worker imports it too, so nothing in it may touch the browser. Device checks go in `src/game/device.ts`.
-- `src/game/boards.ts` holds each board's route, pads, toughness, unlock, waves, boss and rewards. The Worker imports it as well. `Map.ts` builds one at a time, so phones never hold two.
+- `src/game/boards.ts` holds each board's route, pads, toughness, unlock, waves, boss and rewards. The Worker imports it as well. `src/assets/themes.ts` holds how each one looks. `Map.ts` builds one at a time, so phones never hold two.
+- To add a tower, hero or board, add its id to the type in `config.ts` or `boards.ts`. The type checker then lists every table that needs an entry: numbers, price, model, icon and theme.
+- `src/game/Tops.ts` runs the spinning tops. Everything else a tower fires is in `Projectiles.ts`.
 - `src/services/nicknames.ts` holds the words for leaderboard names. The Worker checks names against the same lists, so removing a word does not rename players who already have it.
 - `src/services/SavedBattle.ts` keeps the battle in progress in local storage. Raise its `VERSION` when a change to boards, waves or towers would make older saves wrong.
 - `src/game/Engine.ts` owns the loop and match state. It knows nothing about accounts or diamonds; it emits events, and `src/main.ts` turns those into rewards and screens.
@@ -51,6 +63,7 @@ The board is meant to look like a real toy set on a walnut table by a window.
 
 - `server.spec.js` covers money, rewards, accounts and the leaderboard without a browser. `menu`, `battle` and `store` click through the game. `balance` has scripted players fight whole campaigns.
 - Any error thrown by the game fails the test it happens in.
+- `tests/worker.js` is the real server plus one address that lets a test change the database. Only the tests use it. They used to change the file from a second program, which now and then locked it just as the game was buying something.
 - `tests/vite.config.js` switches on the test checkout and simulated email, and leaves out reflections and most shadow detail, which are very slow without a graphics card. The tests therefore say nothing about how the game looks.
 - They do not cover sound, real phones or real email.
 
@@ -62,7 +75,8 @@ The board is meant to look like a real toy set on a walnut table by a window.
 - **Sessions** are random tokens in HttpOnly cookies, valid for 30 days (a year for guests). The database keeps only their hashes.
 - **Passwords** never leave the browser. It runs 600,000 rounds of PBKDF2 and sends the result, which the Worker salts and hashes again. The slow part runs in the browser because the Workers free plan allows 10 ms of CPU per request. The cost is that the server cannot check password length itself. Sign-in attempts are limited per IP address, not per email, so nobody can lock a player out by failing on purpose.
 - **Purchases** are single conditional updates, so simultaneous requests cannot overspend or buy twice. Pressing Buy again after a lost reply does not charge twice either.
-- **Battle rewards** are calculated by the server. The battle itself runs in the browser, so the server checks reported waves against the shortest time they could take. A script can still claim waves at that pace, for diamonds or for a place on the leaderboard; stopping that would mean simulating battles on the server. No battle counts past wave 45, because scripted players with unlimited gold and powerups never cleared more than 42.
+- **Towers a player owns** are checked when buying, not when building, because battles run in the browser. Someone who tampers with their own game can build one they have not bought.
+- **Battle rewards** are calculated by the server. The battle itself runs in the browser, so the server checks reported waves against the shortest time they could take. A script can still claim waves at that pace, for diamonds or for a place on the leaderboard; stopping that would mean simulating battles on the server. No battle counts past wave 45. Scripted players clear about 18 with every tower fully upgraded, and only got past 45 by using hundreds of free powerups.
 - **Removing someone from the leaderboard** means deleting their row: `DELETE FROM scores WHERE user_id = (SELECT user_id FROM profiles WHERE nickname = '…')`.
 - **One battle at a time** earns diamonds per player. Starting another, in a second tab or on another device, ends rewards for the first, even if it is continued later.
 - **Password resets.** The reply is the same whether or not an email has an account. A link works once, for an hour, and another cannot be sent for two minutes. The token sits after the `#` in the link, which browsers do not send to servers, and the database keeps only its hash. The player types their email again because it is part of how the browser stretches the password. Setting a new password signs out every other device.

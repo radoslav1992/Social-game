@@ -3,7 +3,7 @@ import { AudioEngine } from './audio/AudioEngine';
 import { heroModel } from './assets/heroes';
 import { towerModel } from './assets/towers';
 import { BOARDS, BOARD_ORDER, type BoardId } from './game/boards';
-import { HERO_ORDER, STAR_LIVES, TOWER_ORDER, starsFor, type HeroId, type PowerupId, type SkinId, type TowerKind } from './game/config';
+import { HERO_ORDER, STAR_LIVES, TOWER_ORDER, starsFor, type EnemyKind, type HeroId, type PowerupId, type SkinId, type TowerKind } from './game/config';
 import type { Insets } from './game/CameraRig';
 import { Engine } from './game/Engine';
 import { AuthService } from './services/AuthService';
@@ -59,6 +59,7 @@ async function boot(): Promise<void> {
   };
   const canvas = $<HTMLCanvasElement>(document, '#game');
   let pick = BOARD_ORDER.find((id) => id === storage.get(BOARD_KEY)) ?? 'garden';
+  /** The pick, or the first board if this player has yet to open it. */
   const board = (): BoardId => (session.profile.highestWave >= BOARDS[pick].unlock ? pick : 'garden');
   const engine = new Engine(canvas, audio, insets, pick);
   await loader.step();
@@ -67,7 +68,7 @@ async function boot(): Promise<void> {
   const heroArt = {} as Record<HeroId, string>;
   const skinArt = {} as Record<SkinId, string>;
   const towerArt = {} as Record<SkinId, Record<TowerKind, string>>;
-  const bgs = ['#EFC3AE', '#BBD2E6', '#F1DCA0'];
+  const bgs: Record<HeroId, string> = { captain: '#EFC3AE', snowbot: '#BBD2E6', sparky: '#F1DCA0', rex: '#CFE0B0', cosmo: '#CFC3EA' };
   const towerShots = (skin: SkinId): Generator<string> => engine.portraits(TOWER_ORDER.map((k) => ({ group: towerModel(k, 0, skin).group, bg: '#CFDDB4' })));
   const byTower = (urls: string[]): Record<TowerKind, string> => Object.fromEntries(urls.map((u, i) => [TOWER_ORDER[i], u])) as Record<TowerKind, string>;
   const towerThumbs = (skin: SkinId): Record<TowerKind, string> => (towerArt[skin] ??= byTower([...towerShots(skin)]));
@@ -76,7 +77,7 @@ async function boot(): Promise<void> {
     for (const url of shots) { urls.push(url); await loader.step(); }
     return urls;
   };
-  (await drawAll(engine.portraits(HERO_ORDER.map((id, i) => ({ group: heroModel(id).group, bg: bgs[i], yaw: 0.35 }))))).forEach((u, i) => { heroArt[HERO_ORDER[i]] = u; });
+  (await drawAll(engine.portraits(HERO_ORDER.map((id) => ({ group: heroModel(id).group, bg: bgs[id], yaw: 0.35 }))))).forEach((u, i) => { heroArt[HERO_ORDER[i]] = u; });
   (await drawAll(engine.portraits(SKIN_ORDER.map((s) => ({ group: towerModel('cannon', 2, s).group, bg: '#CFDDB4' }))))).forEach((u, i) => { skinArt[SKIN_ORDER[i]] = u; });
   await waited;
   let skin = session.profile.skin;
@@ -97,10 +98,10 @@ async function boot(): Promise<void> {
     setTimeout(() => t.remove(), 2100);
   };
 
-  const shop = new Shop(session, store, audio, { heroes: heroArt, skins: skinArt });
+  const shop = new Shop(session, store, audio, { heroes: heroArt, skins: skinArt, towers: () => towerThumbs(skin) });
   const account = new Account(session);
   const ranking = new Ranking(session);
-  const towerMenu = new TowerMenu(engine, towerThumbs(skin));
+  const towerMenu = new TowerMenu(engine, towerThumbs(skin), () => session.profile.towers);
   const joystick = new TouchControls(engine);
 
   const usePower = (id: PowerupId): void => {
@@ -163,6 +164,7 @@ async function boot(): Promise<void> {
     preview: (id) => { if (engine.mode === 'menu' && engine.hero.id !== id) engine.hero.setModel(id); },
     board,
     pickBoard,
+    showBoard: (id) => engine.setBoard(id),
     hole: (top, bottom) => { engine.rig.hole = { top, bottom }; },
     unlock: (id) => {
       store.buyHero(id).then((ok) => {
@@ -173,15 +175,18 @@ async function boot(): Promise<void> {
     shop: () => shop.open(),
     diamonds: () => shop.open('diamonds'),
     account: () => account.open(),
-    ranking: () => ranking.open(board()),
+    ranking: () => ranking.open(menu.board),
   });
   const guide = new Guide(engine, towerMenu, () => touch, () => toast('That is all you need. Protect the crystal.'));
   ui.append(joystick.el, hud.el, towerMenu.el, guide.el, menu.el, notes);
 
   // ---- flow ----
   let bestBefore = 0;
-  /** The crab's trick has been explained this visit. */
-  let dived = false;
+  /** Boss tricks that only a hero can spoil. Each is explained once a visit. */
+  const tips: Partial<Record<EnemyKind, string>> = {
+    crab: 'The crab dived under the boards. Towers cannot reach it, but your hero can dig it out.',
+    saucer: 'The saucer is about to jump ahead. Hit it with your hero to stop it.',
+  };
   const enterBattle = (): void => {
     bestBefore = session.profile.highestWave;
     menu.show(false);
@@ -244,12 +249,12 @@ async function boot(): Promise<void> {
     guide.stop();
     towerMenu.close();
     $(result.el, '[data-title]').textContent = won ? 'The crystal is safe' : 'The crystal broke';
-    const opened = BOARD_ORDER.map((id) => BOARDS[id]).find((b) => b.unlock > bestBefore && b.unlock <= engine.waves.cleared);
+    const opened = BOARD_ORDER.map((id) => BOARDS[id]).filter((b) => b.unlock > bestBefore && b.unlock <= engine.waves.cleared).map((b) => b.name);
     const { lives } = engine;
     const next = STAR_LIVES[starsFor(lives)];
     result.body.innerHTML = `
       ${won ? `<div class="mb-2 text-center">${stars(starsFor(lives), 'size-14')}</div>` : ''}
-      <p class="mb-3 leading-snug">${won ? `You cleared all ten waves with ${lives} ${lives === 1 ? 'life' : 'lives'} left.${next ? ` Keep ${next} for ${next === STAR_LIVES[2] ? 'all three stars' : 'a second star'}.` : ''}<span data-unlocked></span>` : `You held out until wave ${engine.waves.wave}. Try more slowing towers near the bends.`}${opened ? ` You opened a new board: the ${opened.name}.` : ''}</p>
+      <p class="mb-3 leading-snug">${won ? `You cleared all ten waves with ${lives} ${lives === 1 ? 'life' : 'lives'} left.${next ? ` Keep ${next} for ${next === STAR_LIVES[2] ? 'all three stars' : 'a second star'}.` : ''}<span data-unlocked></span>` : `You held out until wave ${engine.waves.wave}. Try more slowing towers near the bends.`}${opened.length ? ` You opened ${opened.length > 1 ? 'new boards' : 'a new board'}: ${opened.join(' and ')}.` : ''}</p>
       <dl class="mb-4 grid grid-cols-[1fr_auto] items-center gap-y-1 card p-3">
         <dt>Waves cleared</dt><dd class="text-right font-extrabold">${engine.waves.cleared}</dd>
         <dt>Diamonds earned</dt><dd class="flex items-center justify-end gap-1 font-extrabold"><i class="size-5">${icon.diamond}</i><span data-earned>${session.earned}</span></dd></dl>
@@ -273,13 +278,14 @@ async function boot(): Promise<void> {
 
   engine.events.on('waveStart', (wave, boss) => {
     audio.play('wave');
+    if (engine.towers.music) audio.play('tune');
     banner(boss ? 'Boss wave' : `Wave ${wave}`, boss ? 'var(--color-coral)' : 'var(--color-sun)');
   });
   engine.events.on('waveCleared', (wave) => session.waveCleared(wave));
   engine.events.on('bossDown', () => { session.bossDown(); toast(`Boss down. +${BOARDS[engine.map.id].pay.boss} diamonds`); });
-  engine.events.on('dive', () => {
-    if (!dived) toast('The crab dived under the boards. Towers cannot reach it, but your hero can dig it out.');
-    dived = true;
+  engine.events.on('trick', (kind) => {
+    if (tips[kind]) toast(tips[kind]);
+    delete tips[kind];
   });
   engine.events.on('won', () => { session.won(engine.lives); showResult(true); });
   engine.events.on('lost', () => showResult(false));
@@ -288,7 +294,7 @@ async function boot(): Promise<void> {
 
   session.onProblem = toast;
   const showProfile = (): void => {
-    engine.setBoard(board()); // signing in or out can lock or unlock the saved pick
+    engine.setBoard(menu.board); // signing in or out can lock or unlock the saved pick
     hud.syncPowerups();
     syncResult();
     if (session.profile.skin !== skin) {

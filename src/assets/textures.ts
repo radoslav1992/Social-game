@@ -83,11 +83,25 @@ export function grainTexture(): THREE.DataTexture {
 }
 
 export interface Spot { x: number; z: number; r: number }
+type RGB = [number, number, number];
+/** Colours written as text are 'r,g,b' unless they say rgba. */
+export interface Ground {
+  /** The ground in its hollows and on its rises, and what the driest patches add. */
+  low: RGB; high: RGB; dry: RGB;
+  /** The worn edge of the route, the bed under it, and the shade beneath things. */
+  edge: string; bed: string; dark: string;
+  /** Dimples and scuffs, each with a lit side and a shaded side. */
+  dimples?: { count: number; shade: string; lit: string; strength: number };
+  specks?: { count: number; dark: string; light: string };
+  craters?: number;
+  /** Footprints that wander across it. */
+  tracks?: string;
+}
 /**
- * The whole board in one picture: worn grass or raked sand, the bed under the path, and
+ * The whole board in one picture: the bare ground, the bed under the path, and
  * soft darkness wherever something stands. Drawn in board units.
  */
-export function groundTexture(halfW: number, halfD: number, route: { x: number; z: number }[], shade: Spot[], sand: boolean): THREE.CanvasTexture {
+export function groundTexture(halfW: number, halfD: number, route: { x: number; z: number }[], shade: Spot[], look: Ground): THREE.CanvasTexture {
   const W = 1536;
   const k = W / (halfW * 2);
   const [c, x] = canvas(W, Math.round(halfD * 2 * k));
@@ -101,7 +115,7 @@ export function groundTexture(halfW: number, halfD: number, route: { x: number; 
   for (let i = 0; i < S * S; i++) {
     const t = Math.max(0, Math.min(1, n1[i] * 0.65 + n2[i] * 0.55 - 0.1));
     const dry = Math.max(0, n2[i] - 0.66) * 1.5;
-    img.data.set(sand ? [204 + t * 30, 170 + t * 32, 116 + t * 34, 255] : [88 + t * 40 + dry * 90, 140 + t * 40 + dry * 24, 66 + t * 16 + dry * 26, 255], i * 4);
+    img.data.set([...look.low.map((v, c) => v + t * (look.high[c] - v) + dry * look.dry[c]), 255], i * 4);
   }
   sx.putImageData(img, 0, 0);
   x.drawImage(small, 0, 0, c.width, c.height);
@@ -116,20 +130,37 @@ export function groundTexture(halfW: number, halfD: number, route: { x: number; 
     x.arc(px, pz, r, 0, 7);
     x.fill();
   };
-  if (sand) {
-    // Dimples and scuffs, each with a lit side and a shaded side, under a scatter of coarse grains.
-    for (let i = 0; i < 520; i++) {
-      const [px, pz, r] = [(rnd() * 2 - 1) * halfW, (rnd() * 2 - 1) * halfD, 0.12 + rnd() * 0.3];
-      blob(px + r * 0.3, pz - r * 0.3, r, '110,74,34', 0.17);
-      blob(px - r * 0.3, pz + r * 0.3, r, '255,238,204', 0.24);
-    }
-    for (let i = 0; i < 9000; i++) {
-      x.fillStyle = i % 3 ? 'rgba(104,70,34,.3)' : 'rgba(255,246,224,.55)';
-      x.fillRect((rnd() * 2 - 1) * halfW, (rnd() * 2 - 1) * halfD, 0.03, 0.03);
+  const { dimples, specks, craters = 0, tracks, edge, bed, dark } = look;
+  if (dimples) for (let i = 0; i < dimples.count; i++) {
+    const [px, pz, r] = [(rnd() * 2 - 1) * halfW, (rnd() * 2 - 1) * halfD, 0.12 + rnd() * 0.3];
+    blob(px + r * 0.3, pz - r * 0.3, r, dimples.shade, 0.17 * dimples.strength);
+    blob(px - r * 0.3, pz + r * 0.3, r, dimples.lit, 0.24 * dimples.strength);
+  }
+  for (let i = 0; i < craters; i++) {
+    // The window is to the left, so the far wall of each bowl catches the light and the near one is dark.
+    const [px, pz, r] = [(rnd() * 2 - 1) * halfW, (rnd() * 2 - 1) * halfD, 0.14 + rnd() ** 2 * 0.5];
+    blob(px, pz, r * 1.35, dimples?.lit ?? edge, 0.4, 0.6);
+    blob(px, pz, r, dark, 0.42, 0.5);
+    blob(px + r * 0.3, pz - r * 0.2, r * 0.62, dimples?.lit ?? edge, 0.3);
+  }
+  if (specks) for (let i = 0; i < specks.count; i++) {
+    x.fillStyle = i % 3 ? specks.dark : specks.light;
+    x.fillRect((rnd() * 2 - 1) * halfW, (rnd() * 2 - 1) * halfD, 0.03, 0.03);
+  }
+  if (tracks) for (let k = 0; k < 7; k++) {
+    let [px, pz, a] = [(rnd() * 2 - 1) * halfW, (rnd() * 2 - 1) * halfD, rnd() * 6.28];
+    x.fillStyle = tracks;
+    for (let i = 0; i < 26; i++) {
+      a += (rnd() - 0.5) * 0.35;
+      px += Math.cos(a) * 0.3;
+      pz += Math.sin(a) * 0.3;
+      const side = i % 2 ? 0.08 : -0.08;
+      x.beginPath();
+      x.ellipse(px - Math.sin(a) * side, pz + Math.cos(a) * side, 0.075, 0.045, a, 0, 7);
+      x.fill();
     }
   }
-  const [edge, bed, dark] = sand ? ['146,108,62', '160,122,74', '74,46,16'] : ['124,104,62', '150,122,82', '20,34,16'];
-  // Trodden earth fading into the grass, then sand with a ragged edge.
+  // The trodden edge fades into the ground around it, then the bed with a ragged edge of its own.
   route.forEach((p, i) => { if (i % 6 === 0) blob(p.x + (rnd() - 0.5) * 0.5, p.z + (rnd() - 0.5) * 0.5, 1.5 + rnd() * 0.35, edge, 0.3, 0.5); });
   route.forEach((p, i) => { if (i % 2 === 0) blob(p.x + (rnd() - 0.5) * 0.22, p.z + (rnd() - 0.5) * 0.22, 1.12 + rnd() * 0.16, bed, 0.62, 0.86); });
   for (const s of shade) blob(s.x, s.z, s.r, dark, 0.62, 0.45);
@@ -193,7 +224,7 @@ export function contactTexture(): THREE.CanvasTexture {
 }
 
 /** Cells of the 8x8 sprite atlas. 0-9 are the digits. */
-export const CELL = { star: 10, soft: 11, chip: 12, ringlet: 13, flake: 14, coin: 15, puff: 16, solid: 17, spark: 18, plus: 19, swirl: 20 } as const;
+export const CELL = { star: 10, soft: 11, chip: 12, ringlet: 13, flake: 14, coin: 15, puff: 16, solid: 17, spark: 18, plus: 19, swirl: 20, note: 21 } as const;
 
 export function spriteAtlas(): THREE.CanvasTexture {
   const S = 128;
@@ -256,6 +287,12 @@ export function spriteAtlas(): THREE.CanvasTexture {
     for (const [a, b, r] of [[-20, 8, 26], [18, 12, 28], [0, -14, 30], [0, 10, 30]]) { x.beginPath(); x.arc(a, b, r, 0, 7); x.fill(); }
   });
   at(CELL.solid, () => { x.fillRect(-64, -64, S, S); });
+  at(CELL.note, () => {
+    x.lineWidth = 10; x.lineCap = 'round'; x.strokeStyle = '#fff';
+    x.beginPath(); x.moveTo(-14, 30); x.lineTo(-14, -34); x.lineTo(32, -44); x.lineTo(32, 20); x.stroke();
+    x.lineWidth = 16; x.beginPath(); x.moveTo(-14, -28); x.lineTo(32, -38); x.stroke();
+    for (const [a, b] of [[-28, 32], [18, 22]]) { x.beginPath(); x.ellipse(a, b, 18, 13, -0.35, 0, 7); x.fill(); }
+  });
   at(CELL.swirl, () => {
     x.lineWidth = 13; x.lineCap = 'round'; x.strokeStyle = '#fff'; x.beginPath();
     for (let a = 0; a < 13; a += 0.3) x.lineTo(Math.cos(a) * a * 3.7, Math.sin(a) * a * 3.7);

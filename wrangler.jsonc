@@ -4,7 +4,11 @@
   "main": "./worker/index.ts",
   "compatibility_date": "2026-12-17",
   "observability": { "enabled": true },
+  // Cloudflare keeps separate build settings for `main` and for other branches. When its build command
+  // is missing, these two lines have Wrangler build the game itself. Vite says it ignores "build".
+  "build": { "command": "npm run build" },
   "assets": {
+    "directory": "./dist/client",
     "not_found_handling": "single-page-application",
     "run_worker_first": ["/api/*", "/share"]
   },
@@ -19,7 +23,10 @@
     // "true" shows the diamond packs and gives them away through the test checkout. To try it on
     // your own machine, put TEST_CHECKOUT=true in a file named .dev.vars instead of changing this.
     "TEST_CHECKOUT": "false"
-  }
+  },
+  // Cloudflare publishes a test copy of every branch that is not live, and fails the branch without
+  // this block. It is empty so that test copies never reach the live database: they save nothing.
+  "previews": {}
   // Password reset emails: see README.md before adding these.
   // "send_email": [{ "name": "EMAIL" }], and in "vars": "MAIL_FROM": "noreply@your-domain.com"
 }

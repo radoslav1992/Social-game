@@ -9,8 +9,6 @@ import type { TowerMenu } from './TowerMenu';
 const KEY = 'toybox.guided';
 /** A pad between two stretches of the route, on every board. */
 const FIRST_PAD = 2;
-/** Half the space taken by the ring of towers that opens around a pad. */
-const RADIAL = 128;
 /** What the card should not cover. */
 const CLEAR = '.chip, .hud .btn, .ability, .joy-base, .radial-item';
 
@@ -78,7 +76,7 @@ export class Guide {
       {
         done: () => towers.list.length > 0,
         show: () => (menu.isOpen
-          ? { text: `Pick a tower. The ${TOWERS.crossbow.name} is a good first one.`, at: pad(menu.pad, RADIAL, true) }
+          ? { text: `Pick a tower. The ${TOWERS.crossbow.name} is a good first one.`, at: pad(menu.pad, menu.reach, true) }
           : { text: `${press} this pad to build a tower.`, at: pad(FIRST_PAD) }),
       },
       {

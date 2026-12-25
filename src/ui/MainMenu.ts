@@ -15,6 +15,8 @@ export interface MenuActions {
   /** The board in play. Falls back to the first one if the saved pick is locked for this player. */
   board(): BoardId;
   pickBoard(id: BoardId): void;
+  /** Shows a board this player has yet to open, without picking it. */
+  showBoard(id: BoardId): void;
   /** Reports the strip left free for the hero on upright screens, as fractions of the height. */
   hole(top: number, bottom: number): void;
   unlock(id: HeroId): void;
@@ -38,6 +40,8 @@ export class MainMenu {
   private equipped: HeroId = 'captain';
   /** They chose a new battle over the saved one, so offer the usual buttons. */
   private anew = false;
+  /** A board they are looking at but cannot play yet. */
+  private peek: BoardId | null = null;
 
   constructor(session: Session, art: Record<HeroId, string>, actions: MenuActions) {
     this.session = session;
@@ -45,6 +49,7 @@ export class MainMenu {
     this.actions = actions;
     session.onChange(() => {
       if (this.el.hidden) return;
+      if (this.peek && session.profile.highestWave >= BOARDS[this.peek].unlock) this.look(this.peek);
       // Keep a locked hero on show while they read about it, unless the equipped hero changed.
       if (session.profile.hero === this.equipped) this.render();
       else this.sync();
@@ -54,7 +59,15 @@ export class MainMenu {
   show(on: boolean): void {
     this.el.hidden = !on;
     this.anew = false;
+    this.peek = null;
     if (on) this.sync();
+  }
+  /** The board to show behind the menu. */
+  get board(): BoardId { return this.peek ?? this.actions.board(); }
+  private look(id: BoardId): void {
+    this.peek = this.session.profile.highestWave < BOARDS[id].unlock ? id : null;
+    if (this.peek) this.actions.showBoard(id);
+    else this.actions.pickBoard(id);
   }
   private sync(): void {
     this.shown = this.equipped = this.session.profile.hero;
@@ -79,7 +92,7 @@ export class MainMenu {
       case 'ranking': this.actions.ranking(); break;
       case 'unlock': this.actions.unlock(this.shown); break;
       case 'board':
-        this.actions.pickBoard(b.dataset.board as BoardId);
+        this.look(b.dataset.board as BoardId);
         this.render();
         $(this.el, `[data-board=${b.dataset.board}]`).focus({ preventScroll: true });
         break;
@@ -103,8 +116,9 @@ export class MainMenu {
     const { user, profile: p } = this.session;
     const hero = HEROES[this.shown];
     const owned = p.heroes.includes(this.shown);
-    const saved = owned && !this.anew ? this.actions.saved() : null;
-    const board = BOARDS[this.actions.board()];
+    const { board, peek } = this;
+    const saved = owned && !peek && !this.anew ? this.actions.saved() : null;
+    const { pay, unlock } = BOARDS[board];
     this.el.innerHTML = `
       <div class="menu-top absolute inset-x-0 top-0 flex items-center justify-end gap-2 p-3">
         <button class="btn min-w-0 !min-h-[42px] !px-3 !py-0" data-go="account" aria-label="Account: ${esc(user.name)}">${icon.user}<span class="menu-name max-w-28 truncate pt-0.5">${esc(user.name)}</span></button>
@@ -122,21 +136,24 @@ export class MainMenu {
           }).join('')}</div>
           <p class="menu-blurb"><b class="block text-xl font-black">${hero.name}</b>${hero.blurb}</p>
           <div class="menu-boards" role="group" aria-label="Choose a board">${BOARD_ORDER.map((id) => {
-            const { name, unlock } = BOARDS[id];
-            const on = id === this.actions.board();
-            return p.highestWave < unlock
-              ? `<button class="btn" disabled>${icon.lock}<span class="text-left text-sm leading-tight">${name}<br>Clear wave ${unlock}</span></button>`
-              : `<button class="btn ${on ? 'c-toy' : ''}" data-go="board" data-board="${id}" aria-pressed="${on}">${icon[id]}<span class="text-left leading-tight">${name}<br>${stars(p.stars[id] ?? 0)}</span></button>`;
+            const { name } = BOARDS[id];
+            const locked = p.highestWave < BOARDS[id].unlock;
+            const won = p.stars[id] ?? 0;
+            const badge = locked ? `<i class="absolute -right-2 -top-2 size-6">${icon.lock}</i>` : '';
+            return id === board
+              ? `<button class="btn c-toy relative" data-go="board" data-board="${id}" aria-pressed="true">${icon[id]}<span class="text-left leading-tight">${name}<br>${locked ? '<span class="text-sm">Locked</span>' : stars(won)}</span></button>`
+              : `<button class="btn relative" data-go="board" data-board="${id}" aria-pressed="false" aria-label="${name}, ${locked ? 'locked' : `${won} of 3 stars`}">${icon[id]}${locked ? '' : stars(won, 'size-3')}${badge}</button>`;
           }).join('')}</div>
           <div class="menu-go">
-            ${saved ? `<button class="btn flex-1 c-coral" data-go="resume"><span class="text-xl leading-none">Continue<span class="block pt-0.5 text-sm">${BOARDS[saved.board].name}, ${saved.endless ? 'Endless ' : ''}wave ${saved.wave}</span></span></button>
+            ${owned && peek ? `<button class="btn flex-1" disabled>${icon.lock}<span class="pt-0.5">Clear wave ${unlock} to open this board</span></button>`
+              : saved ? `<button class="btn flex-1 c-coral" data-go="resume"><span class="text-xl leading-none">Continue<span class="block pt-0.5 text-sm">${BOARDS[saved.board].name}, ${saved.endless ? 'Endless ' : ''}wave ${saved.wave}</span></span></button>
               <button class="btn" data-go="anew">New battle</button>` : `${owned ? '<button class="btn flex-1 c-coral text-2xl" data-go="play">Play</button>'
               : `<button class="btn flex-1 c-sun text-xl" data-quiet data-go="unlock">Unlock ${icon.diamond}<span>${HERO_PRICES[this.shown]}</span></button>`}
             ${p.endlessUnlocked
-              ? `<button class="btn c-mint" data-go="endless" ${owned ? '' : 'disabled'}>Endless</button>`
+              ? `<button class="btn c-mint" data-go="endless" ${owned && !peek ? '' : 'disabled'}>Endless</button>`
               : `<button class="btn" disabled title="Clear wave 10 to unlock">${icon.lock}<span class="text-left text-sm leading-tight">Endless<br>Clear wave 10</span></button>`}`}
           </div>
-          <p class="menu-best text-sm">${p.highestWave ? `Your best run cleared wave ${p.highestWave}. ${p.highestWave >= BOARDS.sandpit.unlock ? `The ${board.name} pays ${board.pay.wave} diamonds a wave and ${board.pay.boss} a boss.` : ''}` : 'Ten waves, two bosses, one crystal to protect.'}</p>
+          <p class="menu-best text-sm">${p.highestWave ? `Your best run cleared wave ${p.highestWave}. ${p.highestWave >= BOARDS.sandpit.unlock ? `This board pays ${pay.wave} diamonds a wave and ${pay.boss} a boss.` : ''}` : 'Ten waves, two bosses, one crystal to protect.'}</p>
         </div>
       </div>`;
     this.measure();

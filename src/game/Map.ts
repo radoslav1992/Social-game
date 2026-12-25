@@ -1,10 +1,12 @@
 import * as THREE from 'three';
 import { GLOSS, GLOW, MATTE, METAL, PAINT, surfaced, Toy, toyMesh, WOOD } from '../assets/Toy';
-import { boardwalk, bucket, flowers, frame, grass, palm, paving, pebbles, sandcastle, shells, shrub, tabletop, TABLE_SHADE, tree } from '../assets/scenery';
-import { contactTexture, groundTexture, type Spot } from '../assets/textures';
+import { frame, grass, pebbles, tabletop, TABLE_SHADE, type Row } from '../assets/scenery';
+import { CELL, contactTexture, groundTexture, type Spot } from '../assets/textures';
+import { THEMES } from '../assets/themes';
 import { BOARDS, type BoardId } from './boards';
 import { PALETTE as P } from './config';
-import { clamp, dist2, type XZ } from './util';
+import type { Particles } from './Particles';
+import { clamp, dist2, rand, type XZ } from './util';
 
 export const HALF_W = 13.4;
 export const HALF_D = 8.5;
@@ -108,7 +110,7 @@ export class GameMap {
     let seed = 11;
     const rnd = (): number => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
     const { path } = this;
-    const sand = this.id === 'sandpit';
+    const theme = THEMES[this.id];
     const { x: cx, z: cz } = this.core;
     /** Random places on the lawn, clear of everything the player needs to read. */
     const scatter = (count: number, edge: number, road: number, pad: number, apart: number, taken: XZ[] = []): XZ[] => {
@@ -124,16 +126,18 @@ export class GameMap {
     const plants = scatter(30, 0.95, 1.95, 2.1, 1.8, [this.spot, { x: this.spot.x + 1.8, z: this.spot.z + 0.6 }]);
 
     const t = new Toy();
-    const rows: { x: number; z: number; yaw: number }[] = [];
+    const rows: Row[] = [];
     const n = Math.floor(path.length / 0.63);
     for (let i = 0; i < n; i++) {
       const d = ((i + 0.5) / n) * path.length;
       const [a, b, p] = [path.at(d - 0.25, { x: 0, z: 0 }), path.at(d + 0.25, { x: 0, z: 0 }), path.at(d, { x: 0, z: 0 })];
-      rows.push({ ...p, yaw: Math.atan2(b.x - a.x, b.z - a.z) });
+      // Where a route crosses itself, the first strip laid is the one that stays.
+      if (rows.some((r) => d - r.d > 4 && dist2(r, p) < 1.2 ** 2)) continue;
+      rows.push({ ...p, d, yaw: Math.atan2(b.x - a.x, b.z - a.z) });
     }
     // Too low to throw a shadow worth drawing.
     const flat = new Toy();
-    (sand ? boardwalk : paving)(flat, rows, rnd);
+    theme.route(flat, rows, rnd);
 
     for (const pad of this.pads) {
       flat.turn([[0, 0], [1.2, 0], [1.22, 0.05], [1.18, 0.12], [1.08, 0.14], [1.06, 0.11], [0, 0.11]], P.oak, { p: [pad.x, 0.03, pad.z], f: WOOD }, 40)
@@ -166,48 +170,32 @@ export class GameMap {
     }, Math.PI / 4);
 
     const shade: Spot[] = [...this.pads.map((p) => ({ ...p, r: 1.62 })), { x: cx, z: cz, r: 2.2 }, { x: start.x, z: start.z - 1.3, r: 0.75 }, { x: start.x, z: start.z + 1.3, r: 0.75 }];
-    const bricks = [P.red, P.yellow, P.blue, P.cream];
-    plants.forEach((s, i) => {
-      if (sand) {
-        if (i % 5 < 2) { sandcastle(t, s.x, s.z, 0.8 + rnd() * 0.3, rnd); shade.push({ ...s, r: 1.05 }); }
-        else if (i % 5 < 4) { palm(t, s.x, s.z, 0.85 + rnd() * 0.3, rnd); shade.push({ ...s, r: 0.7 }); }
-        else { bucket(t, s.x, s.z, bricks[(i >> 2) % 3], rnd); shade.push({ ...s, r: 0.7 }); }
-      } else if (i % 5 === 4) {
-        const yaw = rnd() * 3;
-        const count = 1 + Math.floor(rnd() * 3);
-        for (let k = 0; k < count; k++) {
-          const col = bricks[(i + k) % 4];
-          const turn = yaw + k * 0.5;
-          t.box(0.84, 0.3, 0.44, col, { p: [s.x, 0.15 + k * 0.3, s.z], r: [0, turn, 0], f: GLOSS }, 0.025);
-          for (const o of [-0.2, 0.2]) t.cyl(0.115, 0.115, 0.08, col, { p: [s.x + Math.cos(turn) * o, 0.34 + k * 0.3, s.z - Math.sin(turn) * o], f: GLOSS }, 16);
-        }
-        shade.push({ ...s, r: 0.75 });
-      } else if (i % 5 < 2) { shrub(t, s.x, s.z, 0.95 + rnd() * 0.35, rnd); shade.push({ ...s, r: 0.95 }); }
-      else { tree(t, s.x, s.z, 0.85 + rnd() * 0.4, rnd); shade.push({ ...s, r: 1.0 }); }
-    });
-    pebbles(flat, [...scatter(70, 0.3, 1.02, 1.3, 0.1).filter((p) => path.distanceTo(p) < 1.7), ...scatter(24, 0.3, 1.3, 1.35, 0.8)], rnd);
-    (sand ? shells : flowers)(flat, scatter(sand ? 34 : 70, 0.35, 1.5, 1.45, sand ? 0.9 : 0.34), rnd);
+    plants.forEach((s, i) => shade.push({ ...s, r: theme.prop(t, s, i, rnd) }));
+    pebbles(flat, [...scatter(70, 0.3, 1.02, 1.3, 0.1).filter((p) => path.distanceTo(p) < 1.7), ...scatter(24, 0.3, 1.3, 1.35, 0.8)], rnd, theme.pebbles);
+    theme.bits.draw(flat, scatter(theme.bits.count, 0.35, 1.5, 1.45, theme.bits.apart), rnd);
     this.group.add(toyMesh(t.geometry(0)));
 
     const paved = toyMesh(flat.geometry(0));
     paved.castShadow = false;
     this.group.add(paved);
 
-    const lawn = toyMesh(new Toy().add(grass(scatter(sand ? 60 : 620, 0.25, 1.2, 1.32, 0.22), rnd), sand ? 0xb3ad62 : 0x86b04a, { f: MATTE }).geometry(0));
-    lawn.castShadow = false;
-    this.group.add(lawn);
+    if (theme.grass.count) {
+      const lawn = toyMesh(new Toy().add(grass(scatter(theme.grass.count, 0.25, 1.2, 1.32, 0.22), rnd), theme.grass.color, { f: MATTE }).geometry(0));
+      lawn.castShadow = false;
+      this.group.add(lawn);
+    }
 
-    const field = new Toy().box(HALF_W * 2, 0.6, HALF_D * 2, 0xffffff, { p: [0, -0.3, 0], f: [0.95, 0, 0, sand ? 4 : 3] }, 0.02, 1).geometry(0);
+    const field = new Toy().box(HALF_W * 2, 0.6, HALF_D * 2, 0xffffff, { p: [0, -0.3, 0], f: [0.95, 0, 0, theme.soft ? 3 : 4] }, 0.02, 1).geometry(0);
     const pos = field.attributes.position;
     const uv = new Float32Array(pos.count * 2);
     for (let i = 0; i < pos.count; i++) uv.set([pos.getX(i) / (HALF_W * 2) + 0.5, 0.5 - pos.getZ(i) / (HALF_D * 2)], i * 2);
     field.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
-    groundMat.map = groundTexture(HALF_W, HALF_D, path.pts, shade, sand);
+    groundMat.map = groundTexture(HALF_W, HALF_D, path.pts, shade, theme.ground);
     const ground = toyMesh(field, groundMat);
     ground.castShadow = false;
 
     const rim = new Toy();
-    frame(rim, HALF_W, HALF_D, RAIL, 0.26, TABLE_Y, sand);
+    frame(rim, HALF_W, HALF_D, RAIL, 0.26, TABLE_Y, theme.rail);
     const table = toyMesh(tabletop(TABLE_Y).geometry(0));
     table.castShadow = false;
     this.group.add(ground, toyMesh(rim.geometry(0.5)), table);
@@ -238,6 +226,10 @@ export class GameMap {
     this.padGlow.instanceMatrix.needsUpdate = true;
   }
   hit(): void { this.hurt = 1; }
+  weather(particles: Particles, dt: number): void {
+    if (!THEMES[this.id].snowing || Math.random() > dt * 11) return;
+    particles.emit(rand(-HALF_W, HALF_W), rand(5, 7), rand(-HALF_D, HALF_D), rand(-0.5, 0.2), -1.1, rand(-0.3, 0.3), 5, rand(0.12, 0.26), CELL.flake, 0xffffff, 0);
+  }
   /** Frees what this board alone was using. The next one sets its own ground picture. */
   dispose(): void {
     groundMat.map?.dispose();

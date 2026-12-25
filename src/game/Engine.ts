@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import type { AudioEngine } from '../audio/AudioEngine';
-import { PALETTE, START_GOLD, START_LIVES, TOWERS, type HeroId, type SkinId, type TowerKind } from './config';
+import { PALETTE, START_GOLD, START_LIVES, TOWERS, type EnemyKind, type HeroId, type SkinId, type TowerKind } from './config';
 import { PHONE } from './device';
 import { roomTexture } from '../assets/textures';
 import { CameraRig, type Insets } from './CameraRig';
@@ -13,6 +13,7 @@ import { GameMap } from './Map';
 import { Particles } from './Particles';
 import { Powerups } from './Powerups';
 import { Projectiles } from './Projectiles';
+import { Tops } from './Tops';
 import { Towers, type Tower } from './Towers';
 import { clamp, Emitter, type XZ } from './util';
 import { WaveManager } from './WaveManager';
@@ -22,7 +23,8 @@ export type EngineEvents = {
   waveStart: [wave: number, boss: boolean];
   waveCleared: [wave: number];
   bossDown: [];
-  dive: [];
+  /** A boss has begun a trick that only a hero can spoil. */
+  trick: [kind: EnemyKind];
   won: [];
   lost: [];
   padTap: [pad: number, tower: Tower | null];
@@ -49,6 +51,7 @@ export class Engine {
   readonly waves = new WaveManager(this);
   readonly enemies = new Enemies(this);
   readonly projectiles = new Projectiles(this);
+  readonly tops = new Tops(this);
   readonly towers = new Towers(this);
   readonly hero = new Hero(this);
   readonly powerups = new Powerups(this);
@@ -98,7 +101,7 @@ export class Engine {
     this.range.visible = false;
     this.range.position.y = 0.19;
 
-    this.scene.add(this.map.group, this.towers.group, this.enemies.group, this.projectiles.group, this.hero.group, this.powerups.group, this.contacts.mesh, this.particles.group, this.range);
+    this.scene.add(this.map.group, this.towers.group, this.enemies.group, this.projectiles.group, this.tops.mesh, this.hero.group, this.powerups.group, this.contacts.mesh, this.particles.group, this.range);
     // Phones keep the plain picture, which spares the battery. Others lose it if they cannot keep up.
     if (!PHONE) this.lens = new Lens(this.renderer);
     this.toMenu(true);
@@ -189,6 +192,7 @@ export class Engine {
   private wipe(): void {
     this.enemies.clear();
     this.projectiles.clear();
+    this.tops.clear();
     this.towers.clear();
     this.powerups.clear();
     this.particles.clear();
@@ -347,6 +351,8 @@ export class Engine {
       this.enemies.update(dt);
     }
     this.projectiles.update(dt);
+    this.tops.update(dt);
+    this.map.weather(this.particles, dt);
     this.powerups.update(dt);
     this.particles.update(dt);
   }
@@ -367,13 +373,14 @@ export class Engine {
     }
     this.map.update(this.time, real);
     this.rig.update(real, this.time);
-    this.hero.draw(this.time, this.paused ? 0 : real);
     this.particles.beginDraw();
+    this.hero.draw(this.time, this.paused ? 0 : real, this.rig.camera.matrixWorldInverse);
     this.contacts.begin();
     this.contacts.add(this.hero.x, 0.15, this.hero.z, 0.95, this.hero.height);
     this.enemies.draw(this.time);
     this.towers.draw(this.time, this.rig.camera.matrixWorldInverse);
     this.projectiles.draw();
+    this.tops.draw(this.time);
     this.contacts.end();
     this.particles.endDraw();
     this.beat();

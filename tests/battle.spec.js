@@ -9,7 +9,7 @@ const play = async (page) => {
 async function veteran(page) {
   await page.evaluate(() => session.usePowerup('meteor')); // the server only knows players who did something
   await page.waitForFunction(() => session.user.id !== 'guest' && !session.waiting);
-  sql(`UPDATE profiles SET highest_wave = 12, endless_unlocked = 1 WHERE user_id = '${await page.evaluate(() => session.user.id)}'`);
+  await sql(`UPDATE profiles SET highest_wave = 15, endless_unlocked = 1 WHERE user_id = '${await page.evaluate(() => session.user.id)}'`);
   await page.reload();
   await ready(page);
 }
@@ -143,7 +143,7 @@ test('a battle left halfway can be continued', async ({ page, open }) => {
 test('a win pays, gives stars and leads to Endless', async ({ page, open }) => {
   await open();
   await play(page);
-  age(await battleId(page), 400);
+  await age(await battleId(page), 400);
   await clearWaves(page, 10, 12);
   const result = page.locator('dialog[open]');
   await expect(result.getByRole('img', { name: '2 of 3 stars' })).toBeVisible();
@@ -209,4 +209,106 @@ test('the Sandpit has its own boss, which digs in', async ({ page, open }) => {
     return { kind: crab.kind, under: crab.under, board: session.battle.board };
   });
   expect(boss).toEqual({ kind: 'crab', under: true, board: 'sandpit' });
+});
+
+/** Starts a battle for someone who owns everything, and stops the clock so the test can wind it on. */
+const stage = async (page, board, hero = 'captain') => {
+  await page.evaluate(([board, hero]) => {
+    game.renderer.setAnimationLoop(null);
+    game.setBoard(board);
+    game.startBattle(hero, 'classic', false);
+    game.waves.held = true;
+    game.gold = 1e5;
+    window.run = (seconds) => { for (let i = 0; i < seconds * 30; i++) game.step(1 / 30); };
+    window.put = (kind, dist) => { game.enemies.spawn(kind, 1, dist); return game.enemies.list.at(-1); };
+  }, [board, hero]);
+};
+
+test('a spinning top hits everyone in line once, and a music box speeds towers up', async ({ page, open }) => {
+  await open();
+  await stage(page, 'garden');
+  const seen = await page.evaluate(() => {
+    const line = [0, 1, 2, 3].map((i) => put('tank', 16 - i));
+    const full = line.map((e) => e.hp);
+    game.tops.launch({ x: 0, z: 0 }, 1, line[0], 6, 30);
+    run(0.2);
+    const early = line.map((e, i) => e.hp - full[i]);
+    run(2);
+    const lost = line.map((e, i) => full[i] - e.hp);
+
+    game.build(5, 'crossbow');
+    game.build(6, 'music');
+    run(0.1);
+    const near = game.towers.at(5).tempo;
+    const itself = game.towers.at(6).tempo;
+    game.sell(game.towers.at(6));
+    run(0.1);
+    return { early, lost, near, itself, gone: game.towers.at(5).tempo };
+  });
+  expect(seen).toEqual({ early: [0, 0, 0, 0], lost: [25, 25, 25, 25], near: 0.2, itself: 0, gone: 0 });
+});
+
+test('the snowman breaks up as it is hurt', async ({ page, open }) => {
+  await open();
+  await stage(page, 'snow');
+  const seen = await page.evaluate(() => {
+    const boss = put('snowman', 20);
+    const counts = [];
+    for (let i = 0; i < 3; i++) {
+      game.enemies.damage(boss, boss.maxHp * 0.34, { pierce: true });
+      run(0.7); // it is dazed for a moment after each time
+      counts.push([boss.lost, game.enemies.list.filter((e) => e.kind === 'snowling').length]);
+    }
+    return { counts, down: !boss.alive };
+  });
+  expect(seen).toEqual({ counts: [[1, 6], [2, 12], [2, 12]], down: true });
+});
+
+test('the saucer jumps ahead unless a hero stops it', async ({ page, open }) => {
+  await open();
+  await stage(page, 'moon');
+  const seen = await page.evaluate(() => {
+    const boss = put('saucer', 10);
+    const jump = (spoil) => {
+      boss.trickT = 1;
+      run(0.5);
+      const from = boss.dist;
+      if (spoil) game.enemies.damage(boss, 1, { dig: true });
+      run(0.6);
+      return Math.round(boss.dist - from);
+    };
+    return { free: jump(false), towersOnly: (game.enemies.damage(boss, 1), jump(false)), stopped: jump(true), dazed: boss.stunT > 0 };
+  });
+  expect(seen).toEqual({ free: 6, towersOnly: 6, stopped: 0, dazed: true });
+});
+
+test('Rex turns enemies back and Cosmo gathers them', async ({ page, open }) => {
+  await open();
+  await stage(page, 'garden', 'rex');
+  const rex = await page.evaluate(() => {
+    const foe = put('tank', 14);
+    run(0.05);
+    Object.assign(game.hero, { x: foe.x, z: foe.z + 1.5 });
+    const from = foe.dist;
+    game.abilityE();
+    run(1);
+    return foe.dist < from - 0.5;
+  });
+  expect(rex).toBe(true);
+  await page.evaluate(() => game.toMenu());
+  await stage(page, 'garden', 'cosmo');
+  const cosmo = await page.evaluate(() => {
+    const line = [0, 1, 2, 3, 4].map((i) => put('tank', 16 - i));
+    run(0.05);
+    Object.assign(game.hero, { x: line[2].x, z: line[2].z + 2 });
+    const spread = () => Math.max(...line.map((e) => e.dist)) - Math.min(...line.map((e) => e.dist));
+    const from = spread();
+    game.abilityE();
+    run(1.5);
+    const held = spread();
+    game.abilityQ();
+    run(0.1);
+    return { gathered: held < from - 1.5, flying: game.hero.dashT > 0 };
+  });
+  expect(cosmo).toEqual({ gathered: true, flying: true });
 });

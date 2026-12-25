@@ -216,15 +216,20 @@ export class Particles {
       const t = i / N;
       const j = i === N ? 0 : 0.3;
       const [qx, qy, qz] = [a.x + (b.x - a.x) * t + rand(-j, j), a.y + (b.y - a.y) * t + rand(-j, j), a.z + (b.z - a.z) * t + rand(-j, j)];
-      p.set(px, py, pz).applyMatrix4(view);
-      n.set(qx, qy, qz).applyMatrix4(view);
-      const [dx, dy] = [n.x - p.x, n.y - p.y];
-      const [len, rot] = [Math.hypot(dx, dy) + width * 0.5, Math.atan2(dy, dx)];
-      this.world.push((px + qx) / 2, (py + qy) / 2, (pz + qz) / 2, 0, 0, len, width, rot, CELL.solid, color, 0.9);
-      this.world.push((px + qx) / 2, (py + qy) / 2, (pz + qz) / 2, 0, 0, len, width * 0.4, rot, CELL.solid, 0xffffff, 1);
+      this.streak(p.set(px, py, pz), n.set(qx, qy, qz), view, color, width);
       [px, py, pz] = [qx, qy, qz];
     }
     this.mark(b.x, b.y, b.z, rand(0.5, 0.9), rand(0, 6), CELL.spark, 0xffffff);
+  }
+  /** One straight glowing line with a white middle. Overwrites the two points it is given. */
+  streak(a: THREE.Vector3, b: THREE.Vector3, view: THREE.Matrix4, color: number, width: number, alpha = 1): void {
+    const [x, y, z] = [(a.x + b.x) / 2, (a.y + b.y) / 2, (a.z + b.z) / 2];
+    a.applyMatrix4(view);
+    b.applyMatrix4(view);
+    const [dx, dy] = [b.x - a.x, b.y - a.y];
+    const [len, rot] = [Math.hypot(dx, dy) + width * 0.5, Math.atan2(dy, dx)];
+    this.world.push(x, y, z, 0, 0, len, width, rot, CELL.solid, color, 0.9 * alpha);
+    this.world.push(x, y, z, 0, 0, len, width * 0.4, rot, CELL.solid, 0xffffff, alpha);
   }
   endDraw(): void {
     for (let i = 0; i < this.live; i++) {
