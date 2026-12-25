@@ -16,9 +16,20 @@
 ## Structure
 
 - `src/game/config.ts` holds all balance numbers.
+  The Worker imports it too, so nothing in it may touch the browser. Device checks go in `src/game/device.ts`.
 - `src/game/Engine.ts` owns the loop and match state. It knows nothing about accounts or diamonds; it emits events, and `src/main.ts` turns those into rewards and screens.
 - `src/assets/Toy.ts` merges primitives into one mesh per model, with colour and finish stored per vertex so nearly every toy shares one material. Enemies and projectiles are instanced. Particles, digits, health bars and lightning share two sprite batches.
-- If a device cannot hold about 50 FPS for two seconds, render resolution drops a step (never below 1x).
+- If a device cannot hold about 50 FPS for two seconds, quality drops a step: resolution to 1.5x, then the camera effects go, then resolution to 1x.
+
+## Look
+
+The board is meant to look like a real toy set on a walnut table by a window.
+
+- **Surfaces.** `Toy.ts` stores a finish per vertex: roughness, metalness, glow, and one of six grains (plastic, wood, metal, cloth, stone, paint). All six read one generated texture, so the whole set still draws with one material.
+- **Light** is one warm window with shadows, a faint cool fill, and reflections from a small generated room. `Contacts.ts` adds the soft dark patch under anything that stands on the board.
+- **Camera effects** (`Lens.ts`) are corner shading, a slight glow, and background blur on the title screen only. Damage numbers and markers are drawn afterwards, so they stay sharp.
+- **Phones** skip the camera effects, the surface relief and enemy shadows, and get fewer leaves.
+- **Interface.** Anything you press is moulded plastic, anything you read is card, and title bars are stained wood. A button's shine and edge are worked out from its one `--c` colour.
 
 ## Backend
 

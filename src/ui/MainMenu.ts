@@ -13,6 +13,10 @@ export interface MenuActions {
   account(): void;
 }
 
+const PAINTS = ['#e2513f', '#f4b52e', '#3b7fd6', '#58a85c'];
+const TITLE = ['Toybox', 'Bastion'].map((word, w) => [...word].map((l, i) =>
+  `<i data-l="${l}" style="--c:${PAINTS[(i + w * 2) % 4]};--r:${((i * 37 + w * 11) % 9) - 4}deg" aria-hidden="true">${l}</i>`).join('')).join('<br>');
+
 /** Title screen: the chosen hero stands on the real board, with the menu beside them. */
 export class MainMenu {
   readonly el = html('<div class="absolute inset-0"></div>');
@@ -69,22 +73,22 @@ export class MainMenu {
       <div class="menu-top absolute inset-x-0 top-0 flex items-center justify-end gap-2 p-3">
         <button class="btn !min-h-[42px] !px-3 !py-0" data-go="account">${icon.user}<span class="max-w-28 truncate pt-0.5">${esc(user.name)}</span></button>
         <button class="btn !min-h-[42px] !px-3 !py-0" data-go="diamonds" aria-label="${p.diamonds} diamonds. Get more">${icon.diamond}<span class="pt-0.5 tabular-nums">${p.diamonds}</span></button>
-        <button class="btn !min-h-[42px] !bg-sun !px-3 !py-0" data-go="shop">${icon.shop}<span class="pt-0.5">Store</span></button>
+        <button class="btn !min-h-[42px] c-sun !px-3 !py-0" data-go="shop">${icon.shop}<span class="pt-0.5">Store</span></button>
       </div>
       <div class="menu-main">
-        <h1 class="title">Toybox<br>Bastion</h1>
-        <div class="menu-card">
+        <h1 class="title" aria-label="Toybox Bastion">${TITLE}</h1>
+        <div class="menu-card panel">
           <div class="menu-heroes" role="group" aria-label="Choose a hero">${HERO_ORDER.map((id) => {
             const has = p.heroes.includes(id);
-            return `<button class="btn relative !p-1 ${id === this.shown ? '!bg-toy' : ''}" data-go="hero" data-id="${id}" aria-pressed="${id === this.shown}" aria-label="${HEROES[id].name}${has ? '' : ', locked'}">
+            return `<button class="btn relative !p-1 ${id === this.shown ? 'c-toy' : ''}" data-go="hero" data-id="${id}" aria-pressed="${id === this.shown}" aria-label="${HEROES[id].name}${has ? '' : ', locked'}">
               <img src="${this.art[id]}" alt="" class="menu-face rounded-xl" draggable="false" />${has ? '' : `<i class="absolute -right-2 -top-2 size-7">${icon.lock}</i>`}</button>`;
           }).join('')}</div>
           <p class="menu-blurb"><b class="block text-xl font-black">${hero.name}</b>${hero.blurb}</p>
           <div class="menu-go">
-            ${owned ? '<button class="btn flex-1 !bg-coral !min-h-[58px] text-2xl" data-go="play">Play</button>'
-              : `<button class="btn flex-1 !bg-sun !min-h-[58px] text-xl" data-quiet data-go="unlock">Unlock ${icon.diamond}<span>${HERO_PRICES[this.shown]}</span></button>`}
+            ${owned ? '<button class="btn flex-1 c-coral !min-h-[58px] text-2xl" data-go="play">Play</button>'
+              : `<button class="btn flex-1 c-sun !min-h-[58px] text-xl" data-quiet data-go="unlock">Unlock ${icon.diamond}<span>${HERO_PRICES[this.shown]}</span></button>`}
             ${p.endlessUnlocked
-              ? `<button class="btn !bg-mint !min-h-[58px]" data-go="endless" ${owned ? '' : 'disabled'}>Endless</button>`
+              ? `<button class="btn c-mint !min-h-[58px]" data-go="endless" ${owned ? '' : 'disabled'}>Endless</button>`
               : `<button class="btn !min-h-[58px]" disabled title="Clear wave 10 to unlock">${icon.lock}<span class="text-left text-sm leading-tight">Endless<br>Clear wave 10</span></button>`}
           </div>
           <p class="text-sm">${p.highestWave ? `Your best run cleared wave ${p.highestWave}.` : 'Ten waves, two bosses, one crystal to protect.'}</p>

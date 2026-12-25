@@ -200,8 +200,8 @@ export class Particles {
   beginDraw(): void { this.world.begin(); this.overlay.begin(); }
   bar(x: number, y: number, z: number, w: number, h: number, frac: number, color: number): void {
     const b = h * 0.38;
-    this.overlay.push(x, y, z, 0, 0, w + b * 2, h + b * 2, 0, CELL.solid, 0x27335a, 1);
-    this.overlay.push(x, y, z, 0, 0, w, h, 0, CELL.solid, 0xfff8e7, 1);
+    this.overlay.push(x, y, z, 0, 0, w + b * 2, h + b * 2, 0, CELL.solid, 0x2e1f16, 1);
+    this.overlay.push(x, y, z, 0, 0, w, h, 0, CELL.solid, 0xf3e6cb, 1);
     this.overlay.push(x, y, z, (-w * (1 - frac)) / 2, 0, w * frac, h, 0, CELL.solid, color, 1);
   }
   mark(x: number, y: number, z: number, size: number, rot: number, cell: number, color: number, alpha = 1): void {

@@ -43,7 +43,7 @@ export class Modal {
   constructor(title: string, extra = '', closable = true) {
     this.el = html<HTMLDialogElement>(`
       <dialog aria-label="${title}">
-        <header class="flex shrink-0 items-center gap-3 border-b-[3px] border-ink bg-sun px-4 py-2.5 rounded-t-[20px]">
+        <header class="flex shrink-0 items-center plank gap-3 px-4 py-2.5 rounded-t-[22px]">
           <h2 class="flex-1 pt-1 text-2xl font-black leading-none" data-title>${title}</h2>${extra}
           ${closable ? `<button class="btn btn-square" data-close aria-label="Close">${icon.close}</button>` : ''}
         </header>

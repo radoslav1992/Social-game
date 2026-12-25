@@ -3,6 +3,7 @@ import { ENEMY_GEO } from '../assets/enemies';
 import { vinyl } from '../assets/Toy';
 import { CELL } from '../assets/textures';
 import { ENEMIES, hpScale, type EnemyKind } from './config';
+import { PHONE } from './device';
 import type { Engine } from './Engine';
 import { backOut, dist2, rand, turn, type XZ } from './util';
 
@@ -26,7 +27,7 @@ export interface HitOpts { slow?: number; slowTime?: number; stun?: number; free
   tick?: number }
 
 const CAP: Record<EnemyKind, number> = { grunt: 70, runner: 70, tank: 50, swarm: 120, boss: 6 };
-const TINT: Record<EnemyKind, number> = { grunt: 0x9d78f2, runner: 0xff9a3d, tank: 0x8296b8, swarm: 0xff5fa8, boss: 0xd63d73 };
+const TINT: Record<EnemyKind, number> = { grunt: 0x8257d8, runner: 0xf08a2e, tank: 0x8d9cb4, swarm: 0xdc3a7c, boss: 0xb92f5f };
 const KINDS = Object.keys(CAP) as EnemyKind[];
 
 export class Enemies {
@@ -54,7 +55,8 @@ export class Enemies {
         m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
         m.setColorAt(0, this.color.set(1, 1, 1));
         m.count = 0;
-        m.castShadow = m.receiveShadow = true;
+        m.receiveShadow = true;
+        m.castShadow = !PHONE; // phones make do with the soft patch underneath
         m.frustumCulled = false;
         this.group.add(m);
         return m;
@@ -238,6 +240,7 @@ export class Enemies {
       else if (e.slowT > 0) color.setRGB(0.75, 1, 1.35);
       else color.setRGB(1, 1, 1);
       color.addScalar(e.hitT * 1.1);
+      this.game.contacts.add(e.x, 0.15, e.z, e.radius * 1.75 * grow, d.position.y - 0.12);
       const mesh = this.body[e.kind];
       mesh.setMatrixAt(i, d.matrix);
       mesh.setColorAt(i, color);

@@ -3,18 +3,17 @@
 
 @theme {
   --font-toy: 'Grandstander Variable', 'Arial Rounded MT Bold', ui-rounded, system-ui, sans-serif;
-  --color-ink: #27335a;
-  --color-sky: #ddeeff;
-  --color-mint: #7ed4ad;
-  --color-wood: #c68b59;
-  --color-cream: #fff8e7;
-  --color-coral: #ff7f7f;
-  --color-sun: #ffd93d;
-  --color-toy: #6aa8ff;
+  --color-ink: #2e1f16;
+  --color-table: #5b3a24;
+  --color-mint: #7cc47f;
+  --color-cream: #fbf4e4;
+  --color-coral: #f0705d;
+  --color-sun: #f6c044;
+  --color-toy: #79aeee;
 }
 
 @layer base {
-  html, body { height: 100%; overflow: hidden; overscroll-behavior: none; background: var(--color-sky); }
+  html, body { height: 100%; overflow: hidden; overscroll-behavior: none; background: var(--color-table); }
   body {
     font-family: var(--font-toy);
     font-weight: 600;
@@ -35,97 +34,136 @@
 }
 
 @layer components {
-  /* Grandstander sits high in its line box, hence the extra top padding. */
-  .btn {
-    @apply inline-flex items-center justify-center gap-2 rounded-2xl border-[3px] border-ink bg-white px-4 pt-2 pb-1.5 font-extrabold leading-tight pointer-events-auto;
-    min-height: 44px;
-    box-shadow: 0 4px 0 var(--color-ink), 0 9px 14px rgb(39 51 90 / 0.18);
+  /*
+   * Three materials, matching the scene: moulded plastic for anything you press, punched
+   * card for anything you read, and stained wood for title bars. `--c` is the plastic's colour;
+   * its shine and its thick lower edge are worked out from that.
+   */
+  .c-coral { --c: var(--color-coral); }
+  .c-sun { --c: var(--color-sun); }
+  .c-mint { --c: var(--color-mint); }
+  .c-toy { --c: var(--color-toy); }
+  .btn, .ability, .joy-knob {
+    --edge: color-mix(in oklab, var(--c, #f7efde), #3a1a08 40%);
+    background: linear-gradient(rgb(255 255 255 / 0.42), rgb(255 255 255 / 0.08) 48%, rgb(60 20 0 / 0.08)) var(--c, #f7efde);
+    box-shadow: inset 0 1.5px 0 rgb(255 255 255 / 0.75), inset 0 -2px 3px rgb(60 20 0 / 0.14), 0 4px 0 var(--edge), 0 5px 2px rgb(24 10 2 / 0.4), 0 10px 16px rgb(24 10 2 / 0.34);
     transition: transform 90ms, box-shadow 90ms, background-color 120ms;
   }
-  .btn:active:not(:disabled), .btn[aria-pressed='true'] {
+  .btn:active:not(:disabled), .btn[aria-pressed='true'], .ability:active {
     transform: translateY(3px);
-    box-shadow: 0 1px 0 var(--color-ink), 0 3px 6px rgb(39 51 90 / 0.18);
+    box-shadow: inset 0 2px 4px rgb(60 20 0 / 0.28), inset 0 -1px 0 rgb(255 255 255 / 0.3), 0 1px 0 var(--edge), 0 2px 3px rgb(24 10 2 / 0.4);
   }
-  .btn:disabled { background: #e4e9f2; color: #66708f; }
+  /* Grandstander sits high in its line box, hence the extra top padding. */
+  .btn {
+    @apply inline-flex items-center justify-center gap-2 rounded-[14px] px-4 pt-2 pb-1.5 font-extrabold leading-tight pointer-events-auto;
+    min-height: 44px;
+  }
+  .btn:disabled { --c: #d9cdb9; color: #64523f; }
   .btn svg { @apply size-6 shrink-0; }
   .btn-square { @apply px-0 py-0; width: 46px; height: 46px; }
+
+  .chip, .btn { color: var(--color-ink); text-shadow: none; }
+  .chip, .card, .panel, dialog, .radial-item, .key, .banner {
+    background-color: var(--color-cream);
+    box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.6), 0 1px 0 #d9bf95, 0 2.5px 0 #b8925f, 0 4px 3px rgb(24 10 2 / 0.35), 0 10px 18px rgb(24 10 2 / 0.3);
+  }
   .chip {
-    @apply inline-flex items-center gap-1.5 rounded-xl border-[3px] border-ink bg-white pr-3 pl-1.5 text-lg font-extrabold tabular-nums leading-none;
+    @apply inline-flex items-center gap-1.5 rounded-[12px] pr-3 pl-1.5 text-lg font-extrabold tabular-nums leading-none;
     height: 42px;
   }
   .chip svg { @apply size-7 shrink-0; }
   .chip span { padding-top: 3px; }
-  .panel {
-    @apply rounded-3xl border-[3px] border-ink bg-cream pointer-events-auto;
-    box-shadow: 0 6px 0 var(--color-ink), 0 18px 34px rgb(39 51 90 / 0.25);
-  }
+  .card { @apply rounded-2xl; }
+  dialog .card { background-color: #fffcf4; box-shadow: inset 0 0 0 1.5px rgb(120 80 40 / 0.22), 0 1px 2px rgb(24 10 2 / 0.12); }
+  .panel { @apply rounded-[20px] pointer-events-auto; }
   .field {
-    @apply w-full rounded-xl border-[3px] border-ink bg-white px-3 pt-2.5 pb-2 text-base font-semibold;
+    @apply w-full rounded-xl bg-white px-3 pt-2.5 pb-2 text-base font-semibold;
+    box-shadow: inset 0 0 0 1.5px rgb(90 58 36 / 0.65), inset 0 3px 4px rgb(60 20 0 / 0.12);
     user-select: text;
     -webkit-user-select: text;
   }
 
   dialog {
-    @apply m-auto w-[min(94vw,760px)] max-w-none rounded-3xl border-[3px] border-ink bg-cream p-0 text-ink pointer-events-auto;
+    @apply m-auto w-[min(94vw,760px)] max-w-none rounded-[22px] border-0 p-0 text-ink pointer-events-auto;
     max-height: calc(100dvh - 20px);
-    box-shadow: 0 8px 0 var(--color-ink), 0 24px 44px rgb(39 51 90 / 0.3);
     touch-action: pan-y;
     overscroll-behavior: contain;
   }
   dialog[open] { display: flex; flex-direction: column; animation: pop 200ms cubic-bezier(0.3, 1.5, 0.5, 1); }
-  dialog::backdrop { background: rgb(39 51 90 / 0.45); }
+  dialog::backdrop { background: rgb(30 14 5 / 0.55); }
   dialog * { touch-action: pan-y; }
+  /* Stained plank: uneven streaks along the grain, lit from above. */
+  .plank {
+    color: var(--color-cream);
+    text-shadow: 0 -1px 0 rgb(30 12 2 / 0.7);
+    background:
+      linear-gradient(rgb(255 226 180 / 0.24), transparent 14%, transparent 80%, rgb(24 8 0 / 0.4)),
+      repeating-linear-gradient(1deg, transparent 0 5px, rgb(40 16 4 / 0.2) 6px 7px, transparent 8px 13px, rgb(255 210 150 / 0.08) 14px 16px, transparent 17px 23px),
+      #7b4d2d;
+  }
 
   /* Ability buttons: --cd runs 1 to 0 while cooling down. */
   .ability {
-    @apply relative grid place-items-center overflow-hidden rounded-full border-[3px] border-ink pointer-events-auto;
+    @apply relative grid place-items-center overflow-hidden rounded-full pointer-events-auto;
     width: var(--s, 62px);
     height: var(--s, 62px);
-    box-shadow: 0 4px 0 var(--color-ink), 0 9px 14px rgb(39 51 90 / 0.2);
-    transition: transform 90ms, box-shadow 90ms;
     touch-action: none;
   }
-  .ability:active { transform: translateY(3px); box-shadow: 0 1px 0 var(--color-ink); }
   .ability svg { width: 54%; height: 54%; }
   .ability::after {
     content: '';
     position: absolute;
     inset: 0;
-    background: conic-gradient(rgb(39 51 90 / 0.62) calc(var(--cd, 0) * 360deg), transparent 0);
+    background: conic-gradient(rgb(40 18 6 / 0.62) calc(var(--cd, 0) * 360deg), transparent 0);
     pointer-events: none;
   }
   .ability-wrap { position: relative; }
   .key {
-    @apply absolute grid place-items-center rounded-lg border-2 border-ink bg-white text-xs font-extrabold leading-none pointer-events-none;
-    right: -5px; bottom: -7px; min-width: 22px; height: 22px; padding: 3px 4px 0;
+    @apply absolute grid place-items-center rounded-lg text-xs font-extrabold leading-none pointer-events-none;
+    right: -5px; bottom: -7px; min-width: 22px; height: 22px; padding: 3px 5px 0;
+    box-shadow: 0 1.5px 0 #b8925f, 0 3px 4px rgb(24 10 2 / 0.4);
     z-index: 2;
   }
+  .key.c-sun { background-color: var(--c); }
   .touch .key-hint { display: none; }
 
   .radial-item {
-    @apply absolute flex flex-col items-center gap-0.5 rounded-2xl border-[3px] border-ink bg-white p-1 pointer-events-auto;
+    @apply absolute flex flex-col items-center gap-0.5 rounded-2xl p-1 pointer-events-auto;
     width: 84px;
     margin: -44px 0 0 -42px;
-    box-shadow: 0 4px 0 var(--color-ink), 0 9px 14px rgb(39 51 90 / 0.22);
     animation: pop 170ms cubic-bezier(0.3, 1.5, 0.5, 1) backwards;
   }
-  .radial-item:active:not([aria-disabled='true']) { transform: translateY(3px); box-shadow: 0 1px 0 var(--color-ink); }
+  .radial-item:active:not([aria-disabled='true']) { transform: translateY(3px); }
   .radial-item[aria-disabled='true'] img { filter: grayscale(0.9) opacity(0.6); }
-  .radial-item[aria-disabled='true'] { background: #e4e9f2; }
+  .radial-item[aria-disabled='true'] { background-color: #d9cdb9; color: #64523f; }
 
-  .title {
-    font-weight: 900;
-    line-height: 0.86;
-    letter-spacing: -0.02em;
-    color: var(--color-cream);
-    -webkit-text-stroke: 0.17em var(--color-ink);
-    paint-order: stroke fill;
-    filter: drop-shadow(0 0.07em 0 var(--color-ink));
+  /* Letters cut from wood: a painted face on a raw edge, each set down slightly crooked. */
+  .title { font-weight: 900; line-height: 0.9; letter-spacing: 0.005em; white-space: nowrap; }
+  .title i {
+    position: relative;
+    display: inline-block;
+    font-style: normal;
+    color: var(--c);
+    rotate: var(--r);
+    text-shadow:
+      0.008em 0.012em 0 #f2cf9d, 0.014em 0.024em 0 #dcae74, 0.02em 0.036em 0 #d3a267, 0.026em 0.048em 0 #c8955a,
+      0.032em 0.06em 0 #bd894f, 0.038em 0.072em 0 #a87641, 0.044em 0.084em 0 #8f6033,
+      0.07em 0.13em 0.03em rgb(24 10 2 / 0.6), 0.12em 0.24em 0.16em rgb(24 10 2 / 0.5);
   }
-  .joy-base { border: 3px solid rgb(39 51 90 / 0.75); background: rgb(255 255 255 / 0.5); border-radius: 999px; }
-  .joy-knob { border: 3px solid var(--color-ink); background: var(--color-sun); border-radius: 999px; box-shadow: 0 4px 0 var(--color-ink); }
+  .title i::after {
+    content: attr(data-l);
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(174deg, rgb(255 255 255 / 0.34) 10%, rgb(255 255 255 / 0.04) 44%, rgb(70 20 0 / 0.2) 90%);
+    background-clip: text;
+    -webkit-background-clip: text;
+    color: transparent;
+    text-shadow: none;
+  }
+  .joy-base { border-radius: 999px; background: rgb(34 16 6 / 0.34); box-shadow: inset 0 3px 8px rgb(20 8 2 / 0.55), 0 1px 0 rgb(255 226 180 / 0.35); }
+  .joy-knob { --c: var(--color-sun); border-radius: 999px; }
   .toast { animation: pop 200ms cubic-bezier(0.3, 1.5, 0.5, 1); }
-  .banner { animation: banner 2.1s ease both; }
+  .banner { background-color: var(--c, var(--color-cream)); animation: banner 2.1s ease both; }
 }
 
 @keyframes pop { from { transform: scale(0.8); opacity: 0; } }
@@ -165,8 +203,8 @@
 /* Title screen. Landscape: menu left, hero right. Portrait: title, hero, menu stacked. */
 .menu-top { padding-top: max(12px, env(safe-area-inset-top)); }
 .menu-main { position: absolute; inset: 0; pointer-events: none; display: flex; flex-direction: column; justify-content: center; gap: clamp(10px, 3.4vh, 34px); padding: 24px 24px 24px clamp(24px, 7vw, 110px); }
-.menu-main .title { font-size: clamp(3rem, min(9.5vw, 19vh), 8.8rem); }
-.menu-card { width: min(430px, 46vw); display: grid; gap: clamp(8px, 1.8vh, 14px); }
+.menu-main .title { font-size: clamp(3rem, min(8.6vw, 19vh), 8.2rem); }
+.menu-card { width: min(440px, 48vw); display: grid; gap: clamp(8px, 1.8vh, 14px); padding: clamp(10px, 2.2vh, 18px); }
 .menu-heroes { display: flex; gap: 12px; }
 .menu-face { width: clamp(46px, 11vh, 84px); height: clamp(46px, 11vh, 84px); }
 .menu-blurb { line-height: 1.3; text-wrap: pretty; }
@@ -178,3 +216,10 @@
   .menu-heroes { justify-content: center; }
   .menu-blurb, .menu-card > p { text-align: center; }
 }
+@media (orientation: landscape) and (max-height: 430px) {
+  .menu-main { padding-block: 8px; gap: 8px; }
+  .menu-main .title { font-size: min(8vw, 17vh); }
+  .menu-card > p:last-child { display: none; }
+}
+/* Darkens the corners a little, as a lens does, and settles the bright interface on the scene. */
+.vignette { position: fixed; inset: 0; pointer-events: none; background: radial-gradient(ellipse at 50% 46%, transparent 56%, rgb(22 9 2 / 0.42) 118%); }
