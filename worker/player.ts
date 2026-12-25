@@ -1,4 +1,5 @@
-import { CAMPAIGN_WAVES, DIAMONDS_FIRST_WIN, DIAMONDS_PER_BOSS, DIAMONDS_PER_WAVE, HEROES, waveGroups } from '../src/game/config';
+import { BOARDS, waveGroups, type BoardId } from '../src/game/boards';
+import { CAMPAIGN_WAVES, DIAMONDS_FIRST_WIN, HEROES, isBoss } from '../src/game/config';
 import { DIAMOND_PACKS, HERO_PRICES, POWERUPS, SKINS } from '../src/services/catalog';
 import type { PlayerState } from '../src/services/types';
 import { ensureUser, state } from './auth';
@@ -60,12 +61,15 @@ export async function usePowerup(ctx: Ctx): Promise<PlayerState> {
 // ---- battles ----
 
 export async function startRun(ctx: Ctx): Promise<PlayerState & { runId: string }> {
-  await ctx.body();
+  // Pages opened before there was a second board do not name one.
+  const board = oneOf((await ctx.body()).board ?? 'garden', BOARDS);
   const user = await ensureUser(ctx);
+  const now = await state(ctx, user);
+  if (now.profile.highestWave < BOARDS[board].unlock) throw new ApiError(403, 'Unlock that board first.');
   const id = crypto.randomUUID();
-  await ctx.env.DB.prepare(`INSERT INTO runs (user_id, id, started_at) VALUES (?1, ?2, ?3)
-    ON CONFLICT (user_id) DO UPDATE SET id = ?2, started_at = ?3, cleared = 0, bosses = 0, earned = 0`).bind(user.id, id, Date.now()).run();
-  return { ...(await state(ctx, user)), runId: id };
+  await ctx.env.DB.prepare(`INSERT INTO runs (user_id, id, started_at, board) VALUES (?1, ?2, ?3, ?4)
+    ON CONFLICT (user_id) DO UPDATE SET id = ?2, started_at = ?3, board = ?4, cleared = 0, bosses = 0, earned = 0`).bind(user.id, id, Date.now(), board).run();
+  return { ...now, runId: id };
 }
 
 /** Slack for a run that was registered late, plus rounding. */
@@ -75,13 +79,13 @@ const GRACE_SECONDS = 5;
  * The furthest a run can honestly be after this long. A wave cannot be called until the one
  * before has finished spawning, and the game runs at most at double speed.
  */
-export function reachable(seconds: number): { waves: number; bosses: number } {
+export function reachable(board: BoardId, seconds: number): { waves: number; bosses: number } {
   let left = seconds + GRACE_SECONDS;
   let bosses = 0;
   for (let wave = 1; ; wave++) {
-    const groups = waveGroups(wave);
+    const groups = waveGroups(board, wave);
     // The wave in progress counts: its boss can fall before the wave is cleared.
-    bosses += groups.reduce((n, g) => n + (g.kind === 'boss' ? g.count : 0), 0);
+    bosses += groups.reduce((n, g) => n + (isBoss(g.kind) ? g.count : 0), 0);
     left -= Math.max(...groups.map((g) => g.delay + g.gap * (g.count - 1))) / 2;
     if (left < 0) return { waves: wave - 1, bosses };
   }
@@ -96,15 +100,16 @@ export async function reportRun(ctx: Ctx, runId: string): Promise<PlayerState & 
   const count = (v: unknown): number => (Number.isSafeInteger(v) && (v as number) >= 0 ? (v as number) : 0);
   const user = await ensureUser(ctx);
   const { DB } = ctx.env;
-  const run = await DB.prepare('SELECT started_at, cleared, bosses, earned FROM runs WHERE user_id = ? AND id = ?').bind(user.id, runId)
-    .first<{ started_at: number; cleared: number; bosses: number; earned: number }>();
+  const run = await DB.prepare('SELECT board, started_at, cleared, bosses, earned FROM runs WHERE user_id = ? AND id = ?').bind(user.id, runId)
+    .first<{ board: BoardId; started_at: number; cleared: number; bosses: number; earned: number }>();
   if (!run) throw new ApiError(409, 'Another battle was started, so this one no longer earns diamonds.');
 
-  const max = reachable(Math.min(86_400, (Date.now() - run.started_at) / 1000));
+  const max = reachable(run.board, Math.min(86_400, (Date.now() - run.started_at) / 1000));
   const cleared = Math.max(run.cleared, Math.min(count(body.cleared), max.waves));
   const bosses = Math.max(run.bosses, Math.min(count(body.bosses), max.bosses));
   if (cleared > run.cleared || bosses > run.bosses) {
-    const pay = (cleared - run.cleared) * DIAMONDS_PER_WAVE + (bosses - run.bosses) * DIAMONDS_PER_BOSS;
+    const rate = BOARDS[run.board].pay;
+    const pay = (cleared - run.cleared) * rate.wave + (bosses - run.bosses) * rate.boss;
     const won = cleared >= CAMPAIGN_WAVES ? 1 : 0;
     const firstWin = `(CASE WHEN ${won} AND (SELECT endless_unlocked FROM profiles WHERE user_id = ?1) = 0 THEN ${DIAMONDS_FIRST_WIN} ELSE 0 END)`;
     // The first statement matches only if no other request got here first; the second pays only if it did.

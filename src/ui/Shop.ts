@@ -1,4 +1,5 @@
-import { HEROES, HERO_ORDER, type HeroId, type PowerupId, type SkinId } from '../game/config';
+import { BOARDS, BOARD_ORDER } from '../game/boards';
+import { DIAMONDS_FIRST_WIN, HEROES, HERO_ORDER, type HeroId, type PowerupId, type SkinId } from '../game/config';
 import type { Session } from '../services/Session';
 import { DIAMOND_PACKS, HERO_PRICES, POWERUPS, SKINS, SKIN_ORDER } from '../services/catalog';
 import type { CheckoutSession, StoreService } from '../services/StoreService';
@@ -34,6 +35,10 @@ export class Shop {
     session.onChange(() => { if (this.modal.el.open) this.render(); });
   }
 
+  /** Sends the player to the diamonds tab, with a line on what they were short for. */
+  short(what: string): void {
+    this.open('diamonds', `You need more diamonds for ${what}. ${this.session.site.packs ? 'Earn them by clearing waves, or pick up a pack.' : 'Here is how to earn them.'}`);
+  }
   open(tab: ShopTab = this.tab, notice = ''): void {
     this.tab = tab;
     this.notice = notice;
@@ -74,9 +79,7 @@ export class Shop {
       return;
     } finally { this.busy = false; }
     this.audio.play('deny');
-    this.tab = 'diamonds';
-    this.notice = 'You need more diamonds for that. Earn them by clearing waves, or pick up a pack.';
-    this.render();
+    this.short('that');
   }
   private fail(e: Error): void {
     this.busy = false;
@@ -150,12 +153,23 @@ export class Shop {
         ${p.skins.includes(id) ? this.owned('skin', id, p.skin === id) : `<button class="btn w-full c-sun !px-2" data-quiet data-do="skin" data-id="${id}" aria-label="Unlock ${s.name} for ${s.price} diamonds">${this.price(s.price)}</button>`}
       </div>`;
     }).join('')}</div>`,
-    diamonds: () => `<div class="grid gap-3 sm:grid-cols-3">${DIAMOND_PACKS.map((k, i) => `
+    diamonds: () => (this.session.site.packs ? this.packs() : this.earning()),
+  };
+  private packs = (): string => `<div class="grid gap-3 sm:grid-cols-3">${DIAMOND_PACKS.map((k, i) => `
       <div class="flex items-center gap-3 card p-3 sm:flex-col sm:text-center">
         <div class="flex shrink-0 items-end justify-center sm:h-20">${Array.from({ length: i + 1 }, (_, n) => `<i class="-mx-2" style="width:${34 + i * 8 + (n === 1 ? 10 : 0)}px">${icon.diamond}</i>`).join('')}</div>
         <div class="flex-1 pl-2 sm:pl-0"><div class="text-xl font-black leading-tight tabular-nums">${k.diamonds}</div><div class="text-sm leading-snug">${k.name} pack. ${k.note}.</div></div>
         <button class="btn c-sun sm:w-full" data-do="pack" data-id="${k.id}" aria-label="Buy ${k.diamonds} diamonds for ${k.price}">${k.price}</button>
-      </div>`).join('')}</div>`,
+      </div>`).join('')}</div>`;
+  /** Shown while packs are not for sale. */
+  private earning = (): string => {
+    const row = (what: string, n: number): string => `<dt>${what}</dt><dd class="flex items-center justify-end gap-1 font-extrabold tabular-nums"><i class="size-5">${icon.diamond}</i><span class="pt-0.5">${n}</span></dd>`;
+    return `<div class="grid gap-3 sm:grid-cols-2">${BOARD_ORDER.map((id) => {
+      const { name, pay, unlock } = BOARDS[id];
+      return `<div class="card p-3"><h3 class="mb-2 flex items-center gap-2 text-lg font-black leading-tight"><i class="size-7">${icon[id]}</i><span class="pt-1">${name}</span></h3>
+        <dl class="grid grid-cols-[1fr_auto] items-center gap-y-1.5">${row('Each wave you clear', pay.wave)}${row('Each boss you beat', pay.boss)}</dl>
+        ${this.session.profile.highestWave < unlock ? `<p class="mt-2 text-sm">Opens when you clear wave ${unlock}.</p>` : ''}</div>`;
+    }).join('')}<dl class="card grid grid-cols-[1fr_auto] items-center p-3 sm:col-span-2">${row('Your first win, on any board', DIAMONDS_FIRST_WIN)}</dl></div>`;
   };
   private viewCheckout({ pack }: CheckoutSession): string {
     return `<div class="mx-auto max-w-sm card p-4">

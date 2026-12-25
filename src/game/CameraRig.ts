@@ -41,6 +41,8 @@ export class CameraRig {
   }
   /** 1 on the title screen, 0 once the whole board is in view. */
   get closeness(): number { return 1 - ease(this.blend); }
+  /** True once it has finished moving between the title screen and the board. */
+  get settled(): boolean { return this.blend === this.want; }
   /** How far the camera is from what it is looking at. */
   get subject(): number { return this.now.pos.distanceTo(this.now.look); }
   shake(amount: number): void { this.trauma = Math.min(1.1, Math.max(this.trauma, amount)); }

@@ -13,7 +13,9 @@ export interface Profile {
   skin: SkinId;
   powerups: Record<PowerupId, number>;
 }
-export interface PlayerState { user: User; profile: Profile }
+/** What this deployment has switched on: selling diamond packs. */
+export interface Site { packs: boolean }
+export interface PlayerState { user: User; profile: Profile; site: Site }
 
 export const GUEST: User = { id: 'guest', name: 'Guest', email: null, isGuest: true };
 export const newProfile = (): Profile => ({

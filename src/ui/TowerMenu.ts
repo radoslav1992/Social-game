@@ -10,7 +10,8 @@ export class TowerMenu {
   readonly el = html('<div class="absolute inset-0"></div>');
   private engine: Engine;
   private thumbs: Record<TowerKind, string>;
-  private pad = -1;
+  /** The pad it is open on, or -1. */
+  pad = -1;
   private refresh: () => void = () => {};
   private lastGold = -1;
 

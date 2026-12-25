@@ -70,6 +70,17 @@ export class Towers {
     this.game.map.setOccupied(t.pad, false);
     this.game.particles.confetti(t.x, 0.8, t.z, 10, 0xfff8e7);
   }
+  save() {
+    return this.list.map(({ pad, kind, tier, spent, stunT, hasteT }) => ({ pad, kind, tier, spent, stunT, hasteT }));
+  }
+  restore(saved: ReturnType<Towers['save']>): void {
+    for (const s of saved) {
+      const t = Object.assign(new Tower(s.pad, this.game.map.pads[s.pad], s.kind), s);
+      this.mount(t);
+      this.list.push(t);
+      this.game.map.setOccupied(s.pad, true);
+    }
+  }
   clear(): void {
     for (const t of this.list) this.group.remove(t.model.group);
     this.list.length = 0;

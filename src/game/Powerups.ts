@@ -61,7 +61,7 @@ export class Powerups {
     this.t = -1;
     this.rock.visible = false;
     const base = 220 * Math.pow(1.16, waves.wave - 1);
-    for (const e of enemies.within(this.spot, RADIUS)) enemies.damage(e, base + e.maxHp * (e.kind === 'boss' ? 0.12 : 0.4), { stun: 1, pierce: true });
+    for (const e of enemies.within(this.spot, RADIUS)) enemies.damage(e, base + e.maxHp * (e.boss ? 0.12 : 0.4), { stun: 1, pierce: true, dig: true });
     particles.explosion(this.spot.x, this.spot.z, RADIUS);
     particles.ring(this.spot.x, this.spot.z, RADIUS * 1.4, 0xff6b6b, 0.6);
     particles.confetti(this.spot.x, 0.6, this.spot.z, 40, 0xff9a3d, 9);

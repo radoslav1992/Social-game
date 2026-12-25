@@ -1,8 +1,9 @@
+import type { BoardId } from '../game/boards';
 import type { PowerupId } from '../game/config';
 import { RequestError } from './api';
 import type { AuthService } from './AuthService';
 import type { Equip, SaveService } from './SaveService';
-import { GUEST, newProfile, type PlayerState, type Profile, type User } from './types';
+import { GUEST, newProfile, type PlayerState, type Profile, type Site, type User } from './types';
 
 const RETRIES = 5;
 /** Tries to register a battle, five seconds apart. */
@@ -11,7 +12,8 @@ const START_TRIES = 40;
 /** Problems that may pass by themselves, as opposed to a request the server refused. */
 const passing = (e: unknown): boolean => e instanceof RequestError && (e.status === 0 || e.status === 429 || e.status >= 500);
 
-interface Battle { id: string | null; cleared: number; bosses: number }
+/** What the server is told about a battle. `id` stays empty until it has registered it. */
+export interface Battle { board: BoardId; id: string | null; cleared: number; bosses: number }
 
 /**
  * The current player as last confirmed by the server. Requests run one at a time, and only the
@@ -20,6 +22,7 @@ interface Battle { id: string | null; cleared: number; bosses: number }
 export class Session {
   user: User = GUEST;
   profile: Profile = newProfile();
+  site: Site = { packs: false };
   /** Diamonds the server has paid for the current battle. */
   earned = 0;
   onProblem: (message: string) => void = () => {};
@@ -28,7 +31,7 @@ export class Session {
   private tail: Promise<unknown> = Promise.resolve();
   private waiting = 0;
   private sent = 0;
-  private battle: Battle = { id: null, cleared: 0, bosses: 0 };
+  battle: Battle = { board: 'garden', id: null, cleared: 0, bosses: 0 };
   private auth: AuthService;
   private saves: SaveService;
 
@@ -78,9 +81,10 @@ export class Session {
     const now = await this.saves.load().catch(() => null);
     if (now && sent === this.sent) this.adopt(now);
   }
-  private adopt({ user, profile }: PlayerState): void {
+  private adopt({ user, profile, site }: PlayerState): void {
     this.user = user;
     this.profile = profile;
+    this.site = site;
     this.notify();
   }
   private report = (e: Error): void => this.onProblem(e.message);
@@ -99,21 +103,24 @@ export class Session {
   }
 
   // ---- battle progress ----
-  startBattle(): void {
-    this.battle = { id: null, cleared: 0, bosses: 0 };
+  startBattle(board: BoardId): void { this.resumeBattle({ board, id: null, cleared: 0, bosses: 0 }); }
+  /** Takes up a battle again. Reporting it once more pays nothing twice, and brings back what it has earned. */
+  resumeBattle(battle: Battle): void {
+    this.battle = battle;
     this.earned = 0;
-    this.registerBattle(this.battle, START_TRIES);
+    if (battle.id) this.sendProgress();
+    else this.registerBattle(battle, START_TRIES);
   }
   private registerBattle(battle: Battle, tries: number): void {
     this.run(async () => {
-      const r = await this.saves.startRun();
+      const r = await this.saves.startRun(battle.board);
       battle.id = r.runId;
       return r;
     }).then(() => {
       if (battle === this.battle && (battle.cleared || battle.bosses)) this.sendProgress();
     }, (e: Error) => {
       if (battle !== this.battle) return;
-      if (tries === START_TRIES) this.onProblem('The server could not be reached. Diamonds will count once it is back.');
+      if (tries === START_TRIES) this.onProblem(passing(e) ? 'The server could not be reached. Diamonds will count once it is back.' : e.message);
       if (passing(e) && tries > 1) setTimeout(() => { if (battle === this.battle) this.registerBattle(battle, tries - 1); }, 5000);
     });
   }
@@ -123,7 +130,7 @@ export class Session {
   private sendProgress(tries = RETRIES): void {
     const { battle } = this;
     this.run(async () => {
-      if (!battle.id) return { user: this.user, profile: this.profile, earned: 0 };
+      if (!battle.id) return { user: this.user, profile: this.profile, site: this.site, earned: 0 };
       const r = await this.saves.reportRun(battle.id, battle.cleared, battle.bosses);
       if (battle === this.battle) this.earned = r.earned;
       return r;

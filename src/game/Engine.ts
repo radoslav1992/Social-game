@@ -22,6 +22,7 @@ export type EngineEvents = {
   waveStart: [wave: number, boss: boolean];
   waveCleared: [wave: number];
   bossDown: [];
+  dive: [];
   won: [];
   lost: [];
   padTap: [pad: number, tower: Tower | null];
@@ -29,6 +30,12 @@ export type EngineEvents = {
   frame: [];
   resize: [];
 };
+
+/** Everything needed to pick a battle up again. Shots in the air are left out. */
+export type Snapshot = ReturnType<Engine['save']>;
+
+/** Seconds a restored battle waits, so the player can take in the board. */
+const HOLD = 2.5;
 
 export class Engine {
   readonly events = new Emitter<EngineEvents>();
@@ -64,6 +71,7 @@ export class Engine {
   private slowFor = 0;
   private lens: Lens | null = null;
   private lookYaw = 0.42;
+  private hold = 0;
 
   constructor(canvas: HTMLCanvasElement, audio: AudioEngine, insets: () => Insets, board: BoardId) {
     this.map = new GameMap(board);
@@ -214,6 +222,7 @@ export class Engine {
     this.wipe();
     this.gold = START_GOLD;
     this.lives = START_LIVES;
+    this.hold = 0;
     this.paused = false;
     this.waves.reset(endless);
     if (this.hero.id !== hero) this.hero.setModel(hero);
@@ -221,6 +230,22 @@ export class Engine {
     this.toSpot();
     this.mode = 'battle';
     this.rig.toBattle(true);
+  }
+  save() {
+    const { gold, lives } = this;
+    return { board: this.map.id, gold, lives, waves: this.waves.save(), towers: this.towers.save(), enemies: this.enemies.save(), hero: this.hero.save() };
+  }
+  /** Goes on with a saved battle. Call it from the title screen, since the board may have to change. */
+  resumeBattle(saved: Snapshot, hero: HeroId, skin: SkinId): void {
+    this.setBoard(saved.board);
+    this.startBattle(hero, skin, saved.waves.endless);
+    this.gold = saved.gold;
+    this.lives = saved.lives;
+    this.waves.restore(saved.waves);
+    this.towers.restore(saved.towers);
+    this.enemies.restore(saved.enemies);
+    this.hero.restore(saved.hero);
+    this.hold = HOLD;
   }
   continueEndless(): void {
     this.waves.endless = true;
@@ -330,7 +355,8 @@ export class Engine {
     const real = Math.min(0.1, (now - this.last) / 1000);
     this.adapt((now - this.last) / 1000);
     this.last = now;
-    if (!this.paused) {
+    if (!this.paused && this.hold > 0) this.hold -= real;
+    else if (!this.paused) {
       let left = real * (this.mode === 'battle' ? this.speed : 1);
       this.time += real;
       while (left > 0) {
