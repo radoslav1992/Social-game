@@ -31,6 +31,10 @@ One Worker serves both the game and its API, with the `toybox-bastion` D1 databa
 
 Migrations `0001` to `0005` are already applied to the live database. After adding a migration, apply it with `npx wrangler d1 migrations apply DB --remote` before the code that needs it goes live. To have every build do that, change the deploy command to `npm run migrate && npx wrangler deploy` and give the build's API token the D1 Edit permission, which the automatic token lacks.
 
+If a deploy fails with "missing the required `directory` property", the build command is empty: Cloudflare tried to publish the game without building it.
+
+Other branches do not go live. Cloudflare publishes each as a public test copy instead, using the `previews` block in `wrangler.jsonc`. The block is empty, so a test copy has no database: the game plays, but nothing is saved.
+
 To deploy from your own machine instead, run `npx wrangler login` once, then `npm run deploy`.
 
 Diamond packs are hidden until real payments exist. To see them on your own machine, with a test checkout that gives them away, put `TEST_CHECKOUT=true` in a file named `.dev.vars`.

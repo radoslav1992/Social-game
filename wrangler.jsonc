@@ -19,7 +19,10 @@
     // "true" shows the diamond packs and gives them away through the test checkout. To try it on
     // your own machine, put TEST_CHECKOUT=true in a file named .dev.vars instead of changing this.
     "TEST_CHECKOUT": "false"
-  }
+  },
+  // Cloudflare publishes a test copy of every branch that is not live, and fails the branch without
+  // this block. It is empty so that test copies never reach the live database: they save nothing.
+  "previews": {}
   // Password reset emails: see README.md before adding these.
   // "send_email": [{ "name": "EMAIL" }], and in "vars": "MAIL_FROM": "noreply@your-domain.com"
 }
