@@ -9,7 +9,7 @@ const play = async (page) => {
 async function veteran(page) {
   await page.evaluate(() => session.usePowerup('meteor')); // the server only knows players who did something
   await page.waitForFunction(() => session.user.id !== 'guest' && !session.waiting);
-  sql(`UPDATE profiles SET highest_wave = 15, endless_unlocked = 1 WHERE user_id = '${await page.evaluate(() => session.user.id)}'`);
+  await sql(`UPDATE profiles SET highest_wave = 15, endless_unlocked = 1 WHERE user_id = '${await page.evaluate(() => session.user.id)}'`);
   await page.reload();
   await ready(page);
 }
@@ -143,7 +143,7 @@ test('a battle left halfway can be continued', async ({ page, open }) => {
 test('a win pays, gives stars and leads to Endless', async ({ page, open }) => {
   await open();
   await play(page);
-  age(await battleId(page), 400);
+  await age(await battleId(page), 400);
   await clearWaves(page, 10, 12);
   const result = page.locator('dialog[open]');
   await expect(result.getByRole('img', { name: '2 of 3 stars' })).toBeVisible();

@@ -45,13 +45,13 @@ test('battles pay what the clock allows, once', async ({ player }) => {
   const first = await a.post('runs', { board: 'garden' });
   const early = await a.post(`runs/${first.runId}`, { cleared: 10, bosses: 9 });
   expect(early.earned, 'claimed straight away').toBeLessThanOrEqual(2);
-  age(first.runId, 400);
+  await age(first.runId, 400);
   await all(3, () => a.post(`runs/${first.runId}`, { cleared: 10, bosses: 2 }));
   const done = await a.post(`runs/${first.runId}`, { cleared: 10, bosses: 2 });
   expect(done).toMatchObject({ earned: 160, profile: { diamonds: 220, highestWave: 10, endlessUnlocked: true } });
   const second = await a.post('runs', { board: 'garden' });
   expect((await a.post(`runs/${first.runId}`, { cleared: 11, bosses: 2 })).status, 'replaced by a newer battle').toBe(409);
-  age(second.runId, 80_000);
+  await age(second.runId, 80_000);
   expect((await a.post(`runs/${second.runId}`, { cleared: 5000, bosses: 900 })).profile.highestWave, 'no real battle gets this far').toBe(45);
 });
 
@@ -60,20 +60,20 @@ test('each board opens at its own wave and pays more than the last', async ({ pl
   const locked = async (...boards) => { for (const board of boards) expect((await a.post('runs', { board })).status, `${board} is still locked`).toBe(403); };
   const win = async (board) => {
     const { runId } = await a.post('runs', { board });
-    age(runId, 400);
+    await age(runId, 400);
     return (await a.post(`runs/${runId}`, { cleared: 10, bosses: 2 })).earned;
   };
   expect((await a.post('runs', { board: 'castle' })).status).toBe(400);
   const { user } = await a.post('runs', {});
   const reached = (wave) => sql(`UPDATE profiles SET highest_wave = ${wave} WHERE user_id = '${user.id}'`);
-  reached(4);
+  await reached(4);
   await locked('sandpit', 'snow', 'moon');
-  reached(5);
+  await reached(5);
   await locked('snow', 'moon');
   expect(await win('sandpit'), 'with 100 for a first win').toBe(200);
   expect(await win('snow'), 'open now that wave 10 is cleared').toBe(140);
   await locked('moon');
-  reached(15);
+  await reached(15);
   expect(await win('moon')).toBe(190);
 });
 
@@ -81,7 +81,7 @@ test('stars need a win and only ever go up', async ({ player }) => {
   const a = await player();
   const battle = async (cleared, lives) => {
     const { runId } = await a.post('runs', { board: 'garden' });
-    age(runId, 400);
+    await age(runId, 400);
     return (await a.post(`runs/${runId}`, { cleared, bosses: 1, lives })).profile.stars;
   };
   expect(await battle(9, 20), 'not a win').toEqual({});
@@ -94,7 +94,7 @@ test('the leaderboard lists only players who picked a name', async ({ player }) 
   const [a, b] = [await player(), await player()];
   const clear = async (who, cleared) => {
     const { runId } = await who.post('runs', { board: 'garden' });
-    age(runId, 9000);
+    await age(runId, 9000);
     await who.post(`runs/${runId}`, { cleared, bosses: 0 });
   };
   await clear(a, 40);
@@ -127,7 +127,7 @@ test('the leaderboard lists only players who picked a name', async ({ player }) 
 test('last week does not count this week', async ({ player }) => {
   const a = await player();
   const { runId } = await a.post('runs', { board: 'garden' });
-  age(runId, 8 * 24 * 60 * 60);
+  await age(runId, 8 * 24 * 60 * 60);
   await a.post(`runs/${runId}`, { cleared: 30, bosses: 0 });
   expect((await a.get('leaderboard/garden')).you).toBe(null);
 });
@@ -143,7 +143,7 @@ test('accounts keep a guest’s progress and stay private', async ({ player }) =
   expect(wrong, 'no hint about which emails exist').toEqual(unknown);
   expect((await other.post('sign-in', { email, key: KEY })).profile.diamonds).toBe(35);
   expect((await other.post('sign-out', {})).user.isGuest).toBe(true);
-  expect(JSON.stringify(sql(`SELECT * FROM users WHERE email = '${email}'`))).not.toContain(KEY);
+  expect(JSON.stringify(await sql(`SELECT * FROM users WHERE email = '${email}'`))).not.toContain(KEY);
 });
 
 test('guessing passwords is limited without locking the player out', async ({ player }) => {
@@ -163,7 +163,7 @@ test('a password reset link works once', async ({ player }) => {
   expect(await b.post('forgot', { email }), 'same answer either way').toEqual(await b.post('forgot', { email: newEmail() }));
   await expect.poll(() => mailTo(email).length).toBe(1);
   const token = /#reset=([0-9a-f]{64})/.exec(mailTo(email)[0])[1];
-  expect(JSON.stringify(sql('SELECT * FROM resets')), 'only a hash is kept').not.toContain(token);
+  expect(JSON.stringify(await sql('SELECT * FROM resets')), 'only a hash is kept').not.toContain(token);
   expect((await b.post('reset', { token, email: newEmail(), key: KEY2 })).status, 'someone else’s email').toBe(400);
   expect((await b.post('reset', { token: '0'.repeat(64), email, key: KEY2 })).status).toBe(410);
   expect(statuses(await all(3, async () => (await player()).post('reset', { token, email, key: KEY2 })))).toEqual([200, 410, 410]);
@@ -171,10 +171,10 @@ test('a password reset link works once', async ({ player }) => {
   expect((await b.post('sign-in', { email, key: KEY })).status, 'old password').toBe(401);
   expect((await b.post('sign-in', { email, key: KEY2 })).status, 'new password').toBe(200);
 
-  sql(`UPDATE resets SET created_at = 0`);
+  await sql(`UPDATE resets SET created_at = 0`);
   await (await player(newAddress())).post('forgot', { email });
   await expect.poll(() => mailTo(email).length).toBe(2);
-  sql('UPDATE resets SET created_at = created_at - 3700000');
+  await sql('UPDATE resets SET created_at = created_at - 3700000');
   const late = /#reset=([0-9a-f]{64})/.exec(mailTo(email)[1])[1];
   expect((await b.post('reset', { token: late, email, key: KEY3 })).status, 'more than an hour old').toBe(410);
 });

@@ -63,6 +63,7 @@ The board is meant to look like a real toy set on a walnut table by a window.
 
 - `server.spec.js` covers money, rewards, accounts and the leaderboard without a browser. `menu`, `battle` and `store` click through the game. `balance` has scripted players fight whole campaigns.
 - Any error thrown by the game fails the test it happens in.
+- `tests/worker.js` is the real server plus one address that lets a test change the database. Only the tests use it. They used to change the file from a second program, which now and then locked it just as the game was buying something.
 - `tests/vite.config.js` switches on the test checkout and simulated email, and leaves out reflections and most shadow detail, which are very slow without a graphics card. The tests therefore say nothing about how the game looks.
 - They do not cover sound, real phones or real email.
 

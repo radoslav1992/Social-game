@@ -1,6 +1,6 @@
 import { defineConfig } from '@playwright/test';
+import { PORT, SITE } from './tests/state.js';
 
-const PORT = 5196;
 const CI = !!process.env.CI;
 
 export default defineConfig({
@@ -15,11 +15,11 @@ export default defineConfig({
   forbidOnly: CI,
   reporter: CI ? [['github'], ['list'], ['html', { outputFolder: '.wrangler/test-report', open: 'never' }]] : 'list',
   use: {
-    baseURL: `http://localhost:${PORT}`,
+    baseURL: SITE,
     viewport: { width: 640, height: 420 },
     actionTimeout: 20_000,
     screenshot: 'only-on-failure',
     launchOptions: { args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] },
   },
-  webServer: { command: `node tests/serve.js ${PORT}`, url: `http://localhost:${PORT}/api/me`, timeout: 90_000 },
+  webServer: { command: `node tests/serve.js ${PORT}`, url: `${SITE}/api/me`, timeout: 90_000 },
 });

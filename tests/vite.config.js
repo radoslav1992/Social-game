@@ -1,7 +1,7 @@
 import { cloudflare } from '@cloudflare/vite-plugin';
 import tailwindcss from '@tailwindcss/vite';
 import { defineConfig } from 'vite';
-import { STATE } from './state.js';
+import { ROOT, STATE } from './state.js';
 
 /** Reflections and shadows are most of the work when there is no graphics card, so tests do without. */
 const CHEAPER = [
@@ -26,6 +26,7 @@ export default defineConfig({
   plugins: [cheapLight, tailwindcss(), cloudflare({
     persistState: { path: STATE },
     config: (worker) => {
+      worker.main = `${ROOT}tests/worker.js`;
       Object.assign(worker.vars, { TEST_CHECKOUT: 'true', MAIL_FROM: 'noreply@example.com' });
       worker.send_email = [{ name: 'EMAIL' }];
     },
