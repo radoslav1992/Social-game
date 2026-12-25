@@ -1,3 +1,4 @@
+import type { BoardId } from '../game/boards';
 import type { HeroId, PowerupId, SkinId } from '../game/config';
 
 /** The shapes the Worker returns and the client displays. */
@@ -12,10 +13,22 @@ export interface Profile {
   skins: SkinId[];
   skin: SkinId;
   powerups: Record<PowerupId, number>;
+  /** The most stars won on each board. */
+  stars: Partial<Record<BoardId, number>>;
+  /** The name shown on the leaderboard, or null for players who have not joined it. */
+  nickname: string | null;
 }
 /** What this deployment has switched on: selling diamond packs, and resetting passwords by email. */
 export interface Site { packs: boolean; resets: boolean }
 export interface PlayerState { user: User; profile: Profile; site: Site }
+
+export interface Leaderboard {
+  top: { name: string; wave: number; you: boolean }[];
+  /** Where this player stands, or would stand if they joined. */
+  you: { rank: number; wave: number } | null;
+  /** When the week ends, in milliseconds. */
+  ends: number;
+}
 
 export const GUEST: User = { id: 'guest', name: 'Guest', email: null, isGuest: true };
 export const newProfile = (): Profile => ({
@@ -27,4 +40,6 @@ export const newProfile = (): Profile => ({
   skins: ['classic'],
   skin: 'classic',
   powerups: { meteor: 1, freeze: 1 },
+  stars: {},
+  nickname: null,
 });

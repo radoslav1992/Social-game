@@ -4,6 +4,7 @@ import type { Session } from '../services/Session';
 import { HERO_PRICES } from '../services/catalog';
 import { $, esc, html } from './dom';
 import { icon } from './icons';
+import { stars } from './stars';
 
 export interface MenuActions {
   play(endless: boolean): void;
@@ -20,6 +21,7 @@ export interface MenuActions {
   shop(): void;
   diamonds(): void;
   account(): void;
+  ranking(): void;
 }
 
 const PAINTS = ['#e2513f', '#f4b52e', '#3b7fd6', '#58a85c'];
@@ -74,6 +76,7 @@ export class MainMenu {
       case 'shop': this.actions.shop(); break;
       case 'diamonds': this.actions.diamonds(); break;
       case 'account': this.actions.account(); break;
+      case 'ranking': this.actions.ranking(); break;
       case 'unlock': this.actions.unlock(this.shown); break;
       case 'board':
         this.actions.pickBoard(b.dataset.board as BoardId);
@@ -104,9 +107,10 @@ export class MainMenu {
     const board = BOARDS[this.actions.board()];
     this.el.innerHTML = `
       <div class="menu-top absolute inset-x-0 top-0 flex items-center justify-end gap-2 p-3">
-        <button class="btn !min-h-[42px] !px-3 !py-0" data-go="account">${icon.user}<span class="max-w-28 truncate pt-0.5">${esc(user.name)}</span></button>
+        <button class="btn min-w-0 !min-h-[42px] !px-3 !py-0" data-go="account" aria-label="Account: ${esc(user.name)}">${icon.user}<span class="menu-name max-w-28 truncate pt-0.5">${esc(user.name)}</span></button>
+        <button class="btn !min-h-[42px] !px-2.5 !py-0" data-go="ranking" aria-label="This week's leaderboard">${icon.trophy}</button>
         <button class="btn !min-h-[42px] !px-3 !py-0" data-go="diamonds" aria-label="${p.diamonds} diamonds. Get more">${icon.diamond}<span class="pt-0.5 tabular-nums">${p.diamonds}</span></button>
-        <button class="btn !min-h-[42px] c-sun !px-3 !py-0" data-go="shop">${icon.shop}<span class="pt-0.5">Store</span></button>
+        <button class="btn !min-h-[42px] c-sun !px-3 !py-0" data-go="shop" aria-label="Store">${icon.shop}<span class="menu-store pt-0.5">Store</span></button>
       </div>
       <div class="menu-main">
         <h1 class="title" aria-label="Toybox Bastion">${TITLE}</h1>
@@ -122,7 +126,7 @@ export class MainMenu {
             const on = id === this.actions.board();
             return p.highestWave < unlock
               ? `<button class="btn" disabled>${icon.lock}<span class="text-left text-sm leading-tight">${name}<br>Clear wave ${unlock}</span></button>`
-              : `<button class="btn ${on ? 'c-toy' : ''}" data-go="board" data-board="${id}" aria-pressed="${on}">${icon[id]}<span class="pt-0.5">${name}</span></button>`;
+              : `<button class="btn ${on ? 'c-toy' : ''}" data-go="board" data-board="${id}" aria-pressed="${on}">${icon[id]}<span class="text-left leading-tight">${name}<br>${stars(p.stars[id] ?? 0)}</span></button>`;
           }).join('')}</div>
           <div class="menu-go">
             ${saved ? `<button class="btn flex-1 c-coral" data-go="resume"><span class="text-xl leading-none">Continue<span class="block pt-0.5 text-sm">${BOARDS[saved.board].name}, ${saved.endless ? 'Endless ' : ''}wave ${saved.wave}</span></span></button>

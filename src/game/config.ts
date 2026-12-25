@@ -21,6 +21,9 @@ export const PALETTE = {
 
 export const START_GOLD = 190;
 export const START_LIVES = 20;
+/** Lives a win needs to keep for one, two and three stars. */
+export const STAR_LIVES = [1, 10, 18];
+export const starsFor = (lives: number): number => STAR_LIVES.filter((n) => lives >= n).length;
 export const CAMPAIGN_WAVES = 10;
 export const SELL_RATE = 0.7;
 

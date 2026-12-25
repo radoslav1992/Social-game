@@ -1,5 +1,6 @@
 import { currentUser, forgot, register, resetPassword, signIn, signOut, state } from './auth';
 import { ApiError, Ctx, type Env } from './http';
+import { leaderboard, setNickname } from './leaderboard';
 import { sharePage } from './share';
 import { buy, confirmOrder, createOrder, equip, reportRun, startRun, usePowerup } from './player';
 
@@ -15,6 +16,8 @@ const ROUTES: [method: string, path: RegExp, handler: (ctx: Ctx, id: string) => 
   ['POST', /^\/api\/powerups\/use$/, usePowerup],
   ['POST', /^\/api\/runs$/, startRun],
   ['POST', /^\/api\/runs\/([\w-]{36})$/, reportRun],
+  ['GET', /^\/api\/leaderboard\/(\w+)$/, leaderboard],
+  ['POST', /^\/api\/nickname$/, setNickname],
   ['POST', /^\/api\/orders$/, createOrder],
   ['POST', /^\/api\/orders\/([\w-]{36})\/confirm$/, confirmOrder],
 ];
