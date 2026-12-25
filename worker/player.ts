@@ -1,9 +1,10 @@
 import { BOARDS, waveGroups, type BoardId } from '../src/game/boards';
-import { CAMPAIGN_WAVES, DIAMONDS_FIRST_WIN, HEROES, isBoss } from '../src/game/config';
+import { CAMPAIGN_WAVES, DIAMONDS_FIRST_WIN, HEROES, START_LIVES, isBoss, starsFor } from '../src/game/config';
 import { DIAMOND_PACKS, HERO_PRICES, POWERUPS, SKINS } from '../src/services/catalog';
 import type { PlayerState } from '../src/services/types';
 import { ensureUser, state } from './auth';
 import { ApiError, oneOf, text, type Ctx } from './http';
+import { saveScore } from './leaderboard';
 
 const changed = (r: D1Result): boolean => r.meta.changes > 0;
 
@@ -72,6 +73,11 @@ export async function startRun(ctx: Ctx): Promise<PlayerState & { runId: string 
   return { ...now, runId: id };
 }
 
+/**
+ * No honest battle gets past this. Enemies gain health faster than towers and heroes gain damage,
+ * and scripted players with unlimited gold and powerups never cleared more than 42.
+ */
+const TOP_WAVE = 45;
 /** Slack for a run that was registered late, plus rounding. */
 const GRACE_SECONDS = 5;
 
@@ -87,7 +93,7 @@ export function reachable(board: BoardId, seconds: number): { waves: number; bos
     // The wave in progress counts: its boss can fall before the wave is cleared.
     bosses += groups.reduce((n, g) => n + (isBoss(g.kind) ? g.count : 0), 0);
     left -= Math.max(...groups.map((g) => g.delay + g.gap * (g.count - 1))) / 2;
-    if (left < 0) return { waves: wave - 1, bosses };
+    if (left < 0 || wave > TOP_WAVE) return { waves: wave - 1, bosses };
   }
 }
 
@@ -118,7 +124,13 @@ export async function reportRun(ctx: Ctx, runId: string): Promise<PlayerState & 
         .bind(user.id, runId, cleared, bosses, pay, run.cleared, run.bosses),
       DB.prepare(`UPDATE profiles SET diamonds = diamonds + ?2 + ${firstWin}, highest_wave = MAX(highest_wave, ?3), endless_unlocked = MAX(endless_unlocked, ${won})
         WHERE user_id = ?1 AND changes() > 0`).bind(user.id, pay, cleared),
+      ...(cleared > run.cleared ? [saveScore(DB, run.board, user.id, run.started_at, cleared)] : []),
     ]);
+  }
+  // The server cannot see how many lives were left, so stars are never worth any diamonds.
+  const stars = cleared >= CAMPAIGN_WAVES ? starsFor(Math.min(START_LIVES, count(body.lives))) : 0;
+  if (stars) {
+    await DB.prepare("UPDATE profiles SET stars = json_set(stars, '$.' || ?2, MAX(?3, COALESCE(json_extract(stars, '$.' || ?2), 0))) WHERE user_id = ?1").bind(user.id, run.board, stars).run();
   }
   const earned = await DB.prepare('SELECT earned FROM runs WHERE user_id = ? AND id = ?').bind(user.id, runId).first<number>('earned');
   return { ...(await state(ctx, user)), earned: earned ?? run.earned };

@@ -16,7 +16,7 @@ export class WaveManager {
   wave = 0;
   endless = false;
   countdown = FIRST_WAIT;
-  /** Waves whose every enemy is gone, which can trail `wave` when waves overlap. */
+  /** Waves whose every enemy is gone, with none before them left. This trails `wave` when waves overlap. */
   cleared = 0;
   /** Holds the timer before the first wave, while the guide is explaining things. */
   held = false;
@@ -67,14 +67,15 @@ export class WaveManager {
       const s = this.queue.pop()!;
       this.game.enemies.spawn(s.kind, s.wave);
     }
+    const before = this.cleared;
+    const oldest = [...this.game.enemies.list, ...this.queue].reduce((w, e) => Math.min(w, e.wave), this.wave + 1);
+    while (this.cleared < oldest - 1) {
+      this.cleared++;
+      this.game.addGold(waveClearGold(this.cleared));
+      this.game.events.emit('waveCleared', this.cleared);
+    }
     if (this.spawning) return;
-    const empty = this.game.enemies.list.length === 0;
-    if (empty && this.cleared < this.wave) {
-      while (this.cleared < this.wave) {
-        this.cleared++;
-        this.game.addGold(waveClearGold(this.cleared));
-        this.game.events.emit('waveCleared', this.cleared);
-      }
+    if (this.cleared > before && this.cleared === this.wave) {
       if (!this.endless && this.wave >= CAMPAIGN_WAVES) { this.game.win(); return; }
       this.countdown = Math.min(this.countdown, CLEAR_WAIT);
     }

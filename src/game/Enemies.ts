@@ -11,6 +11,7 @@ export class Enemy implements XZ {
   uid = 0;
   alive = false;
   kind: EnemyKind = 'grunt';
+  wave = 1;
   x = 0; z = 0; yaw = 0; dist = 0; lane = 0;
   hp = 1; maxHp = 1; armor = 0; speed = 1;
   age = 0; hop = 0;
@@ -83,7 +84,7 @@ export class Enemies {
     const def = ENEMIES[kind];
     const e = this.free.pop() ?? new Enemy();
     Object.assign(e, {
-      uid: this.uid++, alive: true, kind, dist: 0, age: 0, hop: rand(0, 3), slow: 0, slowT: 0, stunT: 0, frozenT: 0, hitT: 0, showBar: 0, shownDmg: 0, shownT: 0,
+      uid: this.uid++, alive: true, kind, wave, dist: 0, age: 0, hop: rand(0, 3), slow: 0, slowT: 0, stunT: 0, frozenT: 0, hitT: 0, showBar: 0, shownDmg: 0, shownT: 0,
       trickT: 6, under: false, sink: 0, lane: isBoss(kind) ? 0 : kind === 'swarm' ? rand(-0.62, 0.62) : rand(-0.3, 0.3),
       armor: def.armor * (1 + (wave - 1) * 0.12), speed: def.speed * rand(0.95, 1.05) * (1 + Math.max(0, wave - 10) * 0.015),
     });

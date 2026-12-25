@@ -12,9 +12,13 @@
 - **Powerups** are not spent if there are no enemies on the board. Using one you have run out of pauses the battle and opens the Store.
 - **Music** plays only while a boss is alive. Its tempo and layers build as the boss nears the core or loses health.
 - **Portrait screens** view the board from its short end, and movement stays relative to the screen.
-- **"Improve even further and grow"** was read two ways: more game (a second board) and more players (sharing, link previews, home-screen install). Public leaderboards were left out, because they would show player names to strangers and need a decision first.
-- **Sandpit.** The second board opens at a best run of wave 5, so that most players meet it before they win the first. Its route is about a quarter longer, so enemies there have 1.45x health. Scripted players who win the Garden with 20 lives win the Sandpit with 10 to 20.
+- **"Improve even further and grow"** was read two ways: more game (a second board) and more players (sharing, link previews, home-screen install). Public leaderboards were left out at first, because they would have shown player names to strangers.
+- **Sandpit.** The second board opens at a best run of wave 5, so that most players meet it before they win the first. Its route is about a quarter longer, so enemies there have 1.55x health. Scripted players win both boards if the hero fights, and lose both on towers alone. On the Sandpit, ignoring the crab while it is dug in costs 10 lives.
 - **Sandpit boss.** The crab dives under the boards for about three seconds at a time. Towers cannot aim at it or hurt it there, but the hero and Meteor Strike can, and either brings it up. Global Freeze brings it up too.
+- **Clearing a wave.** A wave counts, and pays its gold, once all its enemies and those of every wave before it are gone. It used to wait until the board was empty, so players who called waves early or got far in Endless were credited with fewer waves than they had beaten. The Sandpit's enemies went from 1.45x to 1.55x health to make up for the gold arriving sooner.
+- **Stars.** A win gives one star, two with at least 10 of the 20 lives left, and three with at least 18. The best result per board is kept. Stars pay no diamonds, because only the browser knows how many lives were left. Wins from before stars existed have none, because their lives were never recorded.
+- **Leaderboard.** Each board ranks the most waves cleared in one battle, and any battle counts. On a tie, whoever got there first is ahead. Weeks start on Monday at 00:00 UTC, and a battle counts for the week it began in.
+- **Leaderboard names** are drawn from two word lists plus a number, such as "Brave Otter 42", and nobody is listed before picking one. Players cannot type a name, which keeps real names, insults and links off a public page without anyone having to moderate it.
 - **Best wave** is shared between boards. The chosen board is remembered on the device only.
 - **Guide.** New players get it in their first battle, once per device, and the first wave waits for them. Anyone can replay it from the pause menu. Leaving the battle early does not count as having seen it.
 - **Continuing a battle.** One battle is kept per device. It is saved every three seconds, when the page is hidden or closed, and with "Save and leave". Starting a new battle replaces it, and winning or losing clears it. Shots in the air are not saved. It continues with whichever hero and skin are equipped at the time.
@@ -25,6 +29,7 @@
 - `src/game/config.ts` holds all balance numbers.
   The Worker imports it too, so nothing in it may touch the browser. Device checks go in `src/game/device.ts`.
 - `src/game/boards.ts` holds each board's route, pads, toughness, unlock, waves, boss and rewards. The Worker imports it as well. `Map.ts` builds one at a time, so phones never hold two.
+- `src/services/nicknames.ts` holds the words for leaderboard names. The Worker checks names against the same lists, so removing a word does not rename players who already have it.
 - `src/services/SavedBattle.ts` keeps the battle in progress in local storage. Raise its `VERSION` when a change to boards, waves or towers would make older saves wrong.
 - `src/game/Engine.ts` owns the loop and match state. It knows nothing about accounts or diamonds; it emits events, and `src/main.ts` turns those into rewards and screens.
 - `src/assets/Toy.ts` merges primitives into one mesh per model, with colour and finish stored per vertex so nearly every toy shares one material. Enemies and projectiles are instanced. Particles, digits, health bars and lightning share two sprite batches.
@@ -40,6 +45,15 @@ The board is meant to look like a real toy set on a walnut table by a window.
 - **Phones** skip the camera effects, the surface relief and enemy shadows, and get fewer leaves.
 - **Interface.** Anything you press is moulded plastic, anything you read is card, and title bars are stained wood. A button's shine and edge are worked out from its one `--c` colour.
 
+## Tests
+
+`npm test` starts the game with its real Worker and an empty local database, then plays it in Chromium. Results go to `.wrangler/`.
+
+- `server.spec.js` covers money, rewards, accounts and the leaderboard without a browser. `menu`, `battle` and `store` click through the game. `balance` has scripted players fight whole campaigns.
+- Any error thrown by the game fails the test it happens in.
+- `tests/vite.config.js` switches on the test checkout and simulated email, and leaves out reflections and most shadow detail, which are very slow without a graphics card. The tests therefore say nothing about how the game looks.
+- They do not cover sound, real phones or real email.
+
 ## Backend
 
 `worker/` holds the API, `migrations/` the database schema. The Worker imports prices, waves and rewards from `src/services/catalog.ts`, `src/game/boards.ts` and `src/game/config.ts`, so the two sides cannot disagree.
@@ -48,7 +62,8 @@ The board is meant to look like a real toy set on a walnut table by a window.
 - **Sessions** are random tokens in HttpOnly cookies, valid for 30 days (a year for guests). The database keeps only their hashes.
 - **Passwords** never leave the browser. It runs 600,000 rounds of PBKDF2 and sends the result, which the Worker salts and hashes again. The slow part runs in the browser because the Workers free plan allows 10 ms of CPU per request. The cost is that the server cannot check password length itself. Sign-in attempts are limited per IP address, not per email, so nobody can lock a player out by failing on purpose.
 - **Purchases** are single conditional updates, so simultaneous requests cannot overspend or buy twice. Pressing Buy again after a lost reply does not charge twice either.
-- **Battle rewards** are calculated by the server. The battle itself runs in the browser, so the server checks reported waves against the shortest time they could take. A script can still claim waves at that pace; stopping that would mean simulating battles on the server.
+- **Battle rewards** are calculated by the server. The battle itself runs in the browser, so the server checks reported waves against the shortest time they could take. A script can still claim waves at that pace, for diamonds or for a place on the leaderboard; stopping that would mean simulating battles on the server. No battle counts past wave 45, because scripted players with unlimited gold and powerups never cleared more than 42.
+- **Removing someone from the leaderboard** means deleting their row: `DELETE FROM scores WHERE user_id = (SELECT user_id FROM profiles WHERE nickname = '…')`.
 - **One battle at a time** earns diamonds per player. Starting another, in a second tab or on another device, ends rewards for the first, even if it is continued later.
 - **Password resets.** The reply is the same whether or not an email has an account. A link works once, for an hour, and another cannot be sent for two minutes. The token sits after the `#` in the link, which browsers do not send to servers, and the database keeps only its hash. The player types their email again because it is part of how the browser stretches the password. Setting a new password signs out every other device.
 - **Offline**, the game is playable but nothing is saved.

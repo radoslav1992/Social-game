@@ -3,7 +3,7 @@ import type { PowerupId } from '../game/config';
 import { RequestError } from './api';
 import type { AuthService } from './AuthService';
 import type { Equip, SaveService } from './SaveService';
-import { GUEST, newProfile, type PlayerState, type Profile, type Site, type User } from './types';
+import { GUEST, newProfile, type Leaderboard, type PlayerState, type Profile, type Site, type User } from './types';
 
 const RETRIES = 5;
 /** Tries to register a battle, five seconds apart. */
@@ -13,7 +13,9 @@ const START_TRIES = 40;
 const passing = (e: unknown): boolean => e instanceof RequestError && (e.status === 0 || e.status === 429 || e.status >= 500);
 
 /** What the server is told about a battle. `id` stays empty until it has registered it. */
-export interface Battle { board: BoardId; id: string | null; cleared: number; bosses: number }
+export interface Battle { board: BoardId; id: string | null; cleared: number; bosses: number;
+  /** Lives left at the win, which decide the stars. */
+  lives?: number }
 
 /**
  * The current player as last confirmed by the server. Requests run one at a time, and only the
@@ -104,6 +106,11 @@ export class Session {
     this.run(() => this.saves.usePowerup(id)).catch(this.report);
   }
 
+  // ---- leaderboard ----
+  /** Waits for progress still on its way, so a battle that just ended is counted. */
+  leaderboard(board: BoardId): Promise<Leaderboard> { return this.tail.then(() => this.saves.leaderboard(board)); }
+  async setNickname(name: string | null): Promise<void> { await this.run(() => this.saves.nickname(name)); }
+
   // ---- battle progress ----
   startBattle(board: BoardId): void { this.resumeBattle({ board, id: null, cleared: 0, bosses: 0 }); }
   /** Takes up a battle again. Reporting it once more pays nothing twice, and brings back what it has earned. */
@@ -128,12 +135,13 @@ export class Session {
   }
   waveCleared(wave: number): void { this.battle.cleared = wave; this.sendProgress(); }
   bossDown(): void { this.battle.bosses++; this.sendProgress(); }
+  won(lives: number): void { this.battle.lives = lives; this.sendProgress(); }
 
   private sendProgress(tries = RETRIES): void {
     const { battle } = this;
     this.run(async () => {
       if (!battle.id) return { user: this.user, profile: this.profile, site: this.site, earned: 0 };
-      const r = await this.saves.reportRun(battle.id, battle.cleared, battle.bosses);
+      const r = await this.saves.reportRun(battle.id, battle.cleared, battle.bosses, battle.lives);
       if (battle === this.battle) this.earned = r.earned;
       return r;
     }).catch((e: Error) => {

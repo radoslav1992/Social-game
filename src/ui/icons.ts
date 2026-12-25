@@ -16,6 +16,8 @@ export const icon = {
   garden: svg('<path d="M12 21v-8M12 16.5l-3-2.5"/><path d="M12 14.5c-5 0-7.5-2.3-7.5-5.6C4.5 5.5 8 3 12 3s7.5 2.5 7.5 5.9-2.5 5.6-7.5 5.6z" fill="#74A84A"/>'),
   sandpit: svg('<path d="M5 20.5 6.5 9h11L19 20.5z" fill="#E3BE82"/><path d="M6.5 9V5.5h2.7V8h1.5V5.5h2.6V8h1.5V5.5h2.7V9" fill="#E3BE82"/><path d="M10 20.5v-3a2 2 0 0 1 4 0v3"/>'),
   share: svg('<path d="M12 15V4m0 0L8 8m4-4 4 4" stroke-width="2.4"/><path d="M7 11H5v9.5h14V11h-2"/>'),
+  star: svg('<path d="m12 2.8 2.8 5.8 6.4.9-4.6 4.4 1.1 6.3-5.7-3-5.7 3 1.1-6.3L2.8 9.5l6.4-.9z" fill="#F6C044"/>'),
+  trophy: svg('<path d="M7 4h10v5.5a5 5 0 0 1-10 0z" fill="#F6C044"/><path d="M7 5.5H3.5c0 3.5 1.3 5.2 3.9 5.4M17 5.5h3.5c0 3.5-1.3 5.2-3.9 5.4M12 14.5V18"/><path d="M8 20.5h8c0-1.7-1.3-2.5-4-2.5s-4 .8-4 2.5z" fill="#F6C044"/>'),
   up: svg('<path d="m12 4 7.5 8H15.5v8h-7v-8H4.5z" fill="#fff"/>'),
   meteor: svg('<path d="M21 3 11 7.5M21 3l-4.5 10M21 3l-7.5 7.5" /><circle cx="9" cy="15" r="6" fill="#E8604F"/><circle cx="7.5" cy="14" r="1.3" fill="#F6C044"/><circle cx="11" cy="17" r="1" fill="#F6C044"/>'),
   freeze: svg('<path d="M12 2.5v19M3.8 7.2l16.4 9.6M20.2 7.2 3.8 16.8M9.5 4.5 12 7l2.5-2.5M9.5 19.5 12 17l2.5 2.5M4 10.7l3.3-1L6.4 6.4M20 13.3l-3.3 1 .9 3.3M20 10.7l-3.3-1 .9-3.3M4 13.3l3.3 1-.9 3.3"/>'),

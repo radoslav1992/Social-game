@@ -51,7 +51,7 @@ export const BOARDS: Record<BoardId, Board> = {
   },
   // Winds once around the board and ends in the middle, so an inner tower covers two stretches.
   sandpit: {
-    name: 'Sandpit', unlock: 5, tough: 1.45,
+    name: 'Sandpit', unlock: 5, tough: 1.55,
     route: [[-12.4, -4.9], [9.8, -4.9], [9.8, 4.6], [-6.5, 4.6], [-6.5, -0.3], [4.2, -0.3]],
     pads: [
       { x: -9.2, z: -1.9 }, { x: -9.2, z: 2.2 }, { x: -4, z: -2.6 }, { x: 0, z: -2.6 }, { x: 7.2, z: -2.3 },

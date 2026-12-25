@@ -1,3 +1,4 @@
+import { BOARD_ORDER } from '../game/boards';
 import { SKINS } from '../services/catalog';
 import { HEROES } from '../game/config';
 import type { Session } from '../services/Session';
@@ -32,6 +33,7 @@ export class Account {
         <p class="text-2xl font-black leading-tight">${esc(user.name)}</p><p class="mb-3 text-sm select-text">${esc(user.email ?? '')}</p>
         <dl class="mb-4 grid grid-cols-[1fr_auto] gap-y-1 card p-3">
           <dt>Highest wave</dt><dd class="font-extrabold">${p.highestWave}</dd>
+          <dt>Stars</dt><dd class="font-extrabold">${BOARD_ORDER.reduce((n, id) => n + (p.stars[id] ?? 0), 0)} of ${BOARD_ORDER.length * 3}</dd>
           <dt>Diamonds</dt><dd class="font-extrabold">${p.diamonds}</dd>
           <dt>Heroes</dt><dd class="text-right font-extrabold">${p.heroes.map((h) => HEROES[h].name).join(', ')}</dd>
           <dt>Tower skins</dt><dd class="text-right font-extrabold">${p.skins.map((s) => SKINS[s].name).join(', ')}</dd>

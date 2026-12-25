@@ -180,6 +180,9 @@
   }
   @media (max-height: 420px) { .guide-card { max-width: 500px; } }
   .guide-card .btn { min-height: 40px; padding-inline: 12px; }
+  .star { display: block; }
+  .star svg { width: 100%; height: 100%; }
+  .star-off svg path { fill: rgb(46 31 22 / 0.14); stroke: rgb(46 31 22 / 0.5); }
   .toast { animation: pop 200ms cubic-bezier(0.3, 1.5, 0.5, 1); }
   .banner { background-color: var(--c, var(--color-cream)); animation: banner 2.1s ease both; }
 }
@@ -230,6 +233,9 @@
 .menu-go, .menu-boards { display: flex; gap: 12px; }
 .menu-boards .btn { flex: 1; padding-inline: 10px; }
 .menu-go .btn { min-height: 58px; padding-inline: 12px; white-space: nowrap; }
+/* The row along the top drops its words where they would not fit. */
+@media (max-width: 400px), (orientation: landscape) and (max-height: 430px) and (max-width: 860px) { .menu-name { display: none; } }
+@media (max-width: 350px), (orientation: landscape) and (max-height: 430px) and (max-width: 700px) { .menu-store { display: none; } }
 /* Two buttons side by side need tighter text once the card is this narrow. */
 @container (max-width: 326px) {
   .menu-go { gap: 8px; }
@@ -252,6 +258,10 @@
   .menu-main { padding: 70px 14px max(14px, env(safe-area-inset-bottom)); }
   .menu-main .title { font-size: clamp(2.6rem, min(17vw, 9vh), 8rem); }
   .menu-best { display: none; }
+}
+@media (orientation: portrait) and (max-height: 600px) {
+  .menu-card { gap: 7px; padding-block: 9px; }
+  .menu-boards .btn { min-height: 40px; padding-block: 4px 2px; }
 }
 @media (orientation: landscape) and (max-height: 430px) {
   .menu-main { padding-block: 8px; gap: 8px; }

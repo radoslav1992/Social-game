@@ -24,6 +24,7 @@ interface Row {
   id: string; name: string; email: string | null;
   diamonds: number; highest_wave: number; endless_unlocked: number;
   heroes: string; hero: Profile['hero']; skins: string; skin: Profile['skin']; meteor: number; freeze: number;
+  stars: string; nickname: string | null;
 }
 const site = (env: Env): Site => ({ packs: env.TEST_CHECKOUT === 'true', resets: canMail(env) });
 const toState = (r: Row): Omit<PlayerState, 'site'> => ({
@@ -33,6 +34,7 @@ const toState = (r: Row): Omit<PlayerState, 'site'> => ({
     heroes: JSON.parse(r.heroes) as Profile['heroes'], hero: r.hero,
     skins: JSON.parse(r.skins) as Profile['skins'], skin: r.skin,
     powerups: { meteor: r.meteor, freeze: r.freeze },
+    stars: JSON.parse(r.stars) as Profile['stars'], nickname: r.nickname,
   },
 });
 

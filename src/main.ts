@@ -3,7 +3,7 @@ import { AudioEngine } from './audio/AudioEngine';
 import { heroModel } from './assets/heroes';
 import { towerModel } from './assets/towers';
 import { BOARDS, BOARD_ORDER, type BoardId } from './game/boards';
-import { HERO_ORDER, TOWER_ORDER, type HeroId, type PowerupId, type SkinId, type TowerKind } from './game/config';
+import { HERO_ORDER, STAR_LIVES, TOWER_ORDER, starsFor, type HeroId, type PowerupId, type SkinId, type TowerKind } from './game/config';
 import type { Insets } from './game/CameraRig';
 import { Engine } from './game/Engine';
 import { AuthService } from './services/AuthService';
@@ -20,7 +20,9 @@ import { HUD } from './ui/HUD';
 import { icon } from './ui/icons';
 import { Loader } from './ui/Loader';
 import { MainMenu } from './ui/MainMenu';
+import { Ranking } from './ui/Ranking';
 import { Shop } from './ui/Shop';
+import { stars } from './ui/stars';
 import { TouchControls } from './ui/TouchControls';
 import { TowerMenu } from './ui/TowerMenu';
 
@@ -97,6 +99,7 @@ async function boot(): Promise<void> {
 
   const shop = new Shop(session, store, audio, { heroes: heroArt, skins: skinArt });
   const account = new Account(session);
+  const ranking = new Ranking(session);
   const towerMenu = new TowerMenu(engine, towerThumbs(skin));
   const joystick = new TouchControls(engine);
 
@@ -170,6 +173,7 @@ async function boot(): Promise<void> {
     shop: () => shop.open(),
     diamonds: () => shop.open('diamonds'),
     account: () => account.open(),
+    ranking: () => ranking.open(board()),
   });
   const guide = new Guide(engine, towerMenu, () => touch, () => toast('That is all you need. Protect the crystal.'));
   ui.append(joystick.el, hud.el, towerMenu.el, guide.el, menu.el, notes);
@@ -241,14 +245,17 @@ async function boot(): Promise<void> {
     towerMenu.close();
     $(result.el, '[data-title]').textContent = won ? 'The crystal is safe' : 'The crystal broke';
     const opened = BOARD_ORDER.map((id) => BOARDS[id]).find((b) => b.unlock > bestBefore && b.unlock <= engine.waves.cleared);
+    const { lives } = engine;
+    const next = STAR_LIVES[starsFor(lives)];
     result.body.innerHTML = `
-      <p class="mb-3 leading-snug">${won ? 'You cleared all ten waves.<span data-unlocked></span>' : `You held out until wave ${engine.waves.wave}. Try more slowing towers near the bends.`}${opened ? ` You opened a new board: the ${opened.name}.` : ''}</p>
+      ${won ? `<div class="mb-2 text-center">${stars(starsFor(lives), 'size-14')}</div>` : ''}
+      <p class="mb-3 leading-snug">${won ? `You cleared all ten waves with ${lives} ${lives === 1 ? 'life' : 'lives'} left.${next ? ` Keep ${next} for ${next === STAR_LIVES[2] ? 'all three stars' : 'a second star'}.` : ''}<span data-unlocked></span>` : `You held out until wave ${engine.waves.wave}. Try more slowing towers near the bends.`}${opened ? ` You opened a new board: the ${opened.name}.` : ''}</p>
       <dl class="mb-4 grid grid-cols-[1fr_auto] items-center gap-y-1 card p-3">
         <dt>Waves cleared</dt><dd class="text-right font-extrabold">${engine.waves.cleared}</dd>
         <dt>Diamonds earned</dt><dd class="flex items-center justify-end gap-1 font-extrabold"><i class="size-5">${icon.diamond}</i><span data-earned>${session.earned}</span></dd></dl>
       <div class="grid gap-3">${won ? '<button class="btn c-mint" data-a="endless">Keep going in Endless</button>' : '<button class="btn c-coral" data-a="retry">Try again</button>'}
         <div class="flex gap-3"><button class="btn c-sun flex-1" data-a="share">${icon.share}<span class="pt-0.5" data-share>Share</span></button>
-        <button class="btn flex-1" data-a="menu">Main menu</button></div></div>`;
+        <button class="btn !px-3" data-a="ranking" aria-label="This week's leaderboard">${icon.trophy}</button><button class="btn flex-1 !px-2" data-a="menu">Main menu</button></div></div>`;
     bestBefore = Math.max(bestBefore, engine.waves.cleared);
     syncResult();
     setTimeout(() => result.open(), won ? 1500 : 900);
@@ -257,6 +264,7 @@ async function boot(): Promise<void> {
     const a = (e.target as Element).closest<HTMLElement>('[data-a]')?.dataset.a;
     if (!a) return;
     if (a === 'share') { void share(); return; }
+    if (a === 'ranking') { ranking.open(engine.map.id); return; }
     result.close();
     if (a === 'endless') engine.continueEndless();
     else if (a === 'retry') startBattle(engine.waves.endless);
@@ -273,7 +281,7 @@ async function boot(): Promise<void> {
     if (!dived) toast('The crab dived under the boards. Towers cannot reach it, but your hero can dig it out.');
     dived = true;
   });
-  engine.events.on('won', () => showResult(true));
+  engine.events.on('won', () => { session.won(engine.lives); showResult(true); });
   engine.events.on('lost', () => showResult(false));
   engine.events.on('frame', () => { hud.update(); towerMenu.update(); guide.update(); });
   engine.events.on('resize', () => menu.measure());
