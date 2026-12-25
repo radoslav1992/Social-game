@@ -84,10 +84,10 @@ export function grainTexture(): THREE.DataTexture {
 
 export interface Spot { x: number; z: number; r: number }
 /**
- * The whole lawn in one picture: worn grass, the sand bed under the path, and soft
- * darkness wherever something stands. Drawn in board units.
+ * The whole board in one picture: worn grass or raked sand, the bed under the path, and
+ * soft darkness wherever something stands. Drawn in board units.
  */
-export function lawnTexture(halfW: number, halfD: number, route: { x: number; z: number }[], shade: Spot[]): THREE.CanvasTexture {
+export function groundTexture(halfW: number, halfD: number, route: { x: number; z: number }[], shade: Spot[], sand: boolean): THREE.CanvasTexture {
   const W = 1536;
   const k = W / (halfW * 2);
   const [c, x] = canvas(W, Math.round(halfD * 2 * k));
@@ -101,7 +101,7 @@ export function lawnTexture(halfW: number, halfD: number, route: { x: number; z:
   for (let i = 0; i < S * S; i++) {
     const t = Math.max(0, Math.min(1, n1[i] * 0.65 + n2[i] * 0.55 - 0.1));
     const dry = Math.max(0, n2[i] - 0.66) * 1.5;
-    img.data.set([88 + t * 40 + dry * 90, 140 + t * 40 + dry * 24, 66 + t * 16 + dry * 26, 255], i * 4);
+    img.data.set(sand ? [204 + t * 30, 170 + t * 32, 116 + t * 34, 255] : [88 + t * 40 + dry * 90, 140 + t * 40 + dry * 24, 66 + t * 16 + dry * 26, 255], i * 4);
   }
   sx.putImageData(img, 0, 0);
   x.drawImage(small, 0, 0, c.width, c.height);
@@ -116,15 +116,28 @@ export function lawnTexture(halfW: number, halfD: number, route: { x: number; z:
     x.arc(px, pz, r, 0, 7);
     x.fill();
   };
+  if (sand) {
+    // Dimples and scuffs, each with a lit side and a shaded side, under a scatter of coarse grains.
+    for (let i = 0; i < 520; i++) {
+      const [px, pz, r] = [(rnd() * 2 - 1) * halfW, (rnd() * 2 - 1) * halfD, 0.12 + rnd() * 0.3];
+      blob(px + r * 0.3, pz - r * 0.3, r, '110,74,34', 0.17);
+      blob(px - r * 0.3, pz + r * 0.3, r, '255,238,204', 0.24);
+    }
+    for (let i = 0; i < 9000; i++) {
+      x.fillStyle = i % 3 ? 'rgba(104,70,34,.3)' : 'rgba(255,246,224,.55)';
+      x.fillRect((rnd() * 2 - 1) * halfW, (rnd() * 2 - 1) * halfD, 0.03, 0.03);
+    }
+  }
+  const [edge, bed, dark] = sand ? ['146,108,62', '160,122,74', '74,46,16'] : ['124,104,62', '150,122,82', '20,34,16'];
   // Trodden earth fading into the grass, then sand with a ragged edge.
-  route.forEach((p, i) => { if (i % 6 === 0) blob(p.x + (rnd() - 0.5) * 0.5, p.z + (rnd() - 0.5) * 0.5, 1.5 + rnd() * 0.35, '124,104,62', 0.3, 0.5); });
-  route.forEach((p, i) => { if (i % 2 === 0) blob(p.x + (rnd() - 0.5) * 0.22, p.z + (rnd() - 0.5) * 0.22, 1.12 + rnd() * 0.16, '150,122,82', 0.62, 0.86); });
-  for (const s of shade) blob(s.x, s.z, s.r, '20,34,16', 0.62, 0.45);
+  route.forEach((p, i) => { if (i % 6 === 0) blob(p.x + (rnd() - 0.5) * 0.5, p.z + (rnd() - 0.5) * 0.5, 1.5 + rnd() * 0.35, edge, 0.3, 0.5); });
+  route.forEach((p, i) => { if (i % 2 === 0) blob(p.x + (rnd() - 0.5) * 0.22, p.z + (rnd() - 0.5) * 0.22, 1.12 + rnd() * 0.16, bed, 0.62, 0.86); });
+  for (const s of shade) blob(s.x, s.z, s.r, dark, 0.62, 0.45);
   // A little shade along the inside of the wooden rim.
   for (const [ax, az, bx, bz] of [[-1, 0, 1, 0], [1, 0, -1, 0], [0, -1, 0, 1], [0, 1, 0, -1]]) {
     const g = x.createLinearGradient(ax * halfW, az * halfD, ax * halfW + bx * 0.8, az * halfD + bz * 0.8);
-    g.addColorStop(0, 'rgba(20,34,16,.55)');
-    g.addColorStop(1, 'rgba(20,34,16,0)');
+    g.addColorStop(0, `rgba(${dark},.55)`);
+    g.addColorStop(1, `rgba(${dark},0)`);
     x.fillStyle = g;
     x.fillRect(-halfW, -halfD, halfW * 2, halfD * 2);
   }

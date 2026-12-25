@@ -150,13 +150,14 @@ export const TABLE_SHADE: [number, number, number][] = [
   [18.4, 3.2, 0.9], [18.4, 1.6, 0.7], [18.4, 4.8, 0.7], [19.3, 2.4, 0.9], [-17.8, -4, 0.9],
 ];
 
-/** The tray around the lawn: four oak rails with brass corners. */
-export function frame(t: Toy, w: number, d: number, rail: number, top: number, bottom: number): void {
+/** The tray around the board: four rails with brass corners, in bare oak or painted. */
+export function frame(t: Toy, w: number, d: number, rail: number, top: number, bottom: number, painted: boolean): void {
+  const [long, short, f] = painted ? [0x4f8fa3, 0x4a899d, PAINT] as const : [P.oak, 0xa27144, WOOD] as const;
   const h = top - bottom;
   const y = (top + bottom) / 2;
   for (const s of [-1, 1]) {
-    t.box((w + rail) * 2, h, rail, P.oak, { p: [0, y, s * (d + rail / 2)], f: WOOD }, 0.1, 3)
-      .box(rail, h - 0.02, d * 2, 0xa27144, { p: [s * (w + rail / 2), y, 0], f: WOOD }, 0.1, 3);
+    t.box((w + rail) * 2, h, rail, long, { p: [0, y, s * (d + rail / 2)], f }, 0.1, 3)
+      .box(rail, h - 0.02, d * 2, short, { p: [s * (w + rail / 2), y, 0], f }, 0.1, 3);
     for (const z of [-1, 1]) {
       const [cx, cz] = [s * (w + rail / 2), z * (d + rail / 2)];
       t.box(rail + 0.1, 0.05, rail + 0.1, P.brass, { p: [cx, top + 0.01, cz], f: METAL }, 0.02)
@@ -197,4 +198,98 @@ export function flowers(t: Toy, spots: { x: number; z: number }[], rnd: Rnd): vo
     for (let i = 0; i < 5; i++) t.add(new THREE.OctahedronGeometry(0.034), col, { p: [p.x + Math.cos(i * 1.257) * 0.04, h, p.z + Math.sin(i * 1.257) * 0.04], s: [1, 0.4, 1], f: CLOTH });
     t.add(new THREE.OctahedronGeometry(0.026), 0xe0a020, { p: [p.x, h + 0.012, p.z], f: CLOTH });
   }
+}
+
+// ---- the sandpit ----
+const SAND = 0xd9b67c;
+
+/** Driftwood planks laid across the route, each held by a nail at either end. */
+export function boardwalk(t: Toy, rows: { x: number; z: number; yaw: number }[], rnd: Rnd): void {
+  const tones = [0xb59b7c, 0xa88d6d, 0xc0a888, 0x9c8264, 0xb39670];
+  for (const r of rows) {
+    const yaw = r.yaw + (rnd() - 0.5) * 0.07;
+    const [half, y] = [0.9 + rnd() * 0.08, 0.07 + rnd() * 0.02];
+    t.box(half * 2, 0.12, 0.55, tones[Math.floor(rnd() * 5)], { p: [r.x, y, r.z], r: [0, yaw, (rnd() - 0.5) * 0.02], f: WOOD }, 0.03, 1);
+    for (const s of [-1, 1]) t.puck(0.035, 0.03, 0x6d6a66, { p: [r.x + Math.cos(yaw) * (half - 0.14) * s, y + 0.065, r.z - Math.sin(yaw) * (half - 0.14) * s], f: METAL }, 7);
+  }
+}
+/** A few bucket-shaped turrets, the tallest with a paper flag. */
+export function sandcastle(t: Toy, x: number, z: number, k: number, rnd: Rnd): void {
+  const turn = rnd() * 6;
+  const turret = (tx: number, tz: number, r: number, h: number): void => {
+    t.turn([[0, 0], [r * 1.2, 0], [r * 1.02, h * 0.06], [r * 0.84, h * 0.86], [r * 0.9, h * 0.88], [r * 0.88, h], [0, h]], SAND, { p: [tx, 0, tz], f: STONE }, 18);
+    t.around(6, (a) => t.box(r * 0.36, h * 0.16, r * 0.24, SAND, { p: [tx + Math.sin(a) * r * 0.74, h * 1.06, tz + Math.cos(a) * r * 0.74], r: [0, a, 0], f: STONE }, 0.02));
+  };
+  const at = (a: number, d: number): [number, number] => [x + Math.cos(turn + a) * d * k, z + Math.sin(turn + a) * d * k];
+  t.turn([[0, 0], [0.86 * k, 0], [0.7 * k, 0.1 * k], [0, 0.14 * k]], SAND, { p: [x, 0, z], f: STONE }, 20);
+  turret(...at(0, 0.1), 0.34 * k, 0.86 * k);
+  turret(...at(2.2, 0.5), 0.23 * k, 0.5 * k);
+  turret(...at(4.3, 0.5), 0.23 * k, 0.42 * k);
+  const [fx, fz] = at(0, 0.1);
+  t.cyl(0.016, 0.016, 0.6 * k, 0xd8b98a, { p: [fx, 1.14 * k, fz], f: WOOD }, 6)
+    .plate([[0, 0], [0.32, 0.1], [0, 0.2]], 0.01, [P.red, P.blue, P.yellow][Math.floor(rnd() * 3)], { p: [fx, 1.22 * k, fz], r: [0, turn, 0], f: CLOTH }, 0.004);
+}
+/** A toy palm: a ringed trunk with a lean, and cut-paper fronds. */
+export function palm(t: Toy, x: number, z: number, k: number, rnd: Rnd): void {
+  const [turn, lean] = [rnd() * 6.28, 0.16 + rnd() * 0.16];
+  const [lx, lz] = [Math.cos(turn), Math.sin(turn)];
+  const N = 7;
+  const spine = (h: number): [number, number] => [x + lx * lean * h * h * k, z + lz * lean * h * h * k];
+  for (let i = 0; i < N; i++) {
+    const h = i / N;
+    const r = (0.12 - h * 0.05) * k;
+    const [px, pz] = spine(h);
+    t.turn([[0, 0], [r * 0.82, 0], [r * 1.12, 0.17 * k], [0, 0.19 * k]], i % 2 ? 0x9a7148 : 0x8a6440, { p: [px, h * 1.2 * k, pz], r: [lz * lean * h * 1.4, 0, -lx * lean * h * 1.4], f: WOOD }, 9);
+  }
+  const [hx, hz] = spine(1);
+  const top = 1.2 * k;
+  const s = new Scraps();
+  const n = new THREE.Vector3();
+  const fronds = 8;
+  for (let i = 0; i < fronds; i++) {
+    const a = (i / fronds) * 6.283 + rnd() * 0.4;
+    const [cx, cz, long, up] = [Math.cos(a), Math.sin(a), (0.72 + rnd() * 0.2) * k, (0.2 + rnd() * 0.16) * k];
+    const rib = (q: number, side: number, drop: number): THREE.Vector3 =>
+      new THREE.Vector3(hx + cx * long * q - cz * side, top + up * Math.sin(q * 2.6) - q * q * 0.34 * k - drop, hz + cz * long * q + cx * side);
+    const leaflets = 9;
+    for (let j = 0; j < leaflets; j++) {
+      const q = 0.04 + (j / leaflets) * 0.94;
+      const wide = Math.sin(Math.PI * (0.16 + q * 0.8)) * 0.27 * k;
+      const tone = (0.72 + rnd() * 0.5) * (0.75 + q * 0.4);
+      for (const side of [-1, 1]) {
+        const [p0, p1, tip] = [rib(q, 0, 0), rib(Math.min(1, q + 0.14), 0, 0), rib(Math.min(1.12, q + 0.17), side * wide, 0.07 * k)];
+        n.set(cx * 0.25 - cz * side * 0.35, 1, cz * 0.25 + cx * side * 0.35).normalize();
+        s.tri(p0, p1, tip, n, [tone * 0.8, tone * 0.8, tone * 1.15]);
+        s.tri(p1, p0, tip, n, [tone * 0.8, tone * 0.8, tone * 1.15]);
+      }
+    }
+  }
+  t.add(s.geometry(), 0x5d9a3c, { f: LEAF });
+  t.around(3, (a) => t.ball(0.085 * k, 0x7a4d2a, { p: [hx + Math.cos(a) * 0.1 * k, top - 0.03, hz + Math.sin(a) * 0.1 * k], f: SATIN }, 10));
+}
+/** A bucket lying where it was dropped, or standing, with its spade beside it. */
+export function bucket(t: Toy, x: number, z: number, color: number, rnd: Rnd): void {
+  const yaw = rnd() * 6;
+  t.turn([[0, 0], [0.3, 0], [0.4, 0.62], [0.45, 0.63], [0.45, 0.7], [0.37, 0.7], [0.28, 0.08], [0, 0.08]], color, { p: [x, 0, z], f: GLOSS }, 24)
+    .turn([[0, 0], [0.33, 0], [0.35, 0.05], [0, 0.12]], SAND, { p: [x, 0.42, z], f: STONE }, 18)
+    .ring(0.42, 0.016, P.steel, { p: [x, 0.62, z], r: [0.5, yaw, 0], f: METAL }, 26);
+  const [sx, sz] = [x + Math.cos(yaw) * 0.66, z + Math.sin(yaw) * 0.66];
+  const other = color === P.yellow ? P.blue : P.yellow;
+  t.cyl(0.035, 0.035, 0.56, other, { p: [sx, 0.44, sz], r: [0.22, yaw, 0], f: GLOSS }, 10)
+    .box(0.24, 0.32, 0.03, other, { p: [sx - Math.sin(yaw) * 0.07, 0.1, sz - Math.cos(yaw) * 0.07], r: [0.22, yaw, 0], f: GLOSS }, 0.014)
+    .cyl(0.035, 0.035, 0.2, other, { p: [sx + Math.sin(yaw) * 0.06, 0.72, sz + Math.cos(yaw) * 0.06], r: [Math.PI / 2, 0, yaw], f: GLOSS }, 10);
+}
+/** Starfish and cockles. */
+export function shells(t: Toy, spots: { x: number; z: number }[], rnd: Rnd): void {
+  spots.forEach((p, i) => {
+    const yaw = rnd() * 6;
+    if (i % 3 === 0) {
+      const star = Array.from({ length: 10 }, (_, j): [number, number] => { const r = j % 2 ? 0.07 : 0.19; return [Math.cos(j * 0.6283) * r, Math.sin(j * 0.6283) * r]; });
+      t.plate(star, 0.03, i % 2 ? 0xe07b45 : 0xd65f52, { p: [p.x, 0.045, p.z], r: [-Math.PI / 2, 0, yaw], f: CLOTH }, 0.02);
+    } else {
+      const color = [0xf6e7d6, 0xeab9a4, 0xf3d9b8][i % 3];
+      t.dome(0.1, color, { p: [p.x, 0, p.z], s: [1, 0.6, 1], f: SATIN }, 12);
+      t.around(5, (a) => t.box(0.018, 0.014, 0.1, color, { p: [p.x + Math.sin(a) * 0.055, 0.052, p.z + Math.cos(a) * 0.055], r: [0.55, a, 0], f: SATIN }, 0.005), yaw);
+    }
+  });
 }

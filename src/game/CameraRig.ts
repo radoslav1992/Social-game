@@ -1,6 +1,6 @@
 import * as THREE from 'three';
-import { HALF_D, HALF_W, MENU_SPOT } from './Map';
-import { ease, lerp } from './util';
+import { HALF_D, HALF_W } from './Map';
+import { clamp, ease, lerp, type XZ } from './util';
 
 export interface Insets { top: number; right: number; bottom: number; left: number }
 interface Pose { pos: THREE.Vector3; look: THREE.Vector3; ox: number; oy: number }
@@ -13,6 +13,10 @@ const pose = (): Pose => ({ pos: new THREE.Vector3(), look: new THREE.Vector3(),
 export class CameraRig {
   readonly camera = new THREE.PerspectiveCamera(30, 1, 1, 160);
   portrait = false;
+  /** What the title screen looks at. */
+  spot: XZ = { x: 0, z: 0 };
+  /** The strip of a portrait title screen that is free for the hero, as fractions of its height. */
+  hole = { top: 0.28, bottom: 0.6 };
   private w = 1;
   private h = 1;
   private battle = pose();
@@ -85,12 +89,13 @@ export class CameraRig {
     const drift = this.reduced.matches ? 0 : Math.sin(time * 0.22) * 0.22;
     const a = 0.42 + drift;
     const wide = !this.portrait;
-    const d = wide ? 9.6 : 13;
-    const m = this.menu;
-    m.look.set(MENU_SPOT.x, wide ? 1.15 : 1.1, MENU_SPOT.z);
-    m.pos.set(MENU_SPOT.x + Math.sin(a) * d, wide ? 3.7 : 4.2, MENU_SPOT.z + Math.cos(a) * d);
+    const { spot, hole, menu: m } = this;
+    // Upright screens stand the hero, about 2.6 units with a little air, between the title and the card.
+    const d = wide ? 9.6 : clamp(2.6 / ((hole.bottom - hole.top) * 0.536), 9.6, 21);
+    m.look.set(spot.x, 1.15, spot.z);
+    m.pos.set(spot.x + Math.sin(a) * d, 1.15 + d * (wide ? 0.266 : 0.235), spot.z + Math.cos(a) * d);
     m.ox = wide ? -0.2 : 0;
-    m.oy = wide ? 0.02 : 0.09;
+    m.oy = wide ? 0.02 : 0.5 - (hole.top + hole.bottom) / 2;
 
     const rate = dt / (this.reduced.matches ? 0.01 : 1.3);
     this.blend = this.want > this.blend ? Math.min(1, this.blend + rate) : Math.max(this.want, this.blend - rate);

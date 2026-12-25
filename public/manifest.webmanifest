@@ -1,0 +1,16 @@
+{
+  "name": "Toybox Bastion",
+  "short_name": "Toybox",
+  "description": "Defend a tabletop toy set with towers and a hero you steer yourself.",
+  "id": "/",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#5b3a24",
+  "theme_color": "#5b3a24",
+  "categories": ["games"],
+  "icons": [
+    { "src": "/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "/icon-maskable.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

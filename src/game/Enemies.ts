@@ -76,7 +76,7 @@ export class Enemies {
       slamT: 6, lane: kind === 'boss' ? 0 : kind === 'swarm' ? rand(-0.62, 0.62) : rand(-0.3, 0.3),
       armor: def.armor * (1 + (wave - 1) * 0.12), speed: def.speed * rand(0.95, 1.05) * (1 + Math.max(0, wave - 10) * 0.015),
     });
-    e.maxHp = e.hp = Math.round(def.hp * hpScale(wave));
+    e.maxHp = e.hp = Math.round(def.hp * hpScale(wave) * this.game.map.tough);
     this.place(e);
     this.list.push(e);
     this.game.particles.confetti(e.x, 0.6, e.z, kind === 'boss' ? 24 : 4, TINT[kind]);

@@ -204,22 +204,40 @@
 .menu-top { padding-top: max(12px, env(safe-area-inset-top)); }
 .menu-main { position: absolute; inset: 0; pointer-events: none; display: flex; flex-direction: column; justify-content: center; gap: clamp(10px, 3.4vh, 34px); padding: 24px 24px 24px clamp(24px, 7vw, 110px); }
 .menu-main .title { font-size: clamp(3rem, min(8.6vw, 19vh), 8.2rem); }
-.menu-card { width: min(440px, 48vw); display: grid; gap: clamp(8px, 1.8vh, 14px); padding: clamp(10px, 2.2vh, 18px); }
+.menu-card { container-type: inline-size; width: min(440px, 48vw); display: grid; grid-template-columns: minmax(0, 1fr); gap: clamp(8px, 1.8vh, 14px); padding: clamp(10px, 2.2vh, 18px); }
 .menu-heroes { display: flex; gap: 12px; }
 .menu-face { width: clamp(46px, 11vh, 84px); height: clamp(46px, 11vh, 84px); }
 .menu-blurb { line-height: 1.3; text-wrap: pretty; }
-.menu-go { display: flex; gap: 12px; }
+.menu-go, .menu-boards { display: flex; gap: 12px; }
+.menu-boards .btn { flex: 1; padding-inline: 10px; }
+.menu-go .btn { min-height: 58px; padding-inline: 12px; white-space: nowrap; }
+/* Two buttons side by side need tighter text once the card is this narrow. */
+@container (max-width: 326px) {
+  .menu-go { gap: 8px; }
+  .menu-go .btn { gap: 5px; padding-inline: 9px; font-size: 1.05rem; }
+  .menu-go .btn[disabled] span { font-size: 0.8rem; }
+}
+@container (max-width: 280px) { .menu-go .btn[disabled] svg { display: none; } }
 @media (orientation: portrait) {
   .menu-main { justify-content: space-between; align-items: center; padding: 78px 18px max(24px, env(safe-area-inset-bottom)); }
   .menu-main .title { font-size: clamp(3.4rem, min(19vw, 12vh), 8rem); text-align: center; }
   .menu-card { width: min(100%, 440px); }
   .menu-heroes { justify-content: center; }
+  .menu-face { width: clamp(46px, 9.2vh, 84px); height: clamp(46px, 9.2vh, 84px); }
   .menu-blurb, .menu-card > p { text-align: center; }
+}
+@media (orientation: portrait) and (max-height: 760px) {
+  .menu-main { padding: 70px 14px max(14px, env(safe-area-inset-bottom)); }
+  .menu-main .title { font-size: clamp(2.6rem, min(17vw, 9vh), 8rem); }
+  .menu-best { display: none; }
 }
 @media (orientation: landscape) and (max-height: 430px) {
   .menu-main { padding-block: 8px; gap: 8px; }
-  .menu-main .title { font-size: min(8vw, 17vh); }
-  .menu-card > p:last-child { display: none; }
+  .menu-main .title { font-size: min(6.4vw, 13vh); }
+  .menu-main .title br, .menu-best { display: none; }
+  .menu-card { gap: 7px; }
+  .menu-boards .btn { min-height: 40px; padding-block: 5px 3px; }
+  .menu-go .btn { min-height: 46px; }
 }
 /* Darkens the corners a little, as a lens does, and settles the bright interface on the scene. */
 .vignette { position: fixed; inset: 0; pointer-events: none; background: radial-gradient(ellipse at 50% 46%, transparent 56%, rgb(22 9 2 / 0.42) 118%); }

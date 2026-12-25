@@ -6,7 +6,7 @@
   "observability": { "enabled": true },
   "assets": {
     "not_found_handling": "single-page-application",
-    "run_worker_first": ["/api/*"]
+    "run_worker_first": ["/api/*", "/share"]
   },
   "d1_databases": [{ "binding": "DB", "database_name": "toybox-bastion", "database_id": "be8d62ab-c4e4-40ab-a7d7-03abba6ef88f", "migrations_dir": "migrations" }],
   "ratelimits": [

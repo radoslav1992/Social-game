@@ -1,3 +1,4 @@
+import { BOARDS, BOARD_ORDER, type BoardId } from '../game/boards';
 import { HEROES, HERO_ORDER, type HeroId } from '../game/config';
 import type { Session } from '../services/Session';
 import { HERO_PRICES } from '../services/catalog';
@@ -7,6 +8,11 @@ import { icon } from './icons';
 export interface MenuActions {
   play(endless: boolean): void;
   preview(id: HeroId): void;
+  /** The board in play. Falls back to the first one if the saved pick is locked for this player. */
+  board(): BoardId;
+  pickBoard(id: BoardId): void;
+  /** Reports the strip left free for the hero on upright screens, as fractions of the height. */
+  hole(top: number, bottom: number): void;
   unlock(id: HeroId): void;
   shop(): void;
   diamonds(): void;
@@ -15,7 +21,7 @@ export interface MenuActions {
 
 const PAINTS = ['#e2513f', '#f4b52e', '#3b7fd6', '#58a85c'];
 const TITLE = ['Toybox', 'Bastion'].map((word, w) => [...word].map((l, i) =>
-  `<i data-l="${l}" style="--c:${PAINTS[(i + w * 2) % 4]};--r:${((i * 37 + w * 11) % 9) - 4}deg" aria-hidden="true">${l}</i>`).join('')).join('<br>');
+  `<i data-l="${l}" style="--c:${PAINTS[(i + w * 2) % 4]};--r:${((i * 37 + w * 11) % 9) - 4}deg" aria-hidden="true">${l}</i>`).join('')).join(' <br>');
 
 /** Title screen: the chosen hero stands on the real board, with the menu beside them. */
 export class MainMenu {
@@ -57,13 +63,26 @@ export class MainMenu {
       case 'diamonds': this.actions.diamonds(); break;
       case 'account': this.actions.account(); break;
       case 'unlock': this.actions.unlock(this.shown); break;
+      case 'board':
+        this.actions.pickBoard(b.dataset.board as BoardId);
+        this.render();
+        $(this.el, `[data-board=${b.dataset.board}]`).focus({ preventScroll: true });
+        break;
       case 'hero': {
         const id = b.dataset.id as HeroId;
-        if (this.session.profile.heroes.includes(id)) this.session.equip({ kind: 'hero', id });
-        else { this.shown = id; this.actions.preview(id); this.render(); }
+        const { heroes, hero } = this.session.profile;
+        this.shown = id;
+        this.actions.preview(id);
+        if (heroes.includes(id) && id !== hero) this.session.equip({ kind: 'hero', id }); // redraws the menu itself
+        else this.render();
         $(this.el, `[data-id=${id}]`).focus({ preventScroll: true });
       }
     }
+  }
+  measure(): void {
+    if (this.el.hidden) return;
+    const [title, card] = ['.title', '.menu-card'].map((s) => $(this.el, s).getBoundingClientRect());
+    this.actions.hole(title.bottom / innerHeight, card.top / innerHeight);
   }
   private render(): void {
     const { user, profile: p } = this.session;
@@ -84,15 +103,23 @@ export class MainMenu {
               <img src="${this.art[id]}" alt="" class="menu-face rounded-xl" draggable="false" />${has ? '' : `<i class="absolute -right-2 -top-2 size-7">${icon.lock}</i>`}</button>`;
           }).join('')}</div>
           <p class="menu-blurb"><b class="block text-xl font-black">${hero.name}</b>${hero.blurb}</p>
+          <div class="menu-boards" role="group" aria-label="Choose a board">${BOARD_ORDER.map((id) => {
+            const { name, unlock } = BOARDS[id];
+            const on = id === this.actions.board();
+            return p.highestWave < unlock
+              ? `<button class="btn" disabled>${icon.lock}<span class="text-left text-sm leading-tight">${name}<br>Clear wave ${unlock}</span></button>`
+              : `<button class="btn ${on ? 'c-toy' : ''}" data-go="board" data-board="${id}" aria-pressed="${on}">${icon[id]}<span class="pt-0.5">${name}</span></button>`;
+          }).join('')}</div>
           <div class="menu-go">
-            ${owned ? '<button class="btn flex-1 c-coral !min-h-[58px] text-2xl" data-go="play">Play</button>'
-              : `<button class="btn flex-1 c-sun !min-h-[58px] text-xl" data-quiet data-go="unlock">Unlock ${icon.diamond}<span>${HERO_PRICES[this.shown]}</span></button>`}
+            ${owned ? '<button class="btn flex-1 c-coral text-2xl" data-go="play">Play</button>'
+              : `<button class="btn flex-1 c-sun text-xl" data-quiet data-go="unlock">Unlock ${icon.diamond}<span>${HERO_PRICES[this.shown]}</span></button>`}
             ${p.endlessUnlocked
-              ? `<button class="btn c-mint !min-h-[58px]" data-go="endless" ${owned ? '' : 'disabled'}>Endless</button>`
-              : `<button class="btn !min-h-[58px]" disabled title="Clear wave 10 to unlock">${icon.lock}<span class="text-left text-sm leading-tight">Endless<br>Clear wave 10</span></button>`}
+              ? `<button class="btn c-mint" data-go="endless" ${owned ? '' : 'disabled'}>Endless</button>`
+              : `<button class="btn" disabled title="Clear wave 10 to unlock">${icon.lock}<span class="text-left text-sm leading-tight">Endless<br>Clear wave 10</span></button>`}
           </div>
-          <p class="text-sm">${p.highestWave ? `Your best run cleared wave ${p.highestWave}.` : 'Ten waves, two bosses, one crystal to protect.'}</p>
+          <p class="menu-best text-sm">${p.highestWave ? `Your best run cleared wave ${p.highestWave}.` : 'Ten waves, two bosses, one crystal to protect.'}</p>
         </div>
       </div>`;
+    this.measure();
   }
 }

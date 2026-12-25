@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import { GLOSS, GLOW, MATTE, METAL, PAINT, surfaced, Toy, toyMesh, WOOD } from '../assets/Toy';
-import { flowers, frame, grass, paving, pebbles, shrub, tabletop, TABLE_SHADE, tree } from '../assets/scenery';
-import { contactTexture, lawnTexture, type Spot } from '../assets/textures';
+import { boardwalk, bucket, flowers, frame, grass, palm, paving, pebbles, sandcastle, shells, shrub, tabletop, TABLE_SHADE, tree } from '../assets/scenery';
+import { contactTexture, groundTexture, type Spot } from '../assets/textures';
+import { BOARDS, type BoardId } from './boards';
 import { PALETTE as P } from './config';
 import { clamp, dist2, type XZ } from './util';
 
@@ -9,13 +10,6 @@ export const HALF_W = 13.4;
 export const HALF_D = 8.5;
 const RAIL = 0.95;
 const TABLE_Y = -1.6;
-const WAYPOINTS: [number, number][] = [
-  [-12.4, -4.8], [-6.5, -4.8], [-6.5, 4.2], [-1, 4.2], [-1, -4.4], [5, -4.4], [5, 3.7], [10.4, 3.7],
-];
-export const PADS: XZ[] = [
-  { x: -9.6, z: -2.1 }, { x: -9.3, z: 2.2 }, { x: -3.75, z: -2.5 }, { x: -3.75, z: 1.4 }, { x: -3.75, z: 6.8 },
-  { x: 2, z: -1.7 }, { x: 2, z: 2.1 }, { x: 2, z: -6.9 }, { x: 7.8, z: -2.7 }, { x: 7.8, z: 0.9 },
-];
 
 /** The route as evenly spaced samples, so position lookups are a single lerp. */
 export class Path {
@@ -23,12 +17,12 @@ export class Path {
   readonly length: number;
   private static STEP = 0.1;
 
-  constructor() {
+  constructor(route: [number, number][]) {
     const dense: XZ[] = [];
     const R = 1.3;
-    WAYPOINTS.forEach(([x, z], i) => {
-      const prev = WAYPOINTS[i - 1];
-      const next = WAYPOINTS[i + 1];
+    route.forEach(([x, z], i) => {
+      const prev = route[i - 1];
+      const next = route[i + 1];
       if (!prev || !next) { dense.push({ x, z }); return; }
       const toward = ([ax, az]: [number, number]): XZ => {
         const l = Math.hypot(ax - x, az - z);
@@ -66,28 +60,46 @@ export class Path {
   }
 }
 
+// Shared by every board, so that changing boards compiles nothing.
+const glowMat = new THREE.MeshBasicMaterial({ color: P.markGold, transparent: true, depthWrite: false });
+const crystalMat = new THREE.MeshPhysicalMaterial({
+  color: 0x1a5fd0, emissive: P.markBlue, emissiveIntensity: 0.2, roughness: 0.05, metalness: 0.35, flatShading: true,
+  clearcoat: 1, clearcoatRoughness: 0.02, iridescence: 1, iridescenceIOR: 1.8, envMapIntensity: 1.9,
+});
+const groundMat = surfaced(new THREE.MeshStandardMaterial({ roughness: 1, metalness: 1 }));
+const restMat = new THREE.MeshBasicMaterial({ color: 0x1a0d06, transparent: true, depthWrite: false });
+
 export class GameMap {
-  readonly path = new Path();
+  readonly id: BoardId;
+  readonly path: Path;
+  readonly pads: XZ[];
+  readonly spot: XZ;
+  readonly tough: number;
+  readonly core: XZ;
   readonly group = new THREE.Group();
-  readonly core: XZ = { x: WAYPOINTS[7][0], z: WAYPOINTS[7][1] };
   private crystal: THREE.Mesh<THREE.BufferGeometry, THREE.MeshPhysicalMaterial>;
   private padGlow: THREE.InstancedMesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>;
   private occupied = new Set<number>();
   private hurt = 0;
 
-  constructor() {
+  constructor(id: BoardId) {
+    const { route, pads, spot, tough } = BOARDS[id];
+    this.id = id;
+    this.path = new Path(route);
+    this.pads = pads;
+    this.spot = spot;
+    this.tough = tough;
+    const [x, z] = route[route.length - 1];
+    this.core = { x, z };
     this.build();
 
     const glowGeo = new THREE.RingGeometry(1.04, 1.24, 48).rotateX(-Math.PI / 2);
-    this.padGlow = new THREE.InstancedMesh(glowGeo, new THREE.MeshBasicMaterial({ color: P.markGold, transparent: true, depthWrite: false }), PADS.length);
+    this.padGlow = new THREE.InstancedMesh(glowGeo, glowMat, pads.length);
     this.padGlow.frustumCulled = false;
     this.group.add(this.padGlow);
     this.refreshPads();
 
-    this.crystal = new THREE.Mesh(gemstone(), new THREE.MeshPhysicalMaterial({
-      color: 0x1a5fd0, emissive: P.markBlue, emissiveIntensity: 0.2, roughness: 0.05, metalness: 0.35, flatShading: true,
-      clearcoat: 1, clearcoatRoughness: 0.02, iridescence: 1, iridescenceIOR: 1.8, envMapIntensity: 1.9,
-    }));
+    this.crystal = new THREE.Mesh(gemstone(), crystalMat);
     this.crystal.castShadow = true;
     this.group.add(this.crystal);
   }
@@ -96,19 +108,20 @@ export class GameMap {
     let seed = 11;
     const rnd = (): number => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
     const { path } = this;
+    const sand = this.id === 'sandpit';
     const { x: cx, z: cz } = this.core;
     /** Random places on the lawn, clear of everything the player needs to read. */
     const scatter = (count: number, edge: number, road: number, pad: number, apart: number, taken: XZ[] = []): XZ[] => {
       const out: XZ[] = [];
       for (let tries = 0; tries < count * 40 && out.length < count; tries++) {
         const s = { x: (rnd() * 2 - 1) * (HALF_W - edge), z: (rnd() * 2 - 1) * (HALF_D - edge) };
-        const clear = path.distanceTo(s) > road && PADS.every((q) => dist2(q, s) > pad * pad) && dist2(this.core, s) > (pad + 0.55) ** 2
+        const clear = path.distanceTo(s) > road && this.pads.every((q) => dist2(q, s) > pad * pad) && dist2(this.core, s) > (pad + 0.55) ** 2
           && [...out, ...taken].every((q) => dist2(q, s) > apart * apart);
         if (clear) out.push(s);
       }
       return out;
     };
-    const plants = scatter(30, 0.95, 1.95, 2.1, 1.8, [MENU_SPOT, { x: 9.6, z: 7.2 }]);
+    const plants = scatter(30, 0.95, 1.95, 2.1, 1.8, [this.spot, { x: this.spot.x + 1.8, z: this.spot.z + 0.6 }]);
 
     const t = new Toy();
     const rows: { x: number; z: number; yaw: number }[] = [];
@@ -120,9 +133,9 @@ export class GameMap {
     }
     // Too low to throw a shadow worth drawing.
     const flat = new Toy();
-    paving(flat, rows, rnd);
+    (sand ? boardwalk : paving)(flat, rows, rnd);
 
-    for (const pad of PADS) {
+    for (const pad of this.pads) {
       flat.turn([[0, 0], [1.2, 0], [1.22, 0.05], [1.18, 0.12], [1.08, 0.14], [1.06, 0.11], [0, 0.11]], P.oak, { p: [pad.x, 0.03, pad.z], f: WOOD }, 40)
         .turn([[0.9, 0], [0.98, 0], [0.98, 0.03], [0.9, 0.03]], P.brass, { p: [pad.x, 0.135, pad.z], f: METAL }, 40)
         .box(0.8, 0.05, 0.22, 0xfff3d6, { p: [pad.x, 0.15, pad.z], f: PAINT }, 0.02)
@@ -152,10 +165,14 @@ export class GameMap {
         .ball(0.2, P.blue, { p: [px, 1.33, pz], f: GLOSS }, 20);
     }, Math.PI / 4);
 
-    const shade: Spot[] = [...PADS.map((p) => ({ ...p, r: 1.62 })), { x: cx, z: cz, r: 2.2 }, { x: start.x, z: start.z - 1.3, r: 0.75 }, { x: start.x, z: start.z + 1.3, r: 0.75 }];
+    const shade: Spot[] = [...this.pads.map((p) => ({ ...p, r: 1.62 })), { x: cx, z: cz, r: 2.2 }, { x: start.x, z: start.z - 1.3, r: 0.75 }, { x: start.x, z: start.z + 1.3, r: 0.75 }];
     const bricks = [P.red, P.yellow, P.blue, P.cream];
     plants.forEach((s, i) => {
-      if (i % 5 === 4) {
+      if (sand) {
+        if (i % 5 < 2) { sandcastle(t, s.x, s.z, 0.8 + rnd() * 0.3, rnd); shade.push({ ...s, r: 1.05 }); }
+        else if (i % 5 < 4) { palm(t, s.x, s.z, 0.85 + rnd() * 0.3, rnd); shade.push({ ...s, r: 0.7 }); }
+        else { bucket(t, s.x, s.z, bricks[(i >> 2) % 3], rnd); shade.push({ ...s, r: 0.7 }); }
+      } else if (i % 5 === 4) {
         const yaw = rnd() * 3;
         const count = 1 + Math.floor(rnd() * 3);
         for (let k = 0; k < count; k++) {
@@ -169,34 +186,35 @@ export class GameMap {
       else { tree(t, s.x, s.z, 0.85 + rnd() * 0.4, rnd); shade.push({ ...s, r: 1.0 }); }
     });
     pebbles(flat, [...scatter(70, 0.3, 1.02, 1.3, 0.1).filter((p) => path.distanceTo(p) < 1.7), ...scatter(24, 0.3, 1.3, 1.35, 0.8)], rnd);
-    flowers(flat, scatter(70, 0.35, 1.5, 1.45, 0.34), rnd);
+    (sand ? shells : flowers)(flat, scatter(sand ? 34 : 70, 0.35, 1.5, 1.45, sand ? 0.9 : 0.34), rnd);
     this.group.add(toyMesh(t.geometry(0)));
 
     const paved = toyMesh(flat.geometry(0));
     paved.castShadow = false;
     this.group.add(paved);
 
-    const lawn = toyMesh(new Toy().add(grass(scatter(620, 0.25, 1.2, 1.32, 0.22), rnd), 0x86b04a, { f: MATTE }).geometry(0));
+    const lawn = toyMesh(new Toy().add(grass(scatter(sand ? 60 : 620, 0.25, 1.2, 1.32, 0.22), rnd), sand ? 0xb3ad62 : 0x86b04a, { f: MATTE }).geometry(0));
     lawn.castShadow = false;
     this.group.add(lawn);
 
-    const field = new Toy().box(HALF_W * 2, 0.6, HALF_D * 2, 0xffffff, { p: [0, -0.3, 0], f: [0.95, 0, 0, 3] }, 0.02, 1).geometry(0);
+    const field = new Toy().box(HALF_W * 2, 0.6, HALF_D * 2, 0xffffff, { p: [0, -0.3, 0], f: [0.95, 0, 0, sand ? 4 : 3] }, 0.02, 1).geometry(0);
     const pos = field.attributes.position;
     const uv = new Float32Array(pos.count * 2);
     for (let i = 0; i < pos.count; i++) uv.set([pos.getX(i) / (HALF_W * 2) + 0.5, 0.5 - pos.getZ(i) / (HALF_D * 2)], i * 2);
     field.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
-    const ground = toyMesh(field, surfaced(new THREE.MeshStandardMaterial({ map: lawnTexture(HALF_W, HALF_D, path.pts, shade), roughness: 1, metalness: 1 })));
+    groundMat.map = groundTexture(HALF_W, HALF_D, path.pts, shade, sand);
+    const ground = toyMesh(field, groundMat);
     ground.castShadow = false;
 
     const rim = new Toy();
-    frame(rim, HALF_W, HALF_D, RAIL, 0.26, TABLE_Y);
+    frame(rim, HALF_W, HALF_D, RAIL, 0.26, TABLE_Y, sand);
     const table = toyMesh(tabletop(TABLE_Y).geometry(0));
     table.castShadow = false;
     this.group.add(ground, toyMesh(rim.geometry(0.5)), table);
 
     // Soft shade where the board and the loose toys rest on the table.
-    const dark = new THREE.MeshBasicMaterial({ color: 0x1a0d06, map: contactTexture(), transparent: true, depthWrite: false });
-    const rest = new THREE.InstancedMesh(new THREE.PlaneGeometry(2, 2).rotateX(-Math.PI / 2), dark, TABLE_SHADE.length + 1);
+    restMat.map ??= contactTexture();
+    const rest = new THREE.InstancedMesh(new THREE.PlaneGeometry(2, 2).rotateX(-Math.PI / 2), restMat, TABLE_SHADE.length + 1);
     const m = new THREE.Matrix4();
     TABLE_SHADE.forEach(([x, z, r], i) => rest.setMatrixAt(i, m.makeScale(r * 1.5, 1, r * 1.5).setPosition(x + 0.2, TABLE_Y + 0.02, z - 0.1)));
     rest.setMatrixAt(TABLE_SHADE.length, m.makeScale(HALF_W + 5.4, 1, HALF_D + 5).setPosition(0.6, TABLE_Y + 0.015, 0));
@@ -212,7 +230,7 @@ export class GameMap {
   clear(): void { this.occupied.clear(); this.refreshPads(); this.hurt = 0; }
   private refreshPads(): void {
     const m = new THREE.Matrix4();
-    PADS.forEach((p, i) => {
+    this.pads.forEach((p, i) => {
       const s = this.occupied.has(i) ? 0 : 1;
       m.makeScale(s, s, s).setPosition(p.x, 0.19, p.z);
       this.padGlow.setMatrixAt(i, m);
@@ -220,6 +238,11 @@ export class GameMap {
     this.padGlow.instanceMatrix.needsUpdate = true;
   }
   hit(): void { this.hurt = 1; }
+  /** Frees what this board alone was using. The next one sets its own ground picture. */
+  dispose(): void {
+    groundMat.map?.dispose();
+    this.group.traverse((o) => { if (o instanceof THREE.Mesh) o.geometry.dispose(); if (o instanceof THREE.InstancedMesh) o.dispose(); });
+  }
 
   update(time: number, dt: number): void {
     this.hurt = Math.max(0, this.hurt - dt * 1.6);
@@ -259,6 +282,3 @@ function gemstone(): THREE.BufferGeometry {
   g.computeVertexNormals();
   return g;
 }
-
-/** Where the hero stands on the title screen. */
-export const MENU_SPOT: XZ = { x: 7.8, z: 6.6 };
