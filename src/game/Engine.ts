@@ -8,7 +8,8 @@ import { Contacts } from './Contacts';
 import { Enemies } from './Enemies';
 import { Hero } from './Hero';
 import { Lens } from './Lens';
-import { GameMap, MENU_SPOT, PADS } from './Map';
+import type { BoardId } from './boards';
+import { GameMap } from './Map';
 import { Particles } from './Particles';
 import { Powerups } from './Powerups';
 import { Projectiles } from './Projectiles';
@@ -34,7 +35,7 @@ export class Engine {
   readonly renderer: THREE.WebGLRenderer;
   readonly scene = new THREE.Scene();
   readonly rig = new CameraRig();
-  readonly map = new GameMap();
+  map: GameMap;
   readonly particles = new Particles();
   readonly contacts = new Contacts();
   readonly audio: AudioEngine;
@@ -64,7 +65,8 @@ export class Engine {
   private lens: Lens | null = null;
   private lookYaw = 0.42;
 
-  constructor(canvas: HTMLCanvasElement, audio: AudioEngine, insets: () => Insets) {
+  constructor(canvas: HTMLCanvasElement, audio: AudioEngine, insets: () => Insets, board: BoardId) {
+    this.map = new GameMap(board);
     this.canvas = canvas;
     this.audio = audio;
     this.insets = insets;
@@ -191,8 +193,22 @@ export class Engine {
     this.mode = 'menu';
     this.paused = false;
     this.waves.reset(false);
-    this.hero.reset(MENU_SPOT.x, MENU_SPOT.z, this.lookYaw);
+    this.toSpot();
     this.rig.toBattle(false, instant);
+  }
+  private toSpot(): void {
+    const { spot } = this.map;
+    this.rig.spot = spot;
+    this.hero.reset(spot.x, spot.z, this.lookYaw);
+  }
+  /** Swaps the board on the title screen. Only one is kept at a time, to spare phones the memory. */
+  setBoard(id: BoardId): void {
+    if (this.map.id === id || this.mode !== 'menu') return;
+    this.scene.remove(this.map.group);
+    this.map.dispose();
+    this.map = new GameMap(id);
+    this.scene.add(this.map.group);
+    this.toSpot();
   }
   startBattle(hero: HeroId, skin: SkinId, endless: boolean): void {
     this.wipe();
@@ -202,7 +218,7 @@ export class Engine {
     this.waves.reset(endless);
     if (this.hero.id !== hero) this.hero.setModel(hero);
     this.towers.setSkin(skin);
-    this.hero.reset(MENU_SPOT.x, MENU_SPOT.z, this.lookYaw);
+    this.toSpot();
     this.mode = 'battle';
     this.rig.toBattle(true);
   }
@@ -269,14 +285,14 @@ export class Engine {
     this.rangeNext.scale.setScalar(next / range || 1);
   }
   /** Where a pad sits on screen, for anchoring its menu. */
-  padScreen(pad: number): { x: number; y: number } { return this.rig.project(PADS[pad].x, 0.6, PADS[pad].z); }
+  padScreen(pad: number): { x: number; y: number } { return this.rig.project(this.map.pads[pad].x, 0.6, this.map.pads[pad].z); }
 
   /** Picks the pad or tower nearest a tap, with a generous thumb-sized radius. */
   tap(x: number, y: number): void {
     if (this.mode !== 'battle' || this.paused) return;
     let best = -1;
     let bd = Infinity;
-    PADS.forEach((p, i) => {
+    this.map.pads.forEach((p, i) => {
       const a = this.rig.project(p.x, 0.1, p.z);
       const edge = this.rig.project(p.x + (this.rig.portrait ? 0 : 1.3), 0.1, p.z + (this.rig.portrait ? 1.3 : 0));
       const reach = Math.max(26, Math.hypot(edge.x - a.x, edge.y - a.y));

@@ -4,7 +4,6 @@ import { CELL } from '../assets/textures';
 import { SELL_RATE, TOWERS, type SkinId, type TowerKind, type TowerTier } from './config';
 import type { Engine } from './Engine';
 import type { Enemy } from './Enemies';
-import { PADS } from './Map';
 import { backOut, damp, dist2, rand, turn, type XZ } from './util';
 
 export class Tower implements XZ {
@@ -23,11 +22,11 @@ export class Tower implements XZ {
   readonly pad: number;
   readonly kind: TowerKind;
 
-  constructor(pad: number, kind: TowerKind) {
+  constructor(pad: number, at: XZ, kind: TowerKind) {
     this.pad = pad;
     this.kind = kind;
-    this.x = PADS[pad].x;
-    this.z = PADS[pad].z;
+    this.x = at.x;
+    this.z = at.z;
     this.spent = TOWERS[kind].tiers[0].cost;
   }
   get stats(): TowerTier { return TOWERS[this.kind].tiers[this.tier]; }
@@ -48,7 +47,7 @@ export class Towers {
   at(pad: number): Tower | undefined { return this.list.find((t) => t.pad === pad); }
 
   build(pad: number, kind: TowerKind): Tower {
-    const t = new Tower(pad, kind);
+    const t = new Tower(pad, this.game.map.pads[pad], kind);
     this.mount(t);
     this.list.push(t);
     this.game.map.setOccupied(pad, true);

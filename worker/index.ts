@@ -1,5 +1,6 @@
 import { currentUser, register, signIn, signOut, state } from './auth';
 import { ApiError, Ctx, type Env } from './http';
+import { sharePage } from './share';
 import { buy, confirmOrder, createOrder, equip, reportRun, startRun, usePowerup } from './player';
 
 const ROUTES: [method: string, path: RegExp, handler: (ctx: Ctx, id: string) => Promise<unknown>][] = [
@@ -19,6 +20,7 @@ const ROUTES: [method: string, path: RegExp, handler: (ctx: Ctx, id: string) => 
 export default {
   async fetch(req, env): Promise<Response> {
     const ctx = new Ctx(req, env);
+    if (ctx.url.pathname === '/share') return sharePage(ctx.url);
     try {
       const matches = ROUTES.filter(([, path]) => path.test(ctx.url.pathname));
       const route = matches.find(([method]) => method === req.method);

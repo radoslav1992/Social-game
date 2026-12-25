@@ -2,6 +2,7 @@ import './ui/style.css';
 import { AudioEngine } from './audio/AudioEngine';
 import { heroModel } from './assets/heroes';
 import { towerModel } from './assets/towers';
+import { BOARDS, BOARD_ORDER, type BoardId } from './game/boards';
 import { DIAMONDS_PER_BOSS, HERO_ORDER, TOWER_ORDER, type HeroId, type PowerupId, type SkinId, type TowerKind } from './game/config';
 import type { Insets } from './game/CameraRig';
 import { Engine } from './game/Engine';
@@ -22,6 +23,7 @@ import { TouchControls } from './ui/TouchControls';
 import { TowerMenu } from './ui/TowerMenu';
 
 const MUTE_KEY = 'toybox.muted';
+const BOARD_KEY = 'toybox.board';
 
 async function boot(): Promise<void> {
   // The font, the engine, then a portrait for every hero, skin and tower.
@@ -52,7 +54,9 @@ async function boot(): Promise<void> {
     return { top: 70, bottom: 74, left: 16, right: 16 };
   };
   const canvas = $<HTMLCanvasElement>(document, '#game');
-  const engine = new Engine(canvas, audio, insets);
+  let pick = BOARD_ORDER.find((id) => id === storage.get(BOARD_KEY)) ?? 'garden';
+  const board = (): BoardId => (session.profile.highestWave >= BOARDS[pick].unlock ? pick : 'garden');
+  const engine = new Engine(canvas, audio, insets, pick);
   await loader.step();
 
   // Portraits for menus, rendered once from the real models.
@@ -141,6 +145,13 @@ async function boot(): Promise<void> {
   const menu = new MainMenu(session, heroArt, {
     play: (endless) => startBattle(endless),
     preview: (id) => { if (engine.mode === 'menu' && engine.hero.id !== id) engine.hero.setModel(id); },
+    board,
+    pickBoard: (id) => {
+      pick = id;
+      storage.set(BOARD_KEY, id);
+      engine.setBoard(board());
+    },
+    hole: (top, bottom) => { engine.rig.hole = { top, bottom }; },
     unlock: (id) => {
       store.buyHero(id).then((ok) => {
         audio.play(ok ? 'buy' : 'deny');
@@ -154,7 +165,9 @@ async function boot(): Promise<void> {
   ui.append(joystick.el, hud.el, towerMenu.el, menu.el, notes);
 
   // ---- flow ----
+  let bestBefore = 0;
   const startBattle = (endless: boolean): void => {
+    bestBefore = session.profile.highestWave;
     session.startBattle();
     engine.startBattle(session.profile.hero, session.profile.skin, endless);
     menu.show(false);
@@ -165,6 +178,7 @@ async function boot(): Promise<void> {
   const goMenu = (): void => {
     towerMenu.close();
     engine.toMenu();
+    engine.setBoard(board());
     hud.show(false);
     joystick.show(false);
     menu.show(true);
@@ -179,22 +193,35 @@ async function boot(): Promise<void> {
     const unlocked = result.body.querySelector('[data-unlocked]');
     if (unlocked) unlocked.textContent = session.profile.endlessUnlocked ? ' Endless Mode is unlocked.' : '';
   };
+  /** Opens the phone's own share sheet, or copies the link where there is none. */
+  const share = async (): Promise<void> => {
+    const wave = engine.waves.cleared;
+    const text = engine.mode === 'won' ? 'I saved the crystal in Toybox Bastion. Can you?' : `I cleared ${wave} ${wave === 1 ? 'wave' : 'waves'} in Toybox Bastion. Can you beat that?`;
+    const url = `${location.origin}/share${wave ? `?wave=${wave}` : ''}`;
+    if (navigator.share) { await navigator.share({ text, url }).catch(() => {}); return; } // closing the sheet counts as an error
+    const label = $(result.body, '[data-share]');
+    label.textContent = await navigator.clipboard.writeText(`${text} ${url}`).then(() => 'Link copied', () => 'Could not copy');
+  };
   const showResult = (won: boolean): void => {
     towerMenu.close();
     $(result.el, '[data-title]').textContent = won ? 'The crystal is safe' : 'The crystal broke';
+    const opened = BOARD_ORDER.map((id) => BOARDS[id]).find((b) => b.unlock > bestBefore && b.unlock <= engine.waves.cleared);
     result.body.innerHTML = `
-      <p class="mb-3 leading-snug">${won ? 'You cleared all ten waves.<span data-unlocked></span>' : `You held out until wave ${engine.waves.wave}. Try more slowing towers near the bends.`}</p>
+      <p class="mb-3 leading-snug">${won ? 'You cleared all ten waves.<span data-unlocked></span>' : `You held out until wave ${engine.waves.wave}. Try more slowing towers near the bends.`}${opened ? ` You opened a new board: the ${opened.name}.` : ''}</p>
       <dl class="mb-4 grid grid-cols-[1fr_auto] items-center gap-y-1 card p-3">
         <dt>Waves cleared</dt><dd class="text-right font-extrabold">${engine.waves.cleared}</dd>
         <dt>Diamonds earned</dt><dd class="flex items-center justify-end gap-1 font-extrabold"><i class="size-5">${icon.diamond}</i><span data-earned>${session.earned}</span></dd></dl>
       <div class="grid gap-3">${won ? '<button class="btn c-mint" data-a="endless">Keep going in Endless</button>' : '<button class="btn c-coral" data-a="retry">Try again</button>'}
-        <button class="btn" data-a="menu">Main menu</button></div>`;
+        <div class="flex gap-3"><button class="btn c-sun flex-1" data-a="share">${icon.share}<span class="pt-0.5" data-share>Share</span></button>
+        <button class="btn flex-1" data-a="menu">Main menu</button></div></div>`;
+    bestBefore = Math.max(bestBefore, engine.waves.cleared);
     syncResult();
     setTimeout(() => result.open(), won ? 1500 : 900);
   };
   result.body.addEventListener('click', (e) => {
-    const a = (e.target as HTMLElement).dataset.a;
+    const a = (e.target as Element).closest<HTMLElement>('[data-a]')?.dataset.a;
     if (!a) return;
+    if (a === 'share') { void share(); return; }
     result.close();
     if (a === 'endless') engine.continueEndless();
     else if (a === 'retry') startBattle(engine.waves.endless);
@@ -210,9 +237,11 @@ async function boot(): Promise<void> {
   engine.events.on('won', () => showResult(true));
   engine.events.on('lost', () => showResult(false));
   engine.events.on('frame', () => { hud.update(); towerMenu.update(); });
+  engine.events.on('resize', () => menu.measure());
 
   session.onProblem = toast;
   const showProfile = (): void => {
+    engine.setBoard(board()); // signing in or out can lock or unlock the saved pick
     hud.syncPowerups();
     syncResult();
     if (session.profile.skin !== skin) {

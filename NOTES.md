@@ -12,11 +12,15 @@
 - **Powerups** are not spent if there are no enemies on the board. Using one you have run out of pauses the battle and opens the Store.
 - **Music** plays only while a boss is alive. Its tempo and layers build as the boss nears the core or loses health.
 - **Portrait screens** view the board from its short end, and movement stays relative to the screen.
+- **"Improve even further and grow"** was read two ways: more game (a second board) and more players (sharing, link previews, home-screen install). Public leaderboards were left out, because they would show player names to strangers and need a decision first.
+- **Sandpit.** The second board opens at a best run of wave 5, so that most players meet it before they win the first. Its route is about a quarter longer, so enemies there have 1.45x health. Scripted players who win the Garden with 20 lives win the Sandpit with about 10.
+- **Rewards and best wave** are shared between boards. The server does not know which board was played, and its time check does not depend on it. The chosen board is remembered on the device only.
 
 ## Structure
 
 - `src/game/config.ts` holds all balance numbers.
   The Worker imports it too, so nothing in it may touch the browser. Device checks go in `src/game/device.ts`.
+- `src/game/boards.ts` holds each board's route, pads, toughness and unlock. `Map.ts` builds one at a time, so phones never hold two.
 - `src/game/Engine.ts` owns the loop and match state. It knows nothing about accounts or diamonds; it emits events, and `src/main.ts` turns those into rewards and screens.
 - `src/assets/Toy.ts` merges primitives into one mesh per model, with colour and finish stored per vertex so nearly every toy shares one material. Enemies and projectiles are instanced. Particles, digits, health bars and lightning share two sprite batches.
 - If a device cannot hold about 50 FPS for two seconds, quality drops a step: resolution to 1.5x, then the camera effects go, then resolution to 1x.
@@ -43,6 +47,12 @@ The board is meant to look like a real toy set on a walnut table by a window.
 - **One battle at a time** earns diamonds per player. Starting another, in a second tab for example, ends rewards for the first.
 - **Offline**, the game is playable but nothing is saved.
 - **Wrangler** and version 1 of Cloudflare's Vite plugin are used. Version 2 needs the newer `cf` tool, and `cf migrate` converts the config if you want to switch.
+
+## Sharing and install
+
+- **Shared links** go to `/share?wave=8`, which the Worker answers with a title and picture for the preview and then sends people to the game. The home page is still served without running the Worker.
+- **Images.** `public/share.jpg` and the icons are renders of the game. Redo them if the look changes.
+- **Home screen.** The manifest makes the game installable. There is no service worker, so it still needs a connection to start.
 
 ## Before launch
 
