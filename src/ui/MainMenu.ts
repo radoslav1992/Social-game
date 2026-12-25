@@ -59,8 +59,11 @@ export class MainMenu {
       case 'unlock': this.actions.unlock(this.shown); break;
       case 'hero': {
         const id = b.dataset.id as HeroId;
-        if (this.session.profile.heroes.includes(id)) this.session.equip({ kind: 'hero', id });
-        else { this.shown = id; this.actions.preview(id); this.render(); }
+        const { heroes, hero } = this.session.profile;
+        this.shown = id;
+        this.actions.preview(id);
+        if (heroes.includes(id) && id !== hero) this.session.equip({ kind: 'hero', id }); // redraws the menu itself
+        else this.render();
         $(this.el, `[data-id=${id}]`).focus({ preventScroll: true });
       }
     }

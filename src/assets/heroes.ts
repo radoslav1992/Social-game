@@ -84,15 +84,16 @@ function snowbot(): HeroModel {
     .ball(0.085, ice, { p: [0, 0.6, 0.49], s: [1, 1, 0.4], f: GLOW }, 14)
     .ball(0.6, white, { p: [0, 1.42, 0], s: [1.05, 0.95, 1], f: GLOSS }, 30)
     .ring(0.6, 0.008, 0x8d99a6, { p: [0, 1.62, 0], r: [Math.PI / 2, 0, 0], s: [1, 1, 1], f: MATTE }, 32)
-    .box(0.86, 0.5, 0.26, STEEL, { p: [0, 1.4, 0.42], f: METAL }, 0.16, 3)
-    .box(0.78, 0.42, 0.3, 0x11151d, { p: [0, 1.4, 0.43], f: [0.06, 0, 0, 0] }, 0.14, 3)
+    // The visor and its rim are flattened balls, so they follow the curve of the head.
+    .ball(1, P.steel, { p: [0, 1.4, 0.32], s: [0.52, 0.34, 0.33], f: METAL }, 34)
+    .ball(1, 0x11151d, { p: [0, 1.4, 0.34], s: [0.5, 0.27, 0.36], f: [0.06, 0, 0, 0] }, 34)
     .turn([[0, 0], [0.13, 0], [0.13, 0.04], [0.05, 0.08], [0.04, 0.26], [0, 0.26]], STEEL, { p: [0, 1.95, 0], f: METAL }, 16)
     .box(0.17, 0.42, 0.07, 0xc23d36, { p: [0.24, 0.72, 0.43], r: [-0.25, 0, 0.12], f: CLOTH }, 0.03);
   // Knitted scarf: three fat strands around the neck.
   for (let i = 0; i < 3; i++) body.ring(0.37 - i * 0.012, 0.062, i === 1 ? 0xeee3cf : 0xc23d36, { p: [0, 0.87 + i * 0.075, 0], r: [Math.PI / 2 + 0.05, 0, 0], f: CLOTH }, 26);
   for (let i = 0; i < 3; i++) body.cyl(0.014, 0.014, 0.1, 0xc23d36, { p: [0.17 + i * 0.05, 0.49, 0.5], f: CLOTH }, 6);
   for (const s of [-1, 1]) {
-    body.ball(0.1, ice, { p: [s * 0.18, 1.42, 0.56], s: [1, 1.3, 0.5], f: GLOW }, 14)
+    body.ball(0.1, ice, { p: [s * 0.18, 1.41, 0.655], r: [0, s * 0.3, 0], s: [1, 1.3, 0.5], f: GLOW }, 14)
       .puck(0.21, 0.12, trim, { p: [s * 0.62, 1.42, 0], r: [0, 0, Math.PI / 2], f: GLOSS }, 22)
       .puck(0.11, 0.17, STEEL, { p: [s * 0.63, 1.42, 0], r: [0, 0, Math.PI / 2], f: METAL }, 16);
   }
