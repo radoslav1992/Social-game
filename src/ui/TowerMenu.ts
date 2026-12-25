@@ -10,13 +10,15 @@ export class TowerMenu {
   readonly el = html('<div class="absolute inset-0"></div>');
   private engine: Engine;
   private thumbs: Record<TowerKind, string>;
+  private owned: () => TowerKind[];
   /** The pad it is open on, or -1. */
   pad = -1;
   private refresh: () => void = () => {};
   private lastGold = -1;
 
-  constructor(engine: Engine, thumbs: Record<TowerKind, string>) {
+  constructor(engine: Engine, thumbs: Record<TowerKind, string>, owned: () => TowerKind[]) {
     this.engine = engine;
+    this.owned = owned;
     this.thumbs = thumbs;
     engine.events.on('padTap', (pad, tower) => (pad === this.pad ? this.close() : this.open(pad, tower)));
     engine.events.on('emptyTap', () => this.close());
@@ -24,6 +26,12 @@ export class TowerMenu {
   }
   setThumbs(thumbs: Record<TowerKind, string>): void { this.thumbs = thumbs; }
   get isOpen(): boolean { return this.pad >= 0; }
+  /** The towers this player can build. */
+  private get kinds(): TowerKind[] { return TOWER_ORDER.filter((k) => this.owned().includes(k)); }
+  /** How far the middle of each button sits from the pad. */
+  private get ring(): number { return [80, 90, 98][this.kinds.length - 4] ?? 80; }
+  /** Half the space the open ring takes up. */
+  get reach(): number { return this.ring + 48; }
 
   close(): void {
     this.pad = -1;
@@ -49,14 +57,14 @@ export class TowerMenu {
   private openBuild(): void {
     const { engine, pad } = this;
     const at = engine.padScreen(pad);
-    const R = 80;
+    const { kinds, ring: R } = this;
     const x = clamp(at.x, R + 48, innerWidth - R - 48);
     const y = clamp(at.y, R + 58, innerHeight - R - 56);
-    const spots = [[0, -1], [1, 0], [0, 1], [-1, 0]];
-    const items = TOWER_ORDER.map((kind, i) => {
+    const items = kinds.map((kind, i) => {
+      const a = (i / kinds.length) * Math.PI * 2;
       const def = TOWERS[kind];
       const b = html<HTMLButtonElement>(`
-        <button class="radial-item" data-quiet style="left:${x + spots[i][0] * R * 1.02}px;top:${y + spots[i][1] * R}px;animation-delay:${i * 25}ms" aria-label="Build ${def.name} for ${def.tiers[0].cost} gold. ${def.role}">
+        <button class="radial-item" data-quiet style="left:${x + Math.sin(a) * R * 1.02}px;top:${y - Math.cos(a) * R}px;animation-delay:${i * 25}ms" aria-label="Build ${def.name} for ${def.tiers[0].cost} gold. ${def.role}">
           <img src="${this.thumbs[kind]}" alt="" class="size-10 rounded-xl" draggable="false" />
           <span class="text-center text-[11px] font-bold leading-[1.05]">${def.name}</span>
           <span class="flex items-center gap-1 text-sm font-extrabold leading-none"><i class="size-4">${icon.gold}</i><b class="pt-0.5">${def.tiers[0].cost}</b></span>
@@ -72,7 +80,7 @@ export class TowerMenu {
     });
     this.el.replaceChildren(...items);
     engine.showRange(engine.map.pads[pad], TOWERS.crossbow.tiers[0].range);
-    this.refresh = () => items.forEach((b, i) => b.setAttribute('aria-disabled', String(engine.gold < TOWERS[TOWER_ORDER[i]].tiers[0].cost)));
+    this.refresh = () => items.forEach((b, i) => b.setAttribute('aria-disabled', String(engine.gold < TOWERS[kinds[i]].tiers[0].cost)));
   }
 
   private openTower(t: Tower): void {
@@ -116,14 +124,18 @@ export class TowerMenu {
 }
 
 function statRows(t: Tower): string {
-  const beam = t.kind === 'tesla';
-  const rows: [string, (s: TowerTier) => string][] = [
-    [beam ? 'Damage per second' : 'Damage', (s) => String(s.damage)],
-    ...(beam ? [['Targets', (s: TowerTier) => String(1 + s.chains)] as [string, (s: TowerTier) => string]] : [['Shots per second', (s: TowerTier) => s.rate.toFixed(1)] as [string, (s: TowerTier) => string]]),
-    ...(t.kind === 'freeze' ? [['Slow', (s: TowerTier) => `${Math.round(s.slow * 100)}%`] as [string, (s: TowerTier) => string]] : []),
-    ['Range', (s) => s.range.toFixed(1)],
-  ];
-  return rows.map(([name, f]) => {
+  type Line = [string, (s: TowerTier) => string];
+  const damage: Line = ['Damage', (s) => String(s.damage)];
+  const shots: Line = ['Shots per second', (s) => s.rate.toFixed(1)];
+  const lines: Record<TowerKind, Line[]> = {
+    crossbow: [damage, shots],
+    cannon: [damage, shots],
+    freeze: [damage, shots, ['Slow', (s) => `${Math.round(s.slow * 100)}%`]],
+    tesla: [['Damage per second', damage[1]], ['Targets', (s) => String(1 + s.chains)]],
+    top: [damage, ['Seconds between tops', (s) => (1 / s.rate).toFixed(1)], ['Rolls for', (s) => s.run.toFixed(1)]],
+    music: [['Speeds towers up by', (s) => `${Math.round(s.boost * 100)}%`]],
+  };
+  return [...lines[t.kind], ['Range', (s) => s.range.toFixed(1)] as Line].map(([name, f]) => {
     const [a, b] = [f(t.stats), t.next ? f(t.next) : ''];
     return `<dt>${name}</dt><dd class="text-right font-extrabold tabular-nums">${a}${b && b !== a ? ` <span class="rounded-md bg-sun px-1">${b}</span>` : ''}</dd>`;
   }).join('');

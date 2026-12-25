@@ -27,6 +27,19 @@ test('buying is charged once and never overspends', async ({ player }) => {
   expect((await a.get('me')).profile, 'four presses at once').toMatchObject({ diamonds: 235 - 150, skins: ['classic', 'candy'] });
 });
 
+test('towers are bought once and kept', async ({ player }) => {
+  const a = await player();
+  const starters = ['crossbow', 'cannon', 'freeze', 'tesla'];
+  expect((await a.get('me')).profile.towers).toEqual(starters);
+  expect((await a.post('buy', { kind: 'tower', id: 'top' })).status, 'too expensive').toBe(402);
+  expect((await a.post('buy', { kind: 'tower', id: 'castle' })).status).toBe(400);
+  expect((await a.post('buy', { kind: 'tower', id: 'crossbow' })).profile.diamonds, 'already theirs').toBe(60);
+  const { orderId } = await a.post('orders', { packId: 'pack_value' });
+  await a.post(`orders/${orderId}/confirm`, {});
+  await all(4, () => a.post('buy', { kind: 'tower', id: 'top' }));
+  expect((await a.post('buy', { kind: 'tower', id: 'music' })).profile).toMatchObject({ diamonds: 660 - 180 - 260, towers: [...starters, 'top', 'music'] });
+});
+
 test('battles pay what the clock allows, once', async ({ player }) => {
   const a = await player();
   const first = await a.post('runs', { board: 'garden' });
@@ -42,15 +55,26 @@ test('battles pay what the clock allows, once', async ({ player }) => {
   expect((await a.post(`runs/${second.runId}`, { cleared: 5000, bosses: 900 })).profile.highestWave, 'no real battle gets this far').toBe(45);
 });
 
-test('the Sandpit opens at wave 5 and pays more', async ({ player }) => {
+test('each board opens at its own wave and pays more than the last', async ({ player }) => {
   const a = await player();
-  expect((await a.post('runs', { board: 'sandpit' })).status).toBe(403);
-  expect((await a.post('runs', { board: 'moon' })).status).toBe(400);
+  const locked = async (...boards) => { for (const board of boards) expect((await a.post('runs', { board })).status, `${board} is still locked`).toBe(403); };
+  const win = async (board) => {
+    const { runId } = await a.post('runs', { board });
+    age(runId, 400);
+    return (await a.post(`runs/${runId}`, { cleared: 10, bosses: 2 })).earned;
+  };
+  expect((await a.post('runs', { board: 'castle' })).status).toBe(400);
   const { user } = await a.post('runs', {});
-  sql(`UPDATE profiles SET highest_wave = 5 WHERE user_id = '${user.id}'`);
-  const { runId } = await a.post('runs', { board: 'sandpit' });
-  age(runId, 400);
-  expect((await a.post(`runs/${runId}`, { cleared: 10, bosses: 2 })).earned).toBe(200);
+  const reached = (wave) => sql(`UPDATE profiles SET highest_wave = ${wave} WHERE user_id = '${user.id}'`);
+  reached(4);
+  await locked('sandpit', 'snow', 'moon');
+  reached(5);
+  await locked('snow', 'moon');
+  expect(await win('sandpit'), 'with 100 for a first win').toBe(200);
+  expect(await win('snow'), 'open now that wave 10 is cleared').toBe(140);
+  await locked('moon');
+  reached(15);
+  expect(await win('moon')).toBe(190);
 });
 
 test('stars need a win and only ever go up', async ({ player }) => {
@@ -96,7 +120,8 @@ test('the leaderboard lists only players who picked a name', async ({ player }) 
 
   await b.post('nickname', { name: null });
   expect((await a.get('leaderboard/garden')).top.some((r) => r.name === theirs)).toBe(false);
-  expect((await a.get('leaderboard/moon')).status).toBe(400);
+  expect((await a.get('leaderboard/castle')).status).toBe(400);
+  expect((await a.get('leaderboard/moon')).top).toEqual(expect.any(Array));
 });
 
 test('last week does not count this week', async ({ player }) => {

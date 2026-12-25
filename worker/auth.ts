@@ -23,7 +23,7 @@ function sameHex(a: string, b: string): boolean {
 interface Row {
   id: string; name: string; email: string | null;
   diamonds: number; highest_wave: number; endless_unlocked: number;
-  heroes: string; hero: Profile['hero']; skins: string; skin: Profile['skin']; meteor: number; freeze: number;
+  heroes: string; hero: Profile['hero']; skins: string; skin: Profile['skin']; towers: string; meteor: number; freeze: number;
   stars: string; nickname: string | null;
 }
 const site = (env: Env): Site => ({ packs: env.TEST_CHECKOUT === 'true', resets: canMail(env) });
@@ -33,6 +33,7 @@ const toState = (r: Row): Omit<PlayerState, 'site'> => ({
     diamonds: r.diamonds, highestWave: r.highest_wave, endlessUnlocked: r.endless_unlocked === 1,
     heroes: JSON.parse(r.heroes) as Profile['heroes'], hero: r.hero,
     skins: JSON.parse(r.skins) as Profile['skins'], skin: r.skin,
+    towers: JSON.parse(r.towers) as Profile['towers'],
     powerups: { meteor: r.meteor, freeze: r.freeze },
     stars: JSON.parse(r.stars) as Profile['stars'], nickname: r.nickname,
   },
@@ -69,9 +70,9 @@ function insertUser(ctx: Ctx, id: string, name: string, email: string | null, sa
   const p = newProfile();
   return [
     ctx.env.DB.prepare('INSERT INTO users (id, name, email, pass_salt, pass_hash, created_at) VALUES (?, ?, ?, ?, ?, ?)').bind(id, name, email, salt, hash, Date.now()),
-    ctx.env.DB.prepare(`INSERT INTO profiles (user_id, diamonds, highest_wave, endless_unlocked, heroes, hero, skins, skin, meteor, freeze)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
-      .bind(id, p.diamonds, p.highestWave, 0, JSON.stringify(p.heroes), p.hero, JSON.stringify(p.skins), p.skin, p.powerups.meteor, p.powerups.freeze),
+    ctx.env.DB.prepare(`INSERT INTO profiles (user_id, diamonds, highest_wave, endless_unlocked, heroes, hero, skins, skin, towers, meteor, freeze)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+      .bind(id, p.diamonds, p.highestWave, 0, JSON.stringify(p.heroes), p.hero, JSON.stringify(p.skins), p.skin, JSON.stringify(p.towers), p.powerups.meteor, p.powerups.freeze),
   ];
 }
 

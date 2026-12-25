@@ -1,12 +1,20 @@
 import { BOARDS, waveGroups, type BoardId } from '../src/game/boards';
-import { CAMPAIGN_WAVES, DIAMONDS_FIRST_WIN, HEROES, START_LIVES, isBoss, starsFor } from '../src/game/config';
-import { DIAMOND_PACKS, HERO_PRICES, POWERUPS, SKINS } from '../src/services/catalog';
+import { CAMPAIGN_WAVES, DIAMONDS_FIRST_WIN, START_LIVES, isBoss, starsFor } from '../src/game/config';
+import { DIAMOND_PACKS, HERO_PRICES, POWERUPS, SKINS, TOWER_PRICES } from '../src/services/catalog';
 import type { PlayerState } from '../src/services/types';
 import { ensureUser, state } from './auth';
 import { ApiError, oneOf, text, type Ctx } from './http';
 import { saveScore } from './leaderboard';
 
 const changed = (r: D1Result): boolean => r.meta.changes > 0;
+
+/** What is bought once and kept: its prices, the column listing what a player owns, and the one for what they use. */
+interface Kept { prices: Record<string, number>; list: 'heroes' | 'skins' | 'towers'; active: 'hero' | 'skin' | null }
+const KEPT: Record<'hero' | 'skin' | 'tower', Kept> = {
+  hero: { prices: HERO_PRICES, list: 'heroes', active: 'hero' },
+  skin: { prices: Object.fromEntries(Object.entries(SKINS).map(([id, s]) => [id, s.price])), list: 'skins', active: 'skin' },
+  tower: { prices: TOWER_PRICES, list: 'towers', active: null }, // every tower they own can be built
+};
 
 // Every purchase is one conditional UPDATE, so two at once can never overspend.
 export async function buy(ctx: Ctx): Promise<PlayerState> {
@@ -27,16 +35,15 @@ export async function buy(ctx: Ctx): Promise<PlayerState> {
       if (now.profile.powerups[id] > (have as number)) return now;
       if (now.profile.powerups[id] < (have as number)) throw new ApiError(409, 'Your powerups changed on another device. Try again.');
     }
-  } else if (body.kind === 'hero' || body.kind === 'skin') {
-    const hero = body.kind === 'hero';
-    const id = hero ? oneOf(body.id, HEROES) : oneOf(body.id, SKINS);
-    const price = hero ? HERO_PRICES[id as keyof typeof HEROES] : SKINS[id as keyof typeof SKINS].price;
-    const [list, active] = hero ? ['heroes', 'hero'] : ['skins', 'skin'];
-    done = await DB.prepare(`UPDATE profiles SET diamonds = diamonds - ?1, ${list} = json_insert(${list}, '$[#]', ?2), ${active} = ?2
+  } else if (body.kind === 'hero' || body.kind === 'skin' || body.kind === 'tower') {
+    const { list, active, prices } = KEPT[body.kind];
+    const id = oneOf(body.id, prices);
+    const price = prices[id];
+    done = await DB.prepare(`UPDATE profiles SET diamonds = diamonds - ?1, ${list} = json_insert(${list}, '$[#]', ?2)${active ? `, ${active} = ?2` : ''}
       WHERE user_id = ?3 AND diamonds >= ?1 AND NOT EXISTS (SELECT 1 FROM json_each(${list}) WHERE value = ?2)`).bind(price, id, user.id).run();
     if (!changed(done)) {
       const now = await state(ctx, user);
-      if ((now.profile[hero ? 'heroes' : 'skins'] as string[]).includes(id)) return now;
+      if ((now.profile[list] as string[]).includes(id)) return now;
     }
   } else throw new ApiError(400, 'Unknown item.');
   if (!changed(done)) throw new ApiError(402, 'You need more diamonds for that.');
@@ -46,7 +53,8 @@ export async function buy(ctx: Ctx): Promise<PlayerState> {
 export async function equip(ctx: Ctx): Promise<PlayerState> {
   const body = await ctx.body();
   const user = await ensureUser(ctx);
-  const [list, active, id] = body.kind === 'hero' ? ['heroes', 'hero', oneOf(body.id, HEROES)] : ['skins', 'skin', oneOf(body.id, SKINS)];
+  const { list, active, prices } = KEPT[body.kind === 'hero' ? 'hero' : 'skin'];
+  const id = oneOf(body.id, prices);
   const done = await ctx.env.DB.prepare(`UPDATE profiles SET ${active} = ?1 WHERE user_id = ?2 AND EXISTS (SELECT 1 FROM json_each(${list}) WHERE value = ?1)`).bind(id, user.id).run();
   if (!changed(done)) throw new ApiError(403, 'Unlock that first.');
   return state(ctx, user);
@@ -62,7 +70,7 @@ export async function usePowerup(ctx: Ctx): Promise<PlayerState> {
 // ---- battles ----
 
 export async function startRun(ctx: Ctx): Promise<PlayerState & { runId: string }> {
-  // Pages opened before there was a second board do not name one.
+  // Pages opened when there was only one board do not name one.
   const board = oneOf((await ctx.body()).board ?? 'garden', BOARDS);
   const user = await ensureUser(ctx);
   const now = await state(ctx, user);
@@ -74,8 +82,9 @@ export async function startRun(ctx: Ctx): Promise<PlayerState & { runId: string 
 }
 
 /**
- * No honest battle gets past this. Enemies gain health faster than towers and heroes gain damage,
- * and scripted players with unlimited gold and powerups never cleared more than 42.
+ * No honest battle gets past this. Enemies gain health faster than towers and heroes gain damage:
+ * scripted players clear about 18 with every tower fully upgraded, and only got past 45 by using
+ * hundreds of free powerups.
  */
 const TOP_WAVE = 45;
 /** Slack for a run that was registered late, plus rounding. */

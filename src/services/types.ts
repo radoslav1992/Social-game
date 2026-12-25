@@ -1,5 +1,5 @@
 import type { BoardId } from '../game/boards';
-import type { HeroId, PowerupId, SkinId } from '../game/config';
+import type { HeroId, PowerupId, SkinId, TowerKind } from '../game/config';
 
 /** The shapes the Worker returns and the client displays. */
 export interface User { id: string; name: string; email: string | null; isGuest: boolean }
@@ -12,6 +12,8 @@ export interface Profile {
   hero: HeroId;
   skins: SkinId[];
   skin: SkinId;
+  /** What they can build. */
+  towers: TowerKind[];
   powerups: Record<PowerupId, number>;
   /** The most stars won on each board. */
   stars: Partial<Record<BoardId, number>>;
@@ -39,6 +41,7 @@ export const newProfile = (): Profile => ({
   hero: 'captain',
   skins: ['classic'],
   skin: 'classic',
+  towers: ['crossbow', 'cannon', 'freeze', 'tesla'],
   powerups: { meteor: 1, freeze: 1 },
   stars: {},
   nickname: null,

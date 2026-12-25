@@ -32,7 +32,7 @@ export class Ranking {
     this.session = session;
     this.modal.el.style.width = 'min(94vw, 460px)';
     this.modal.body.append(
-      html(`<div class="mb-3 grid grid-cols-2 gap-2" role="tablist">${BOARD_ORDER.map((id) => `<button role="tab" class="btn !px-2" data-tab="${id}">${icon[id]}<span class="pt-0.5">${BOARDS[id].name}</span></button>`).join('')}</div>`),
+      html(`<div class="mb-3 grid grid-cols-2 gap-2" role="tablist">${BOARD_ORDER.map((id) => `<button role="tab" class="btn !justify-start !px-2.5" data-tab="${id}">${icon[id]}<span class="pt-0.5">${BOARDS[id].name}</span></button>`).join('')}</div>`),
       this.pane,
     );
     this.modal.body.addEventListener('click', (e) => this.click(e));

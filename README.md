@@ -29,7 +29,7 @@ One Worker serves both the game and its API, with the `toybox-bastion` D1 databa
 | Build command | `npm run build` |
 | Deploy command | `npx wrangler deploy` |
 
-Migrations `0001` to `0004` are already applied to the live database. After adding a migration, apply it with `npx wrangler d1 migrations apply DB --remote` before the code that needs it goes live. To have every build do that, change the deploy command to `npm run migrate && npx wrangler deploy` and give the build's API token the D1 Edit permission, which the automatic token lacks.
+Migrations `0001` to `0005` are already applied to the live database. After adding a migration, apply it with `npx wrangler d1 migrations apply DB --remote` before the code that needs it goes live. To have every build do that, change the deploy command to `npm run migrate && npx wrangler deploy` and give the build's API token the D1 Edit permission, which the automatic token lacks.
 
 To deploy from your own machine instead, run `npx wrangler login` once, then `npm run deploy`.
 

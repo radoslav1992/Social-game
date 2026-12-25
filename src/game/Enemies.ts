@@ -16,31 +16,39 @@ export class Enemy implements XZ {
   hp = 1; maxHp = 1; armor = 0; speed = 1;
   age = 0; hop = 0;
   slow = 0; slowT = 0; stunT = 0; frozenT = 0;
+  /** Seconds it will keep running back the way it came. */
+  fearT = 0;
   hitT = 0; showBar = 0;
   shownDmg = 0; shownT = 0;
-  /** Seconds until a boss next does its trick: a slam, or a dive under the boards. */
+  /** Seconds until a boss next does its trick: a slam, a dive under the boards, or a jump ahead. */
   trickT = 0;
   /** Below the boards, where only `dig` hits reach. `sink` is how far down it is drawn. */
   under = false;
   sink = 0;
-  get radius(): number { return ENEMIES[this.kind].radius; }
-  get height(): number { return ENEMIES[this.kind].height; }
+  /** Snowballs a snowman has lost. Each one leaves it smaller and faster. */
+  lost = 0;
+  get size(): number { return 1 - this.lost * 0.14; }
+  get radius(): number { return ENEMIES[this.kind].radius * this.size; }
+  get height(): number { return ENEMIES[this.kind].height * this.size; }
   get boss(): boolean { return isBoss(this.kind); }
 }
 
-export interface HitOpts { slow?: number; slowTime?: number; stun?: number; freeze?: number; knock?: number; pierce?: boolean; color?: number;
+export interface HitOpts { slow?: number; slowTime?: number; stun?: number; freeze?: number; fear?: number; knock?: number; pierce?: boolean; color?: number;
   /** The part of a second this hit stands for. Beams tick, and armor must not count in full each time. */
   tick?: number;
-  /** Reaches an enemy under the boards, and brings it up. */
+  /** Spoils a boss's trick: brings up one that is under the boards, and stops one that is about to jump. */
   dig?: boolean }
 
-const CAP: Record<EnemyKind, number> = { grunt: 70, runner: 70, tank: 50, swarm: 120, boss: 6, crab: 6 };
-const TINT: Record<EnemyKind, number> = { grunt: 0x8257d8, runner: 0xf08a2e, tank: 0x8d9cb4, swarm: 0xdc3a7c, boss: 0xb92f5f, crab: 0xe0532f };
+const CAP: Record<EnemyKind, number> = { grunt: 70, runner: 70, tank: 50, swarm: 120, snowling: 120, alien: 70, boss: 6, crab: 6, snowman: 6, saucer: 6 };
+const TINT: Record<EnemyKind, number> = { grunt: 0x8257d8, runner: 0xf08a2e, tank: 0x8d9cb4, swarm: 0xdc3a7c, snowling: 0xd8ecf8, alien: 0x7cc84a, boss: 0xb92f5f, crab: 0xe0532f, snowman: 0xd8ecf8, saucer: 0x5fd0c0 };
 const SAND = 0xecd3a0;
 const KINDS = Object.keys(CAP) as EnemyKind[];
 
-/** How long a boss crouches before its trick. */
-const WIND_UP = 0.55;
+/** How long a boss stands still before its trick. The saucer takes its time, so that a hero can get there. */
+const WIND_UP: Partial<Record<EnemyKind, number>> = { boss: 0.55, crab: 0.55, saucer: 1.7 };
+/** How far the saucer jumps. */
+const JUMP = 5.5;
+const winding = (e: Enemy): boolean => !e.under && e.trickT < (WIND_UP[e.kind] ?? 0);
 
 export class Enemies {
   readonly group = new THREE.Group();
@@ -50,6 +58,7 @@ export class Enemies {
   private body = {} as Record<EnemyKind, THREE.InstancedMesh>;
   private key = {} as Record<EnemyKind, THREE.InstancedMesh | null>;
   private keyAt = {} as Record<EnemyKind, [number, number, number]>;
+  private flat = {} as Record<EnemyKind, boolean>;
   private dummy = new THREE.Object3D();
   private keyDummy = new THREE.Object3D();
   private color = new THREE.Color();
@@ -76,16 +85,17 @@ export class Enemies {
       this.body[kind] = make(geo.body);
       this.key[kind] = geo.key ? make(geo.key) : null;
       this.keyAt[kind] = geo.keyAt;
+      this.flat[kind] = !!geo.flat;
     }
   }
 
-  spawn(kind: EnemyKind, wave: number): void {
+  spawn(kind: EnemyKind, wave: number, dist = 0): void {
     if (this.list.filter((e) => e.kind === kind).length >= CAP[kind]) return;
     const def = ENEMIES[kind];
     const e = this.free.pop() ?? new Enemy();
     Object.assign(e, {
-      uid: this.uid++, alive: true, kind, wave, dist: 0, age: 0, hop: rand(0, 3), slow: 0, slowT: 0, stunT: 0, frozenT: 0, hitT: 0, showBar: 0, shownDmg: 0, shownT: 0,
-      trickT: 6, under: false, sink: 0, lane: isBoss(kind) ? 0 : kind === 'swarm' ? rand(-0.62, 0.62) : rand(-0.3, 0.3),
+      uid: this.uid++, alive: true, kind, wave, dist, age: 0, hop: rand(0, 3), slow: 0, slowT: 0, stunT: 0, frozenT: 0, fearT: 0, lost: 0, hitT: 0, showBar: 0, shownDmg: 0, shownT: 0,
+      trickT: 6, under: false, sink: 0, lane: isBoss(kind) ? 0 : kind === 'swarm' || kind === 'snowling' ? rand(-0.62, 0.62) : rand(-0.3, 0.3),
       armor: def.armor * (1 + (wave - 1) * 0.12), speed: def.speed * rand(0.95, 1.05) * (1 + Math.max(0, wave - 10) * 0.015),
     });
     e.maxHp = e.hp = Math.round(def.hp * hpScale(wave) * this.game.map.tough);
@@ -101,7 +111,7 @@ export class Enemies {
     path.at(Math.max(0, e.dist - 0.35), e);
     const [dx, dz] = [this.probe.x - e.x, this.probe.z - e.z];
     const l = Math.hypot(dx, dz) || 1;
-    const yaw = Math.atan2(dx, dz);
+    const yaw = Math.atan2(dx, dz) + (e.fearT > 0 ? Math.PI : 0);
     e.yaw = e.age === 0 ? yaw : turn(e.yaw, yaw, 0.25);
     path.at(e.dist, e);
     e.x += (dz / l) * e.lane;
@@ -121,7 +131,22 @@ export class Enemies {
       if (e.stunT > 0) { e.stunT -= dt; continue; }
       if (e.slowT > 0) e.slowT -= dt;
       else e.slow = 0;
-      if (e.kind === 'boss') {
+      if (e.fearT > 0) {
+        e.fearT -= dt;
+        const step = e.speed * 1.25 * dt;
+        e.dist = Math.max(0, e.dist - step);
+        e.hop += step * 4;
+        this.place(e);
+        continue;
+      }
+      if (e.kind === 'snowman') {
+        if (e.lost < 2 && e.hp < e.maxHp * (1 - (e.lost + 1) / 3)) this.shed(e);
+      } else if (e.kind === 'saucer') {
+        const before = winding(e);
+        e.trickT -= dt;
+        if (!before && winding(e)) { this.game.audio.play('charge'); this.game.events.emit('trick', e.kind); }
+        if (e.trickT <= 0) this.jump(e);
+      } else if (e.kind === 'boss') {
         e.trickT -= dt;
         if (e.trickT <= 0) this.slam(e);
       } else if (e.kind === 'crab') {
@@ -129,10 +154,10 @@ export class Enemies {
         if (e.trickT <= 0) { if (e.under) this.surface(e, 7); else this.dive(e); }
         if (e.under && Math.random() < dt * 22) this.game.particles.emit(e.x + rand(-0.5, 0.5), 0.3, e.z + rand(-0.5, 0.5), rand(-1, 1), rand(1, 2.4), rand(-1, 1), 0.5, 0.5, CELL.puff, SAND, 5, 0.4);
       }
-      if (e.boss && !e.under && e.trickT < WIND_UP) continue; // stands still and crouches
-      const step = e.speed * (1 - e.slow) * (e.under ? 1.8 : 1) * dt;
+      if (winding(e)) continue;
+      const step = e.speed * (1 - e.slow) * (e.under ? 1.8 : 1) * (1 + e.lost * 0.18) * dt;
       e.dist += step;
-      e.hop += step * (e.boss ? 1.7 : e.kind === 'tank' ? 2.6 : 3.4);
+      e.hop += step * (e.boss ? 1.7 : e.kind === 'tank' ? 2.6 : e.kind === 'alien' ? 1.7 : 3.4);
       if (e.dist >= this.game.map.path.length - 1.1) {
         this.game.leak(ENEMIES[e.kind].leak, e.boss);
         e.alive = false;
@@ -164,7 +189,7 @@ export class Enemies {
     e.trickT = 3.4;
     this.game.audio.play('dash');
     this.game.particles.confetti(e.x, 0.3, e.z, 22, SAND, 5);
-    this.game.events.emit('dive');
+    this.game.events.emit('trick', e.kind);
   }
   private surface(e: Enemy, next: number): void {
     e.under = false;
@@ -175,8 +200,53 @@ export class Enemies {
     this.game.particles.ring(e.x, e.z, 2.4, SAND, 0.4);
   }
 
+  /** The bottom ball breaks up into snowlings, and what is left hurries on. */
+  private shed(e: Enemy): void {
+    e.lost++;
+    e.stunT = 0.5;
+    for (let i = 0; i < 6; i++) this.spawn('snowling', e.wave, clamp(e.dist + rand(-1.7, 1.3), 0, this.game.map.path.length - 3));
+    this.game.particles.frost(e.x, e.z, 2.6, 22);
+    this.game.particles.confetti(e.x, 0.8, e.z, 26, 0xffffff, 6);
+    this.game.rig.shake(0.4);
+    this.game.audio.play('shatter');
+    this.game.audio.play('boom');
+  }
+  /** Vanishes here and appears further along, though never right on top of the crystal. */
+  private jump(e: Enemy): void {
+    e.trickT = 7.5;
+    const { particles, rig, audio, map } = this.game;
+    for (let i = 0; i < 2; i++) {
+      particles.ring(e.x, e.z, 2.6, 0x7fffe4, 0.45);
+      particles.confetti(e.x, 1.4, e.z, 16, 0x7fffe4, 5);
+      if (i) break;
+      e.dist = Math.max(e.dist, Math.min(e.dist + JUMP, map.path.length - 5));
+      this.place(e);
+    }
+    e.age = 0.12; // pops in again
+    rig.shake(0.35);
+    audio.play('warp');
+  }
+  /** Draws a crowd together for a moment. Only that stretch of the route is caught, not one that passes close by. */
+  gather(at: XZ, dist: number, r: number, dt: number): Enemy[] {
+    const caught = this.within(at, r).filter((e) => !e.under && Math.abs(e.dist - dist) < r + 2.5);
+    for (const e of caught) {
+      if (e.boss) continue;
+      const to = dist + ((e.uid % 5) - 2) * 0.28 - e.dist;
+      e.dist += clamp(to, -4.5 * dt, 4.5 * dt);
+      this.place(e);
+    }
+    return caught;
+  }
+
   damage(e: Enemy, amount: number, o: HitOpts = {}): void {
     if (!e.alive) return;
+    if (o.dig && e.kind === 'saucer' && winding(e) && e.trickT > 0) {
+      e.trickT = 7.5;
+      e.stunT = 1.6;
+      this.game.audio.play('shatter');
+      this.game.particles.ring(e.x, e.z, 2.4, 0xffd34d, 0.4);
+      this.game.particles.confetti(e.x, 1.6, e.z, 20, 0x7fffe4, 5);
+    }
     if (e.under) {
       if (!o.dig) return;
       this.surface(e, 8);
@@ -193,6 +263,7 @@ export class Enemies {
       e.slowT = o.slowTime ?? 1.6;
     }
     if (o.stun) e.stunT = Math.max(e.stunT, o.stun * tough);
+    if (o.fear) e.fearT = Math.max(e.fearT, o.fear * tough);
     if (o.freeze) e.frozenT = Math.max(e.frozenT, o.freeze * tough);
     if (o.knock) { e.dist = Math.max(0, e.dist - o.knock * (e.boss ? 0.15 : e.kind === 'tank' ? 0.5 : 1)); this.place(e); }
     if (e.hp <= 0) this.kill(e);
@@ -235,6 +306,15 @@ export class Enemies {
     }
     return best;
   }
+  /** Everything touched by a straight line from `p`. */
+  along(p: XZ, yaw: number, length: number, half: number): Enemy[] {
+    const [sx, sz] = [Math.sin(yaw), Math.cos(yaw)];
+    return this.list.filter((e) => {
+      const [dx, dz] = [e.x - p.x, e.z - p.z];
+      const on = dx * sx + dz * sz;
+      return e.alive && on > -e.radius && on < length + e.radius && Math.abs(dx * sz - dz * sx) < half + e.radius;
+    });
+  }
   within(p: XZ, r: number): Enemy[] {
     return this.list.filter((e) => e.alive && dist2(p, e) < (r + e.radius) ** 2);
   }
@@ -254,7 +334,8 @@ export class Enemies {
   boss(): Enemy | null { return this.list.find((e) => e.boss && e.alive) ?? null; }
   save() { return this.list.filter((e) => e.alive).map((e) => ({ ...e })); }
   restore(saved: ReturnType<Enemies['save']>): void {
-    for (const s of saved) this.list.push(Object.assign(this.free.pop() ?? new Enemy(), s, { uid: this.uid++ }));
+    // Always a new one: an older save may lack a field, and a used one would bring its own value.
+    for (const s of saved) this.list.push(Object.assign(new Enemy(), s, { uid: this.uid++ }));
   }
   clear(): void {
     this.free.push(...this.list);
@@ -262,7 +343,7 @@ export class Enemies {
   }
 
   draw(time: number): void {
-    const counts: Record<EnemyKind, number> = { grunt: 0, runner: 0, tank: 0, swarm: 0, boss: 0, crab: 0 };
+    const counts = Object.fromEntries(KINDS.map((k) => [k, 0])) as Record<EnemyKind, number>;
     const { dummy: d, keyDummy: k, color, game: { particles } } = this;
     for (const e of this.list) {
       if (!e.alive) continue;
@@ -270,13 +351,17 @@ export class Enemies {
       const held = e.frozenT > 0 || e.stunT > 0;
       const heavy = e.kind === 'tank' || e.boss;
       const bounce = Math.abs(Math.sin(e.hop));
-      const grow = backOut(Math.min(1, e.age / 0.45));
+      const grow = backOut(Math.min(1, e.age / 0.45)) * e.size;
       let squash = 1 + (bounce - 0.5) * (heavy ? 0.06 : 0.16) - e.hitT * 0.14;
-      if (e.boss && !e.under && e.trickT < WIND_UP && !held) squash -= Math.sin(((WIND_UP - e.trickT) / WIND_UP) * Math.PI) * 0.3;
+      const wind = winding(e) && !held ? 1 - e.trickT / WIND_UP[e.kind]! : 0;
+      if (wind && e.kind !== 'saucer') squash -= Math.sin(wind * Math.PI) * 0.3;
+      // The saucer hovers, and shakes while it charges. Aliens take long, high steps.
+      const lift = e.kind === 'saucer' ? (e.stunT > 0 ? 0.15 : 0.75 + Math.sin(time * 2.4 + e.uid) * 0.14 + wind * 0.5) : bounce * (heavy ? 0.1 : e.kind === 'alien' ? 0.75 : 0.24);
+      const shake = wind && e.kind === 'saucer' ? Math.sin(time * 55) * 0.09 * wind : 0;
       const wide = 1 / Math.sqrt(squash);
       const down = e.sink * e.sink * (3 - 2 * e.sink) * (e.height - 0.75); // the flag stays in view
-      d.position.set(e.x, 0.12 + bounce * (heavy ? 0.1 : 0.24) - down, e.z);
-      d.rotation.set(e.kind === 'runner' ? 0.1 : 0, e.yaw, Math.sin(e.hop) * (heavy ? 0.045 : 0.13));
+      d.position.set(e.x + shake, 0.12 + lift - down, e.z);
+      d.rotation.set(e.kind === 'runner' ? 0.1 : 0, e.yaw, e.kind === 'saucer' ? (e.stunT > 0 ? 0.22 : Math.sin(time * 1.7) * 0.06) : Math.sin(e.hop) * (heavy ? 0.045 : 0.13));
       d.scale.set(grow * wide, grow * squash, grow * wide);
       d.updateMatrix();
       if (e.frozenT > 0) color.setRGB(0.55, 1.05, 1.9);
@@ -290,13 +375,18 @@ export class Enemies {
       const key = this.key[e.kind];
       if (key) {
         k.position.set(...this.keyAt[e.kind]);
-        k.rotation.z = held ? 0 : time * 5;
+        k.rotation.set(this.flat[e.kind] ? -Math.PI / 2 : 0, 0, held ? 0 : time * (5 + wind * 20));
         k.updateMatrix();
         k.matrixWorld.multiplyMatrices(d.matrix, k.matrix);
         key.setMatrixAt(i, k.matrixWorld);
         key.setColorAt(i, color);
       }
-      const top = e.height + 0.45 - down;
+      if (wind && e.kind === 'saucer') for (let s = 0; s < 6; s++) {
+        const a = time * 9 + s * 1.05;
+        const r = 2.3 * (1 - wind) + 0.5;
+        particles.mark(e.x + Math.cos(a) * r, 1 + wind * 0.8, e.z + Math.sin(a) * r, 0.5, a, CELL.spark, 0x7fffe4);
+      }
+      const top = e.height + 0.45 - down + (e.kind === 'saucer' ? lift : 0);
       if (e.boss) particles.bar(e.x, top + 0.45, e.z, 3, 0.32, Math.max(0, e.hp / e.maxHp), 0xff6b6b);
       else if (e.showBar > 0) particles.bar(e.x, top, e.z, 0.5 + e.radius, 0.12, Math.max(0, e.hp / e.maxHp), 0x3fbf7f);
       if (e.stunT > 0 && e.frozenT <= 0) for (let s = 0; s < 3; s++) {

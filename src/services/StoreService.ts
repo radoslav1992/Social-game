@@ -1,6 +1,6 @@
-import type { HeroId, PowerupId, SkinId } from '../game/config';
+import type { HeroId, PowerupId, SkinId, TowerKind } from '../game/config';
 import { api, RequestError } from './api';
-import { HERO_PRICES, POWERUPS, SKINS, type DiamondPack } from './catalog';
+import { HERO_PRICES, POWERUPS, SKINS, TOWER_PRICES, type DiamondPack } from './catalog';
 import type { Session } from './Session';
 import type { PlayerState } from './types';
 
@@ -40,6 +40,7 @@ export class StoreService {
 
   /** Each buy resolves to false when the player cannot afford it, and throws if the server fails. */
   buyHero(id: HeroId): Promise<boolean> { return this.buy({ kind: 'hero', id }, HERO_PRICES[id]); }
+  buyTower(id: TowerKind): Promise<boolean> { return this.buy({ kind: 'tower', id }, TOWER_PRICES[id]); }
   buySkin(id: SkinId): Promise<boolean> { return this.buy({ kind: 'skin', id }, SKINS[id].price); }
   buyPowerup(id: PowerupId): Promise<boolean> { return this.buy({ kind: 'powerup', id, have: this.session.profile.powerups[id] }, POWERUPS[id].price); }
 

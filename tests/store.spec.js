@@ -1,6 +1,6 @@
 import { expect, mailTo, newEmail, ready, test } from './helpers.js';
 
-test('buying packs, heroes and skins', async ({ page, open }) => {
+test('buying packs, heroes, skins and towers', async ({ page, open }) => {
   await open();
   await page.click('[data-id=snowbot]');
   await page.click('[data-go=unlock]'); // too few diamonds, so this opens the packs
@@ -15,9 +15,33 @@ test('buying packs, heroes and skins', async ({ page, open }) => {
   await page.waitForFunction(() => session.profile.skin === 'candy');
   await page.click('[data-do=use-skin][data-id=classic]');
   await page.waitForFunction(() => session.profile.skin === 'classic' && !session.waiting);
+  await page.click('[data-tab=towers]');
+  await page.click('[data-do=tower][data-id=top]');
+  await expect(page.locator('dialog[open]')).toContainText('Yours to build in any battle');
+  await page.waitForFunction(() => session.profile.diamonds === 830 && !session.waiting);
   await page.reload();
   await ready(page);
-  expect(await page.evaluate(() => [session.profile.diamonds, session.profile.hero, session.profile.skins])).toEqual([1010, 'sparky', ['classic', 'candy']]);
+  expect(await page.evaluate(() => [session.profile.diamonds, session.profile.hero, session.profile.skins])).toEqual([830, 'sparky', ['classic', 'candy']]);
+
+  // Only the towers they own are on offer, and one bought in the middle of a battle joins them at once.
+  await page.click('[data-go=play]');
+  await page.waitForFunction(() => game.rig.blend === 1);
+  await page.evaluate(() => { game.waves.held = true; game.gold = 500; });
+  const tap = async (i) => { const { x, y } = await page.evaluate((i) => game.padScreen(i), i); await page.mouse.click(x, y); };
+  await tap(6);
+  await expect(page.locator('.radial-item')).toHaveCount(5);
+  await page.click('[aria-label^="Build Top Spinner"]');
+  expect(await page.evaluate(() => game.towers.at(6).kind)).toBe('top');
+  await page.click('[data-act=pause]');
+  await page.click('[data-a=shop]');
+  await page.click('[data-tab=towers]');
+  await page.click('[data-do=tower][data-id=music]');
+  await page.waitForFunction(() => session.profile.towers.includes('music'));
+  await page.keyboard.press('Escape');
+  await page.click('[data-a=resume]');
+  await tap(5);
+  await page.click('[aria-label^="Build Music Box"]');
+  await page.waitForFunction(() => game.towers.at(6).tempo > 0);
 });
 
 test('with packs off, the store explains how to earn diamonds', async ({ page, open }) => {

@@ -2,8 +2,10 @@ import * as THREE from 'three';
 import { CHROME, CLOTH, GLOSS, GLOW, MATTE, METAL, PAINT, SATIN, Toy } from './Toy';
 import { PALETTE as P, type HeroId } from '../game/config';
 
-/** Forward is +z. `weapon` pivots at the shoulder; `spinner` turns about y. */
-export interface HeroModel { group: THREE.Group; body: THREE.Mesh; weapon: THREE.Mesh; spinner: THREE.Mesh | null }
+/** How a hero attacks: swinging an arm, kicking back a gun, or lunging with the whole head. */
+export type Pose = 'swing' | 'recoil' | 'bite';
+/** Forward is +z. `weapon` pivots at the shoulder, or the neck, and `rest` is where; `spinner` turns about y. */
+export interface HeroModel { group: THREE.Group; body: THREE.Mesh; weapon: THREE.Mesh; spinner: THREE.Mesh | null; pose: Pose; rest: THREE.Vector3 }
 
 const SKIN = 0xf2c49c;
 const STEEL = 0xc9d0da;
@@ -71,7 +73,7 @@ function captain(): HeroModel {
     .plate([[-0.1, 0], [0.1, 0], [0.115, 0.92], [0, 1.16], [-0.115, 0.92]], 0.025, 0xf0f4f8, { p: [0, 0.22, 0], f: CHROME }, 0.03)
     .box(0.035, 0.72, 0.1, 0xaeb7c2, { p: [0, 0.62, 0], f: METAL }, 0.012);
   for (const s of [-1, 1]) weapon.ball(0.055, P.brass, { p: [s * 0.25, 0.2, 0], f: METAL }, 10);
-  return assemble(body, weapon, [-0.55, 0.72, 0.18], null);
+  return assemble(body, weapon, [-0.55, 0.72, 0.18], 'swing');
 }
 
 function snowbot(): HeroModel {
@@ -104,7 +106,7 @@ function snowbot(): HeroModel {
     .ring(0.17, 0.035, ice, { p: [0, 0, 0.42], f: GLOW }, 18);
   const spin = new Toy().ball(0.11, STEEL, { f: METAL }, 14);
   spin.around(3, (a) => spin.box(0.52, 0.03, 0.15, trim, { p: [Math.cos(a) * 0.32, 0, -Math.sin(a) * 0.32], r: [0.3, a, 0], f: GLOSS }, 0.014));
-  return assemble(body, weapon, [-0.58, 0.72, 0.12], { toy: spin, p: [0, 2.24, 0] });
+  return assemble(body, weapon, [-0.58, 0.72, 0.12], 'recoil', { toy: spin, p: [0, 2.24, 0] });
 }
 
 function sparky(): HeroModel {
@@ -135,15 +137,107 @@ function sparky(): HeroModel {
     .box(0.11, 0.66, 0.07, STEEL, { p: [0, 0.72, 0], f: METAL }, 0.025)
     .plate([[-0.16, 0], [0.16, 0], [0.31, 0.22], [0.3, 0.56], [0.17, 0.62], [0.15, 0.3], [-0.15, 0.3], [-0.17, 0.62], [-0.3, 0.56], [-0.31, 0.22]], 0.1, STEEL, { p: [0, 0.98, 0], f: METAL }, 0.03)
     .ball(0.13, 0x6ff3ff, { p: [0, 1.44, 0], f: GLOW }, 16);
-  return assemble(body, weapon, [-0.54, 0.66, 0.16], null);
+  return assemble(body, weapon, [-0.54, 0.66, 0.16], 'swing');
 }
 
-function assemble(body: Toy, weapon: Toy, at: [number, number, number], spin: { toy: Toy; p: [number, number, number] } | null): HeroModel {
+/** A clockwork dinosaur in enamelled green, with a neckerchief so nobody takes it for one of the enemy. */
+function rex(): HeroModel {
+  const [green, dark, belly, bone] = [0x58a843, 0x3d7d31, 0xeadfae, 0xfff6df];
+  const body = new Toy()
+    .ball(0.52, green, { p: [0, 0.86, -0.02], s: [0.94, 1.08, 1], f: GLOSS }, 28)
+    .ball(0.44, belly, { p: [0, 0.8, 0.15], s: [0.8, 1.02, 0.94], f: SATIN }, 24)
+    .ball(0.36, green, { p: [0, 1.26, 0.1], s: [1, 1.1, 1], f: GLOSS }, 22);
+  for (let i = 0; i < 3; i++) body.ring(0.36 - i * 0.03, 0.012, 0xcdbd86, { p: [0, 0.62 + i * 0.16, 0.17 + i * 0.012], s: [0.8, 1, 1], r: [Math.PI / 2 - 0.2, 0, 0], f: SATIN }, 26);
+  for (let i = 0; i < 8; i++) body.ball(0.33 - i * 0.036, i % 2 ? dark : green, { p: [0, 0.6 - i * 0.05 + i * i * 0.016, -0.42 - i * 0.15], f: GLOSS }, 16);
+  // Plates down the spine and along the tail.
+  const spine: [number, number, number][] = [[1.52, -0.22, 0.19], [1.26, -0.49, 0.23], [0.96, -0.62, 0.2], [0.79, -0.86, 0.15], [0.66, -1.1, 0.12]];
+  spine.forEach(([y, z, r], i) => body.add(new THREE.ConeGeometry(r, r * 1.7, 4), P.yellow, { p: [0, y, z], r: [-0.95 + i * 0.12, 0, 0], s: [0.32, 1, 1], f: GLOSS }));
+  for (const s of [-1, 1]) {
+    body.ball(0.28, green, { p: [s * 0.33, 0.52, -0.02], s: [0.76, 1.15, 1.05], f: GLOSS }, 18)
+      .puck(0.1, 0.05, P.brass, { p: [s * 0.55, 0.56, -0.02], r: [0, 0, Math.PI / 2], f: METAL }, 14)
+      .cyl(0.12, 0.13, 0.24, dark, { p: [s * 0.33, 0.2, 0], f: GLOSS }, 14)
+      .box(0.31, 0.15, 0.5, green, { p: [s * 0.33, 0.08, 0.12], f: GLOSS }, 0.07);
+    for (const o of [-0.1, 0, 0.1]) body.cone(0.042, 0.13, bone, { p: [s * 0.33 + o, 0.06, 0.41], r: [Math.PI / 2, 0, 0], f: SATIN }, 8);
+    // Very small arms.
+    body.pill(0.07, 0.17, green, { p: [s * 0.4, 1.02, 0.4], r: [1.05, 0, s * 0.25], f: GLOSS })
+      .ball(0.075, dark, { p: [s * 0.37, 0.98, 0.53], f: GLOSS }, 10);
+    for (const o of [-0.03, 0.03]) body.cone(0.022, 0.08, bone, { p: [s * 0.37 + o, 0.94, 0.59], r: [2.1, 0, 0], f: SATIN }, 6);
+  }
+  body.ring(0.36, 0.075, 0xd0423a, { p: [0, 1.24, 0.11], r: [Math.PI / 2 + 0.22, 0, 0], f: CLOTH }, 26)
+    .plate([[-0.27, 0.05], [0.27, 0.05], [0.02, -0.34], [-0.02, -0.34]], 0.03, 0xd0423a, { p: [0, 1.17, 0.5], r: [-0.18, 0, 0], f: CLOTH }, 0.02)
+    .ball(0.09, 0xd0423a, { p: [0.05, 1.27, -0.27], f: CLOTH }, 10);
+  // The head is the weapon. It pivots at the neck.
+  const head = new Toy()
+    .ball(0.44, green, { p: [0, 0.32, 0.08], s: [1, 0.92, 1], f: GLOSS }, 26)
+    .box(0.62, 0.36, 0.66, green, { p: [0, 0.27, 0.5], f: GLOSS }, 0.16, 4)
+    .box(0.54, 0.1, 0.6, 0x7d2430, { p: [0, 0.07, 0.42], r: [0.12, 0, 0], f: MATTE }, 0.04)
+    .box(0.56, 0.14, 0.64, dark, { p: [0, -0.04, 0.4], r: [0.16, 0, 0], f: GLOSS }, 0.06, 3)
+    .box(0.24, 0.05, 0.4, 0xe88a8a, { p: [0, 0.06, 0.44], r: [0.14, 0, 0], f: SATIN }, 0.02);
+  for (const s of [-1, 1]) {
+    for (let i = 0; i < 5; i++) head.cone(0.045, 0.12, bone, { p: [s * 0.27, 0.08, 0.3 + i * 0.12], r: [Math.PI, 0, 0], f: GLOSS }, 8);
+    for (let i = 0; i < 4; i++) head.cone(0.035, 0.09, bone, { p: [s * 0.24, 0.06 - i * 0.012, 0.34 + i * 0.11], f: GLOSS }, 8);
+    head.ball(0.035, dark, { p: [s * 0.12, 0.38, 0.81], f: MATTE }, 8)
+      .ball(0.15, bone, { p: [s * 0.24, 0.55, 0.3], f: GLOSS }, 16)
+      .ball(0.085, 0x1d1b26, { p: [s * 0.27, 0.57, 0.4], f: GLOSS }, 14)
+      .ball(0.03, 0xffffff, { p: [s * 0.27 + 0.03, 0.61, 0.47], f: GLOW }, 8)
+      .box(0.24, 0.07, 0.17, dark, { p: [s * 0.25, 0.7, 0.33], r: [0.15, 0, s * -0.3], f: GLOSS }, 0.03);
+  }
+  for (const x of [-0.16, 0, 0.16]) head.cone(0.045, 0.12, bone, { p: [x, 0.08, 0.8], r: [Math.PI, 0, 0], f: GLOSS }, 8);
+  head.add(new THREE.ConeGeometry(0.2, 0.34, 4), P.yellow, { p: [0, 0.78, -0.12], r: [-0.55, 0, 0], s: [0.32, 1, 1], f: GLOSS });
+  const key = new Toy().cyl(0.045, 0.045, 0.42, P.steel, { p: [0, -0.08, 0], f: METAL }, 10);
+  for (const s of [-1, 1]) key.ring(0.15, 0.045, P.brass, { p: [s * 0.18, 0.2, 0], f: METAL }, 18);
+  return assemble(body, head, [0, 1.36, 0.12], 'bite', { toy: key, p: [0, 1.42, -0.5] });
+}
+
+/** An astronaut in a launch suit, with a rocket pack and a ray gun off the cover of an old comic. */
+function cosmo(): HeroModel {
+  const [suit, white, skin, teal] = [0xf0752b, 0xf3f1ea, 0x8f5a3a, 0x2fa8a0];
+  const body = boots(new Toy(), 0xe8e4da)
+    .turn([[0, 0.24], [0.42, 0.24], [0.45, 0.3], [0.41, 0.48], [0.4, 0.7], [0.32, 0.88], [0, 0.9]], suit, { f: CLOTH }, 26)
+    .turn([[0.36, 0.38], [0.45, 0.38], [0.46, 0.41], [0.45, 0.47], [0.36, 0.48]], white, { f: SATIN }, 26)
+    .turn([[0.3, 0.84], [0.4, 0.84], [0.43, 0.88], [0.43, 0.94], [0.39, 0.98], [0.3, 0.98]], STEEL, { f: METAL }, 30)
+    // Controls on the chest.
+    .box(0.36, 0.24, 0.1, white, { p: [0, 0.68, 0.39], r: [-0.12, 0, 0], f: GLOSS }, 0.04)
+    .ball(0.035, 0xff5a4a, { p: [-0.1, 0.72, 0.45], f: GLOW }, 8).ball(0.035, 0xffd34d, { p: [0, 0.72, 0.45], f: GLOW }, 8).ball(0.035, 0x6ff3ff, { p: [0.1, 0.72, 0.45], f: GLOW }, 8)
+    .box(0.24, 0.035, 0.03, 0x4a5260, { p: [0, 0.64, 0.45], f: MATTE }, 0.01)
+    // The face looks out of an open helmet.
+    .ball(0.47, skin, { p: [0, 1.36, 0.08], f: SATIN }, 26)
+    .ball(0.07, 0x7d4a2e, { p: [0, 1.26, 0.55], f: SATIN }, 12)
+    .ball(0.61, white, { p: [0, 1.4, -0.14], f: GLOSS }, 32)
+    .ring(0.5, 0.125, white, { p: [0, 1.38, 0.19], f: GLOSS }, 36)
+    .ring(0.43, 0.035, P.brass, { p: [0, 1.38, 0.3], f: METAL }, 34)
+    // Visor, pushed up out of the way.
+    .add(new THREE.SphereGeometry(0.66, 26, 10, 0, Math.PI * 2, 0, 0.95), 0xe9ae35, { p: [0, 1.42, -0.04], r: [0.5, 0, 0], f: [0.08, 0.95, 0, 0] })
+    .box(0.13, 0.05, 0.9, suit, { p: [0, 2.05, -0.2], r: [-0.18, 0, 0], f: GLOSS }, 0.02)
+    // Rocket pack.
+    .box(0.56, 0.56, 0.26, white, { p: [0, 0.74, -0.46], f: GLOSS }, 0.09, 3);
+  for (let i = 0; i < 9; i++) body.ball(0.1, 0x2a1a14, { p: [-0.32 + i * 0.08, 1.7 - Math.abs(i - 4) * 0.035, 0.38 - Math.abs(i - 4) * 0.02], f: CLOTH }, 9);
+  for (const s of [-1, 1]) {
+    body.turn([[0, -0.32], [0.1, -0.32], [0.16, -0.24], [0.16, 0.2], [0.1, 0.36], [0, 0.42]], teal, { p: [s * 0.2, 0.78, -0.62], f: GLOSS }, 18)
+      .turn([[0.06, 0.1], [0.15, -0.04], [0.13, -0.05], [0.05, 0.06]], P.brass, { p: [s * 0.2, 0.42, -0.62], f: METAL }, 16)
+      .puck(0.15, 0.12, teal, { p: [s * 0.62, 1.4, -0.08], r: [0, 0, Math.PI / 2], f: GLOSS }, 20)
+      .ball(0.17, suit, { p: [s * 0.4, 0.78, 0.02], f: CLOTH }, 14);
+  }
+  body.pill(0.1, 0.16, suit, { p: [0.52, 0.64, 0.1], r: [0.5, 0, 0.35], f: CLOTH }).ball(0.13, white, { p: [0.57, 0.52, 0.2], f: SATIN }, 14);
+  eyes(body, 1.36, 0.5, 0.17, 0.075);
+  const gun = new Toy()
+    .ball(0.14, white, { f: SATIN }, 14)
+    .box(0.09, 0.24, 0.12, 0x3a3f4c, { p: [0, -0.02, 0.02], r: [0.3, 0, 0], f: SATIN }, 0.03)
+    .turn([[0, -0.16], [0.09, -0.14], [0.16, 0], [0.17, 0.14], [0.12, 0.28], [0.06, 0.34], [0.05, 0.58], [0, 0.58]], teal, { p: [0, 0.15, 0.1], r: [Math.PI / 2, 0, 0], f: GLOSS }, 22)
+    .add(new THREE.ConeGeometry(0.15, 0.26, 4), suit, { p: [0, 0.34, 0.02], r: [-0.7, 0, 0], s: [0.22, 1, 1], f: GLOSS });
+  for (const [z, r] of [[0.46, 0.12], [0.55, 0.1], [0.64, 0.08]]) gun.ring(r, 0.018, P.brass, { p: [0, 0.15, z], f: METAL }, 18);
+  gun.ball(0.075, 0xff7fdc, { p: [0, 0.15, 0.72], f: GLOW }, 14);
+  const radar = new Toy().cyl(0.02, 0.02, 0.22, STEEL, { p: [0, -0.1, 0], f: METAL }, 8)
+    .turn([[0, 0], [0.05, 0.005], [0.12, 0.05], [0.14, 0.085], [0.11, 0.05], [0, 0.02]], white, { p: [0, 0.03, 0], r: [1.1, 0, 0], f: GLOSS }, 18).ball(0.03, 0xff5a4a, { p: [0, 0.06, 0.1], f: GLOW }, 8);
+  return assemble(body, gun, [-0.58, 0.7, 0.16], 'recoil', { toy: radar, p: [0.34, 2.06, -0.2] });
+}
+
+function assemble(body: Toy, weapon: Toy, at: [number, number, number], pose: Pose, spin: { toy: Toy; p: [number, number, number] } | null = null): HeroModel {
   const group = new THREE.Group();
   const b = body.mesh();
   const w = weapon.mesh();
   w.position.set(...at);
-  w.receiveShadow = false; // too thin: its own shadow would leave teeth along the edge
+  w.receiveShadow = pose === 'bite'; // the rest are too thin: their own shadow would leave teeth along the edge
   b.add(w);
   let spinner: THREE.Mesh | null = null;
   if (spin) {
@@ -152,10 +246,10 @@ function assemble(body: Toy, weapon: Toy, at: [number, number, number], spin: { 
     b.add(spinner);
   }
   group.add(b);
-  return { group, body: b, weapon: w, spinner };
+  return { group, body: b, weapon: w, spinner, pose, rest: w.position.clone() };
 }
 
-const BUILD: Record<HeroId, () => HeroModel> = { captain, snowbot, sparky };
+const BUILD: Record<HeroId, () => HeroModel> = { captain, snowbot, sparky, rex, cosmo };
 const cache = new Map<HeroId, HeroModel>();
 export function heroModel(id: HeroId): HeroModel {
   let model = cache.get(id);

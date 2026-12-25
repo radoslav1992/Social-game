@@ -1,9 +1,9 @@
-import type * as THREE from 'three';
-import { CLOTH, GLOSS, GLOW, MATTE, METAL, PAINT, SATIN, STONE, Toy, WOOD } from './Toy';
+import * as THREE from 'three';
+import { CLOTH, GLOSS, GLOW, MATTE, METAL, PAINT, SATIN, STONE, Toy, WOOD, type Finish } from './Toy';
 import { PALETTE as P, type EnemyKind } from '../game/config';
 
-/** `key` is a wind-up key drawn as a second instanced mesh, spinning about its local z. */
-export interface EnemyGeo { body: THREE.BufferGeometry; key: THREE.BufferGeometry | null; keyAt: [number, number, number] }
+/** `key` is a wind-up key drawn as a second instanced mesh, spinning about its local z. `flat` lays it down, so that it turns like a wheel. */
+export interface EnemyGeo { body: THREE.BufferGeometry; key: THREE.BufferGeometry | null; keyAt: [number, number, number]; flat?: boolean }
 
 const DARK = 0x1d1b26;
 
@@ -158,4 +158,89 @@ function crab(): EnemyGeo {
   return { body: t.geometry(), key: windKey(1.7), keyAt: [0, 0.78, -0.95] };
 }
 
-export const ENEMY_GEO: Record<EnemyKind, () => EnemyGeo> = { grunt, runner, tank, swarm, boss, crab };
+const SNOW: Finish = [0.9, 0, 0.04, 3];
+/** A snowball that grew legs and found a hat. */
+function snowling(): EnemyGeo {
+  const wool = 0x1f8a96;
+  const t = new Toy()
+    .ball(0.34, 0xeaf4fb, { p: [0, 0.38, 0], f: SNOW }, 18)
+    .dome(0.315, wool, { p: [0, 0.47, -0.03], s: [1, 1.05, 1], r: [-0.12, 0, 0], f: CLOTH }, 16)
+    .ring(0.31, 0.055, 0xe9563f, { p: [0, 0.48, -0.02], r: [Math.PI / 2 - 0.12, 0, 0], f: CLOTH }, 20)
+    .ball(0.1, 0xe9563f, { p: [0, 0.84, -0.07], f: CLOTH }, 9)
+    .cone(0.045, 0.2, 0xf08a2e, { p: [0, 0.36, 0.41], r: [Math.PI / 2, 0, 0], f: SATIN }, 8);
+  for (const s of [-1, 1]) {
+    t.ball(0.11, 0x3b2a22, { p: [s * 0.15, 0.08, 0.05], s: [1, 0.7, 1.4], f: SATIN }, 10)
+      .ball(0.05, DARK, { p: [s * 0.12, 0.42, 0.29], f: GLOSS }, 8)
+      .box(0.12, 0.03, 0.03, DARK, { p: [s * 0.13, 0.5, 0.3], r: [0, 0, s * 0.45], f: SATIN }, 0.01, 1)
+      .cyl(0.018, 0.012, 0.26, 0x6b4a30, { p: [s * 0.4, 0.44, 0.03], r: [0, 0, s * -1.1], f: WOOD }, 5);
+  }
+  return { body: t.geometry(0.15), key: null, keyAt: [0, 0, 0] };
+}
+/** One-eyed visitor in soft vinyl, wound up like the rest of them. */
+function alien(): EnemyGeo {
+  const [skin, dark, suit] = [0x7cc84a, 0x4f9430, 0x6a55c8];
+  const t = new Toy()
+    .turn([[0, 0.1], [0.3, 0.1], [0.36, 0.18], [0.33, 0.42], [0.2, 0.6], [0, 0.62]], suit, { f: SATIN }, 18)
+    .ring(0.23, 0.05, P.steel, { p: [0, 0.6, 0], r: [Math.PI / 2, 0, 0], f: METAL }, 20)
+    .ball(0.44, skin, { p: [0, 0.95, 0], s: [1.12, 0.88, 1], f: SATIN }, 22)
+    .ball(0.24, 0xfaf7f0, { p: [0, 1.0, 0.34], s: [1, 1, 0.6], f: GLOSS }, 18)
+    .ball(0.12, 0x5a2fa0, { p: [0, 0.98, 0.45], s: [1, 1, 0.6], f: GLOSS }, 14)
+    .ball(0.06, DARK, { p: [0, 0.98, 0.51], f: GLOSS }, 10)
+    .ball(0.03, 0xffffff, { p: [0.06, 1.05, 0.53], f: GLOW }, 6)
+    .box(0.42, 0.08, 0.14, dark, { p: [0, 1.19, 0.36], r: [0.2, 0, 0], f: SATIN }, 0.04)
+    .box(0.22, 0.05, 0.08, DARK, { p: [0, 0.72, 0.38], f: MATTE }, 0.02);
+  for (const s of [-1, 1]) {
+    t.ball(0.14, dark, { p: [s * 0.17, 0.08, 0.07], s: [1, 0.6, 1.4], f: SATIN }, 10)
+      .ball(0.09, skin, { p: [s * 0.36, 0.38, 0.1], s: [0.8, 1.3, 1], f: SATIN }, 10)
+      .cyl(0.022, 0.03, 0.32, dark, { p: [s * 0.24, 1.38, 0], r: [0, 0, s * -0.42], f: SATIN }, 8)
+      .ball(0.08, 0xffe066, { p: [s * 0.31, 1.55, 0], f: GLOW }, 10);
+  }
+  return { body: t.geometry(), key: windKey(0.8), keyAt: [0, 0.4, -0.36] };
+}
+/** Three great snowballs in a stolen top hat. */
+function snowman(): EnemyGeo {
+  const t = new Toy()
+    .ball(1.18, 0xe6f1f9, { p: [0, 0.98, 0], s: [1.04, 0.9, 1], f: SNOW }, 32)
+    .ball(0.86, 0xeef6fb, { p: [0, 2.08, 0.02], s: [1.04, 0.92, 1], f: SNOW }, 28)
+    .ball(0.64, 0xf4f9fc, { p: [0, 2.96, 0.06], f: SNOW }, 26)
+    .cone(0.12, 0.66, 0xf08a2e, { p: [0, 2.94, 0.92], r: [Math.PI / 2, 0, 0], f: SATIN }, 12)
+    .turn([[0, 0], [0.8, 0], [0.84, 0.03], [0.8, 0.08], [0.52, 0.1], [0.5, 0.16], [0.54, 0.78], [0.5, 0.82], [0, 0.82]], 0x2b2733, { p: [0.04, 3.4, 0.0], r: [-0.1, 0, -0.1], f: SATIN }, 30)
+    .turn([[0.51, 0.12], [0.545, 0.13], [0.55, 0.28], [0.51, 0.29]], 0xd0423a, { p: [0.04, 3.4, 0.0], r: [-0.1, 0, -0.1], f: CLOTH }, 30);
+  for (let i = 0; i < 3; i++) t.ring(0.62 - i * 0.02, 0.1, i === 1 ? P.cream : 0xd0423a, { p: [0, 2.5 + i * 0.09, 0.05], r: [Math.PI / 2 + 0.06, 0, 0], f: CLOTH }, 28);
+  t.box(0.28, 0.78, 0.1, 0xd0423a, { p: [0.36, 2.12, 0.86], r: [-0.12, 0, 0.12], f: CLOTH }, 0.04).box(0.26, 0.1, 0.11, P.cream, { p: [0.4, 1.82, 0.9], r: [-0.12, 0, 0.12], f: CLOTH }, 0.03);
+  for (const [y, z] of [[2.3, 0.82], [1.95, 0.88], [1.3, 1.13], [0.92, 1.19]]) t.add(new THREE.IcosahedronGeometry(0.1, 0), DARK, { p: [-0.05, y, z], f: SATIN });
+  // A crooked coal grin.
+  for (let i = -3; i <= 3; i++) t.add(new THREE.IcosahedronGeometry(0.055, 0), DARK, { p: [i * 0.095, 2.7 + i * i * 0.012 + i * 0.012, 0.64 - Math.abs(i) * 0.025], f: SATIN });
+  for (const s of [-1, 1]) {
+    t.cyl(0.07, 0.045, 1.1, 0x6b4a30, { p: [s * 1.22, 2.3, 0.18], r: [0.2, 0, s * -1.05], f: WOOD }, 8);
+    for (const a of [-0.5, 0.1, 0.65]) t.cyl(0.035, 0.02, 0.36, 0x6b4a30, { p: [s * (1.78 + Math.cos(a) * 0.1), 2.6 + Math.sin(a) * 0.16, 0.28], r: [0.2, 0, s * (a - 1.2)], f: WOOD }, 6);
+    t.puck(0.24, 0.12, 0x6b4a30, { p: [s * 0.62, 0.08, 0.5], f: WOOD }, 14);
+  }
+  face(t, 3.08, 0.58, 0.24, 0.15);
+  return { body: t.geometry(), key: windKey(2), keyAt: [0, 1.2, -1.12] };
+}
+/** Tin saucer with its pilot sitting up in the cockpit. The ring of lamps is the part that spins. */
+function saucer(): EnemyGeo {
+  const [hull, dark, skin] = [0x8fb8c4, 0x4d6f86, 0x7cc84a];
+  const lacquer: Finish = [0.22, 0.6, 0, 2];
+  const t = new Toy()
+    .turn([[0, 0.1], [0.5, 0.12], [0.62, 0.22], [1.2, 0.42], [1.72, 0.66], [1.78, 0.74], [1.72, 0.82], [1.1, 1.04], [0.86, 1.12], [0, 1.14]], hull, { f: lacquer }, 40)
+    .turn([[0, 0], [0.42, 0], [0.5, 0.06], [0.42, 0.12], [0, 0.12]], 0x7fffe4, { p: [0, 0.03, 0], f: GLOW }, 26)
+    .turn([[0.8, 1.06], [0.9, 1.08], [0.92, 1.2], [0.84, 1.26], [0.78, 1.2]], P.brass, { f: METAL }, 34)
+    // The pilot.
+    .turn([[0, 0], [0.36, 0], [0.34, 0.2], [0.2, 0.4], [0, 0.42]], 0x6a2f8f, { p: [0, 1.1, 0], f: CLOTH }, 18)
+    .ball(0.56, skin, { p: [0, 1.88, 0.02], s: [1.12, 0.9, 1], f: SATIN }, 26)
+    .box(0.34, 0.08, 0.1, DARK, { p: [0, 1.56, 0.47], f: MATTE }, 0.03)
+    // Windscreen frame.
+    .ring(0.72, 0.035, P.steel, { p: [0, 1.22, 0.28], r: [-0.62, 0, 0], f: METAL }, 30);
+  t.around(8, (a) => t.box(0.05, 0.03, 0.8, dark, { p: [Math.sin(a) * 1.28, 0.99, Math.cos(a) * 1.28], r: [0.34, a, 0], f: lacquer }, 0.012));
+  t.around(3, (a) => t.cyl(0.05, 0.09, 0.36, dark, { p: [Math.sin(a) * 0.86, 0.2, Math.cos(a) * 0.86], r: [Math.cos(a) * -0.3, 0, Math.sin(a) * 0.3], f: lacquer }, 10)
+    .ball(0.12, P.brass, { p: [Math.sin(a) * 0.9, 0.05, Math.cos(a) * 0.9], s: [1, 0.6, 1], f: METAL }, 12), 0.5);
+  for (const s of [-1, 1]) t.cyl(0.03, 0.045, 0.5, 0x4f9430, { p: [s * 0.32, 2.42, 0], r: [0, 0, s * -0.4], f: SATIN }, 8).ball(0.12, 0xff7fdc, { p: [s * 0.42, 2.68, 0], f: GLOW }, 12);
+  face(t, 1.95, 0.5, 0.24, 0.18);
+  const lamps = new Toy();
+  lamps.around(12, (a, i) => lamps.ball(0.13, i % 2 ? 0xffd34d : 0xff5fa8, { p: [Math.cos(a) * 1.6, Math.sin(a) * 1.6, 0], s: [1, 1, 0.8], f: GLOW }, 10));
+  return { body: t.geometry(), key: lamps.geometry(0), keyAt: [0, 0.86, 0], flat: true };
+}
+
+export const ENEMY_GEO: Record<EnemyKind, () => EnemyGeo> = { grunt, runner, tank, swarm, snowling, alien, boss, crab, snowman, saucer };

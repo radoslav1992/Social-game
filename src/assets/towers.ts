@@ -145,7 +145,96 @@ function tesla(s: Skin, tier: number): Geo {
   return { base: base.geometry(), head: head.geometry(0), headY: y + 0.84, muzzle: 0 };
 }
 
-const BUILD: Record<TowerKind, (s: Skin, tier: number) => Geo> = { crossbow, cannon, freeze, tesla };
+/** The outline of a spinning top, standing on its point. */
+const TOP: [number, number][] = [[0, 0], [0.05, 0.04], [0.1, 0.2], [0.42, 0.42], [0.47, 0.52], [0.42, 0.62], [0.16, 0.72], [0.07, 0.76], [0.06, 1.02], [0.11, 1.06], [0, 1.12]];
+
+/** A launching ramp with a top held ready in its cradle. */
+function top(s: Skin, tier: number): Geo {
+  const base = new Toy();
+  const y = plinth(base, s, tier, [s.b, s.a, s.c]);
+  base.puck(0.7, 0.16, s.wood, { p: [0, y + 0.06, 0], f: s.timber }, 26);
+  const k = 0.92 + tier * 0.12;
+  const head = new Toy()
+    .box(0.98, 0.14, 1.5, s.wood, { p: [0, 0.16, 0.08], r: [0.13, 0, 0], f: s.timber }, 0.04)
+    .box(0.4, 0.03, 1.44, s.trim, { p: [0, 0.24, 0.1], r: [0.13, 0, 0], f: s.fin }, 0.012);
+  const spin = (x: number, py: number, z: number, r: number, color: number): void => {
+    head.turn(TOP.map(([a, b]) => [a * r, b * r]), color, { p: [x, py, z], f: s.fin }, 26)
+      .turn([[0.44, 0.46], [0.485, 0.51], [0.485, 0.54], [0.44, 0.59]].map(([a, b]): [number, number] => [a * r, b * r]), s.metal, { p: [x, py, z], f: METAL }, 26);
+  };
+  spin(0, 0.22, 0.16, k, s.a);
+  for (const d of [-1, 1]) {
+    head.box(0.12, 0.26, 1.5, s.c, { p: [d * 0.46, 0.26, 0.08], r: [0.13, 0, 0], f: s.fin }, 0.04)
+      .box(0.13, 1.02 + tier * 0.12, 0.16, s.wood, { p: [d * 0.46, 0.72, -0.4], f: s.timber }, 0.03)
+      .ball(0.1, s.metal, { p: [d * 0.46, 1.3 + tier * 0.06, -0.4], f: METAL }, 12)
+      // The arms that let go of it.
+      .box(0.08, 0.08, 0.6, s.metal, { p: [d * 0.34, 0.9 + tier * 0.05, -0.12], r: [0, d * -0.55, 0], f: METAL }, 0.03);
+  }
+  head.box(1.06, 0.13, 0.15, s.a, { p: [0, 1.18 + tier * 0.06, -0.4], f: s.fin }, 0.04)
+    .cyl(0.02, 0.02, 0.44, 0xefe3c8, { p: [0.2, 0.95, -0.52], f: CORD }, 6)
+    .ring(0.1, 0.025, s.metal, { p: [0.2, 0.68, -0.52], f: METAL }, 16);
+  if (tier >= 1) {
+    head.gear(0.24, 0.08, s.metal, { p: [0.58, 0.4, -0.2], r: [0, Math.PI / 2, 0], f: METAL });
+    for (const d of [-1, 1]) spin(d * 0.3, 0.3, -0.72, 0.42, d > 0 ? s.c : s.b);
+    head.box(1.0, 0.1, 0.4, s.wood, { p: [0, 0.27, -0.74], f: s.timber }, 0.03);
+  }
+  if (tier >= 2) {
+    head.plate([[-0.5, 0], [0.5, 0], [0.34, 0.26], [0.17, 0.12], [0, 0.4], [-0.17, 0.12], [-0.34, 0.26]], 0.08, s.metal, { p: [0, 1.36, -0.4], f: METAL }, 0.025)
+      .gem(0.12, s.c, { p: [0, 1.5, -0.33], f: GLOW });
+  }
+  return { base: base.geometry(), head: head.geometry(), headY: y + 0.14, muzzle: 0.8 };
+}
+
+/** An open music box. The dancer gets a carousel around them, then a canopy over it. */
+function music(s: Skin, tier: number): Geo {
+  const base = new Toy();
+  const y = plinth(base, s, tier, [s.c, s.b, s.a]);
+  base.box(1.3, 0.62, 1.12, s.a, { p: [0, y + 0.3, 0], f: s.fin }, 0.05)
+    .box(1.4, 0.09, 1.22, s.wood, { p: [0, y + 0.03, 0], f: s.timber }, 0.03)
+    .box(1.38, 0.08, 1.2, s.wood, { p: [0, y + 0.6, 0], f: s.timber }, 0.03)
+    .box(0.96, 0.32, 0.05, 0x2a1c14, { p: [0, y + 0.32, 0.555], f: MATTE }, 0.02)
+    // The pinned cylinder and the steel comb it plays.
+    .cyl(0.13, 0.13, 0.86, s.metal, { p: [0, y + 0.34, 0.56], r: [0, 0, Math.PI / 2], f: METAL }, 20)
+    .box(0.8, 0.03, 0.1, P.steel, { p: [0, y + 0.18, 0.62], r: [0.3, 0, 0], f: METAL }, 0.01)
+    // The lid, propped open, with a mirror inside.
+    .box(1.36, 0.08, 1.02, s.a, { p: [0, y + 1.02, -0.76], r: [-1.3, 0, 0], f: s.fin }, 0.03)
+    .box(1.1, 0.03, 0.78, 0xdfeaf2, { p: [0, y + 1.03, -0.7], r: [-1.3, 0, 0], f: [0.06, 1, 0, 0] }, 0.01)
+    .cyl(0.035, 0.035, 0.34, P.steel, { p: [0.8, y + 0.34, 0.1], r: [0, 0, Math.PI / 2], f: METAL }, 10)
+    .box(0.05, 0.3, 0.07, s.metal, { p: [0.95, y + 0.46, 0.1], f: METAL }, 0.02)
+    .cyl(0.05, 0.05, 0.18, s.b, { p: [1.03, y + 0.6, 0.1], r: [0, 0, Math.PI / 2], f: GLOSS }, 12);
+  for (let i = 0; i < 26; i++) base.ball(0.018, P.steel, { p: [-0.38 + ((i * 7) % 13) * 0.063, y + 0.34 + Math.sin(i * 2.4) * 0.12, 0.56 + Math.abs(Math.cos(i * 2.4)) * 0.13], f: METAL }, 5);
+  for (const x of [-1, 1]) for (const z of [-1, 1]) base.box(0.16, 0.16, 0.16, s.metal, { p: [x * 0.6, y + 0.08, z * 0.51], f: METAL }, 0.04);
+
+  const head = new Toy().puck(0.44 + tier * 0.03, 0.1, s.metal, { p: [0, 0.05, 0], f: METAL }, 28).puck(0.32, 0.05, s.trim, { p: [0, 0.12, 0], f: s.fin }, 24);
+  // Dancer: on one toe, arms in a ring overhead.
+  head.cyl(0.03, 0.02, 0.3, 0xf2c49c, { p: [0, 0.28, 0], f: SATIN }, 10)
+    .cyl(0.026, 0.026, 0.26, 0xf2c49c, { p: [0, 0.36, -0.1], r: [1.1, 0, 0], f: SATIN }, 8)
+    .turn([[0, 0], [0.31, 0], [0.33, 0.02], [0.2, 0.09], [0.08, 0.17], [0, 0.18]], s.b, { p: [0, 0.4, 0], f: [0.6, 0, 0.12, 3] }, 22)
+    .turn([[0, 0], [0.24, 0], [0.26, 0.02], [0.08, 0.1], [0, 0.1]], s.trim, { p: [0, 0.48, 0], f: [0.6, 0, 0.12, 3] }, 22)
+    .turn([[0.05, 0], [0.09, 0.12], [0.1, 0.2], [0.04, 0.25], [0, 0.25]], s.a, { p: [0, 0.52, 0], f: SATIN }, 16)
+    .ball(0.12, 0xf2c49c, { p: [0, 0.88, 0], f: SATIN }, 16)
+    .ball(0.125, 0x5a3420, { p: [0, 0.9, -0.025], f: SATIN }, 16)
+    .ball(0.06, 0x5a3420, { p: [0, 1.04, -0.03], f: SATIN }, 10)
+    .ring(0.17, 0.026, 0xf2c49c, { p: [0, 0.95, 0.02], r: [0.15, 0, 0], s: [1, 1.35, 1], f: SATIN }, 22);
+  if (tier >= 1) head.around(4, (a, i) => {
+    const [px, pz] = [Math.cos(a) * 0.62, Math.sin(a) * 0.62];
+    head.cyl(0.025, 0.025, 1.1 + tier * 0.18, s.metal, { p: [px, 0.6 + tier * 0.09, pz], f: METAL }, 8)
+      .ball(0.13, i % 2 ? s.a : s.b, { p: [px, 0.56 + (i % 2) * 0.22, pz], s: [0.8, 0.9, 1.2], f: GLOSS }, 14)
+      .ball(0.07, i % 2 ? s.a : s.b, { p: [px + Math.sin(a) * 0.13, 0.7 + (i % 2) * 0.22, pz - Math.cos(a) * 0.13], f: GLOSS }, 10);
+  }, Math.PI / 4).puck(0.72, 0.08, s.wood, { p: [0, 0.02, 0], f: s.timber }, 30).ring(0.62, 0.03, s.metal, { p: [0, 1.14 + tier * 0.18, 0], r: [Math.PI / 2, 0, 0], f: METAL }, 30);
+  if (tier >= 2) {
+    // Panels of the canopy, in two paints.
+    head.around(12, (a, i) => {
+      const [b, r] = [a + Math.PI / 6, 0.78];
+      const g = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(Math.sin(a) * r, 1.46, Math.cos(a) * r), new THREE.Vector3(Math.sin(b) * r, 1.46, Math.cos(b) * r), new THREE.Vector3(0, 2.02, 0)]);
+      g.computeVertexNormals();
+      head.add(g, i % 2 ? s.trim : s.a, { f: s.fin });
+      head.ball(0.05, s.metal, { p: [Math.sin(a) * r, 1.44, Math.cos(a) * r], f: METAL }, 8);
+    }).puck(0.78, 0.05, s.wood, { p: [0, 1.45, 0], f: s.timber }, 30).ball(0.1, s.b, { p: [0, 2.05, 0], f: GLOW }, 12);
+  }
+  return { base: base.geometry(), head: head.geometry(0), headY: y + 0.64, muzzle: 0 };
+}
+
+const BUILD: Record<TowerKind, (s: Skin, tier: number) => Geo> = { crossbow, cannon, freeze, tesla, top, music };
 const cache = new Map<string, Geo>();
 
 export function towerModel(kind: TowerKind, tier: number, skin: SkinId): TowerModel {

@@ -3,7 +3,7 @@ import { expect, ready, test } from './helpers.js';
 test('a locked hero can be looked at and put back', async ({ page, open }) => {
   await open();
   const shown = () => page.evaluate(() => [document.querySelector('[data-go=hero][aria-pressed=true]').dataset.id, game.hero.id, session.profile.hero]);
-  for (const id of ['snowbot', 'sparky']) {
+  for (const id of ['snowbot', 'sparky', 'rex', 'cosmo']) {
     await page.click(`[data-id=${id}]`);
     expect(await shown()).toEqual([id, id, 'captain']);
     await expect(page.locator('[data-go=play]')).toHaveCount(0);
@@ -18,18 +18,34 @@ test('a locked hero can be looked at and put back', async ({ page, open }) => {
   expect(await page.evaluate(() => [game.mode, game.hero.id])).toEqual(['battle', 'captain']);
 });
 
-test('the Sandpit and Endless are locked for a new player', async ({ page, open }) => {
+test('a locked board can be looked at but not played', async ({ page, open }) => {
   await open();
-  await expect(page.locator('[data-board=sandpit]')).toHaveCount(0);
-  await expect(page.locator('.menu-boards')).toContainText('Clear wave 5');
   await expect(page.locator('[data-go=endless]')).toHaveCount(0);
+  for (const [id, wave] of [['sandpit', 5], ['snow', 10], ['moon', 15]]) {
+    await page.click(`[data-board=${id}]`);
+    expect(await page.evaluate(() => game.map.id)).toBe(id);
+    await expect(page.locator('.menu-go')).toHaveText(`Clear wave ${wave} to open this board`);
+    await expect(page.locator('[data-go=play]')).toHaveCount(0);
+  }
+  await page.click('[data-board=garden]');
+  await page.click('[data-go=play]');
+  expect(await page.evaluate(() => [game.mode, game.map.id])).toEqual(['battle', 'garden']);
+});
+
+test('a board opens on the title screen as soon as it is earned', async ({ page, open }) => {
+  await open();
+  await page.click('[data-board=snow]');
+  await page.evaluate(() => { session.profile.highestWave = 10; session.notify(); });
+  await expect(page.locator('[data-go=play]')).toBeVisible();
+  await page.click('[data-go=play]');
+  expect(await page.evaluate(() => game.map.id)).toBe('snow');
 });
 
 const SIZES = [[320, 568], [360, 640], [375, 667], [390, 664], [412, 802], [430, 932], [768, 1024], [667, 331], [700, 360], [740, 340], [800, 380], [844, 390], [932, 430], [1024, 768], [1280, 720], [1920, 1080]];
 for (const [name, sizes] of [['upright', SIZES.filter(([w, h]) => h > w)], ['sideways', SIZES.filter(([w, h]) => w > h)]]) {
   test(`the title screen fits every ${name} screen`, async ({ page, open }) => {
     await open();
-    // The fullest it gets: a long name, plenty of diamonds, both boards open and a battle to continue.
+    // The fullest it gets: a long name, plenty of diamonds, a locked board or hero on show, or a battle to continue.
     await page.evaluate(() => {
       Object.assign(session.profile, { highestWave: 8, diamonds: 12480, stars: { garden: 3, sandpit: 1 } });
       session.user = { ...session.user, name: 'Maximilian Longname' };
@@ -38,9 +54,9 @@ for (const [name, sizes] of [['upright', SIZES.filter(([w, h]) => h > w)], ['sid
     });
     for (const [width, height] of sizes) {
       await page.setViewportSize({ width, height });
-      for (const id of ['sparky', 'captain']) {
-        await page.click(`[data-id=${id}]`);
-        await expect.poll(() => page.evaluate(misfits), { message: `${width} by ${height} with ${id}` }).toEqual([]);
+      for (const pick of ['[data-id=cosmo]', '[data-id=captain]', '[data-board=moon]', '[data-board=garden]']) {
+        await page.click(pick);
+        await expect.poll(() => page.evaluate(misfits), { message: `${width} by ${height} with ${pick}` }).toEqual([]);
       }
     }
   });
@@ -52,7 +68,7 @@ function misfits() {
   const [title, card, top] = ['.title', '.menu-card', '.menu-top'].map(one);
   const letters = Math.max(...[...document.querySelectorAll('.title i')].map((e) => box(e).right));
   const row = [...document.querySelectorAll('.menu-top .btn')].map(box);
-  const buttons = [...document.querySelectorAll('.menu-boards .btn, .menu-go .btn')];
+  const buttons = [...document.querySelectorAll('.menu-heroes .btn, .menu-boards .btn, .menu-go .btn')];
   const { spot } = game.map;
   const foot = game.rig.project(spot.x, 0, spot.z).y;
   const head = game.rig.project(spot.x, 2.3, spot.z).y;
@@ -61,7 +77,10 @@ function misfits() {
     'title leaves the screen': title.top < 0,
     'title covers the card': title.bottom > card.top + 2,
     'top row leaves the screen': row[0].left < 0 || row.at(-1).right > innerWidth,
-    'a button is too narrow': buttons.some((e) => box(e).left < card.left || box(e).right > card.right + 1 || e.scrollWidth > e.clientWidth + 1),
+    // A padlock hangs over the corner of its button on purpose.
+    'a button does not hold its words': buttons.some((e) => !e.querySelector('.absolute') && e.scrollWidth > e.clientWidth + 1),
+    'a button leaves the card': buttons.some((e) => box(e).left < card.left || box(e).right > card.right + 1),
+    'a button is too small for a thumb': buttons.some((e) => box(e).width < 44 || box(e).height < 39),
   };
   if (innerHeight > innerWidth) {
     Object.assign(problems, { 'card covers the hero': foot > card.top + 4, 'title covers the hero': head < title.bottom - 22, 'top row covers the title': title.top < top.bottom - 14 });

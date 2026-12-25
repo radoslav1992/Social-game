@@ -1,8 +1,13 @@
 import type { Engine } from '../game/Engine';
-import { CAMPAIGN_WAVES, HEROES, type PowerupId } from '../game/config';
+import { CAMPAIGN_WAVES, HEROES, type HeroId, type PowerupId } from '../game/config';
 import type { Session } from '../services/Session';
 import { $, html, onPress, setText } from './dom';
-import { icon } from './icons';
+import { icon, type IconName } from './icons';
+
+/** The pictures on each hero's Q and E buttons. */
+const SIGNS: Record<HeroId, [IconName, IconName]> = {
+  captain: ['dash', 'nova'], snowbot: ['dash', 'nova'], sparky: ['slam', 'nova'], rex: ['dash', 'roar'], cosmo: ['jet', 'well'],
+};
 
 export interface HudActions { power(id: PowerupId): void; pause(): void; mute(): void }
 
@@ -59,7 +64,6 @@ export class HUD {
     on('pause', actions.pause);
     $(this.el, '[data-act=meteor]').innerHTML = icon.meteor;
     $(this.el, '[data-act=freeze]').innerHTML = icon.freeze;
-    $(this.el, '[data-act=e]').innerHTML = icon.nova;
     this.abilities = { q: $(this.el, '[data-act=q]'), e: $(this.el, '[data-act=e]') };
     this.setMuted(engine.audio.muted);
   }
@@ -68,8 +72,8 @@ export class HUD {
     this.el.hidden = !on;
     if (!on) return;
     const def = HEROES[this.engine.hero.id];
-    this.abilities.q.innerHTML = this.engine.hero.id === 'sparky' ? icon.slam : icon.dash;
-    for (const k of ['q', 'e'] as const) {
+    for (const [i, k] of (['q', 'e'] as const).entries()) {
+      this.abilities[k].innerHTML = icon[SIGNS[this.engine.hero.id][i]];
       this.abilities[k].setAttribute('aria-label', def[k].name);
       this.abilities[k].title = def[k].name;
     }

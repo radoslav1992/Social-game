@@ -1,14 +1,21 @@
 import { BOARDS, BOARD_ORDER } from '../game/boards';
-import { DIAMONDS_FIRST_WIN, HEROES, HERO_ORDER, type HeroId, type PowerupId, type SkinId } from '../game/config';
+import { DIAMONDS_FIRST_WIN, HEROES, HERO_ORDER, TOWERS, TOWER_ORDER, type HeroId, type PowerupId, type SkinId, type TowerKind } from '../game/config';
 import type { Session } from '../services/Session';
-import { DIAMOND_PACKS, HERO_PRICES, POWERUPS, SKINS, SKIN_ORDER } from '../services/catalog';
+import { DIAMOND_PACKS, HERO_PRICES, POWERUPS, SKINS, SKIN_ORDER, TOWER_PRICES } from '../services/catalog';
 import type { CheckoutSession, StoreService } from '../services/StoreService';
 import type { AudioEngine } from '../audio/AudioEngine';
 import { $, html, Modal, setText } from './dom';
 import { icon } from './icons';
 
-export type ShopTab = 'powerups' | 'heroes' | 'skins' | 'diamonds';
-const TABS: [ShopTab, string][] = [['powerups', 'Powerups'], ['heroes', 'Heroes'], ['skins', 'Tower skins'], ['diamonds', 'Diamonds']];
+export type ShopTab = 'powerups' | 'towers' | 'heroes' | 'skins' | 'diamonds';
+const TABS: [ShopTab, string][] = [['powerups', 'Powerups'], ['towers', 'Towers'], ['heroes', 'Heroes'], ['skins', 'Tower skins'], ['diamonds', 'Diamonds']];
+/** Longer than the line in the build menu, for someone deciding whether to buy. */
+const PITCH: Partial<Record<TowerKind, string>> = {
+  top: 'Drops a top onto the path. It rolls back along the line and hits everyone it meets, so it is best where they queue up.',
+  music: 'Never fires. Every tower in range shoots faster while it plays, and two boxes do not add up, so spread them out.',
+};
+
+interface Art { heroes: Record<HeroId, string>; skins: Record<SkinId, string>; towers(): Record<TowerKind, string> }
 
 export class Shop {
   readonly modal = new Modal('Store', `<div class="chip" aria-label="Diamonds">${icon.diamond}<span data-balance></span></div>`);
@@ -20,15 +27,15 @@ export class Shop {
   private session: Session;
   private store: StoreService;
   private audio: AudioEngine;
-  private art: { heroes: Record<HeroId, string>; skins: Record<SkinId, string> };
+  private art: Art;
 
-  constructor(session: Session, store: StoreService, audio: AudioEngine, art: { heroes: Record<HeroId, string>; skins: Record<SkinId, string> }) {
+  constructor(session: Session, store: StoreService, audio: AudioEngine, art: Art) {
     this.session = session;
     this.store = store;
     this.audio = audio;
     this.art = art;
     this.modal.body.append(
-      html(`<div class="mb-4 grid grid-cols-4 gap-2 max-[420px]:grid-cols-2" role="tablist">${TABS.map(([id, name]) => `<button role="tab" class="btn !px-2 text-sm" data-tab="${id}">${name}</button>`).join('')}</div>`),
+      html(`<div class="mb-4 grid grid-cols-6 gap-2 sm:grid-cols-5" role="tablist">${TABS.map(([id, name], i) => `<button role="tab" class="btn !px-1.5 text-sm sm:col-span-1 ${i < 3 ? 'col-span-2' : 'col-span-3'}" data-tab="${id}">${name}</button>`).join('')}</div>`),
       (this.pane = html('<div role="tabpanel"></div>')),
     );
     this.modal.body.addEventListener('click', (e) => this.click(e));
@@ -60,6 +67,7 @@ export class Shop {
     const id = b.dataset.id ?? '';
     switch (b.dataset.do) {
       case 'hero': void this.bought(this.store.buyHero(id as HeroId)); break;
+      case 'tower': void this.bought(this.store.buyTower(id as TowerKind)); break;
       case 'skin': void this.bought(this.store.buySkin(id as SkinId)); break;
       case 'power': void this.bought(this.store.buyPowerup(id as PowerupId)); break;
       case 'use-hero': this.session.equip({ kind: 'hero', id: id as HeroId }); break;
@@ -136,10 +144,22 @@ export class Shop {
           <div class="text-sm leading-snug">${POWERUPS[id].blurb}</div><div class="text-sm font-extrabold">You have ${this.session.profile.powerups[id]}</div></div>
         <button class="btn c-sun !px-3" data-quiet data-do="power" data-id="${id}" aria-label="Buy ${POWERUPS[id].name} for ${POWERUPS[id].price} diamonds">${this.price(POWERUPS[id].price)}</button>
       </div>`).join('')}</div>`,
-    heroes: () => `<div class="grid grid-cols-1 gap-3 sm:grid-cols-3">${HERO_ORDER.map((id) => {
+    towers: () => `<div class="grid gap-3 sm:grid-cols-2">${TOWER_ORDER.filter((id) => TOWER_PRICES[id]).map((id) => {
+      const [d, p] = [TOWERS[id], this.session.profile];
+      return `<div class="flex gap-3 card p-3">
+        <img src="${this.art.towers()[id]}" alt="" class="aspect-square w-24 self-center max-[359px]:w-18 rounded-xl md:w-32" />
+        <div class="flex flex-1 flex-col"><div class="text-lg font-black leading-tight">${d.name}</div>
+          <p class="mb-2 flex-1 text-sm leading-snug">${PITCH[id]}</p>
+          ${p.towers.includes(id) ? `<div class="flex min-h-11 items-center gap-1 font-extrabold leading-tight"><i class="size-6 shrink-0">${icon.check}</i>Yours to build in any battle</div>`
+          : `<button class="btn w-full c-sun" data-quiet data-do="tower" data-id="${id}" aria-label="Unlock ${d.name} for ${TOWER_PRICES[id]} diamonds">Unlock ${this.price(TOWER_PRICES[id])}</button>`}
+        </div></div>`;
+    }).join('')}</div>`,
+    heroes: () => `<div class="grid grid-cols-1 gap-3 sm:grid-cols-6">${HERO_ORDER.map((id, i) => {
       const [d, p] = [HEROES[id], this.session.profile];
-      return `<div class="flex gap-3 card p-3 sm:flex-col">
-        <img src="${this.art.heroes[id]}" alt="" class="aspect-square w-24 self-center rounded-xl sm:w-full" />
+      // Three across, then the last two with their pictures beside the words.
+      const wide = i > 2;
+      return `<div class="flex gap-3 card p-3 ${wide ? 'sm:col-span-3' : 'sm:col-span-2 sm:flex-col'}">
+        <img src="${this.art.heroes[id]}" alt="" class="aspect-square w-24 self-center max-[359px]:w-18 rounded-xl ${wide ? 'md:w-36' : 'sm:w-full'}" />
         <div class="flex flex-1 flex-col"><div class="text-lg font-black leading-tight">${d.name}</div>
           <p class="mb-1 text-sm leading-snug">${d.blurb}</p><p class="mb-2 flex-1 text-sm leading-snug">Q: ${d.q.name}<br>E: ${d.e.name}</p>
           ${p.heroes.includes(id) ? this.owned('hero', id, p.hero === id) : `<button class="btn w-full c-sun" data-quiet data-do="hero" data-id="${id}" aria-label="Unlock ${d.name} for ${HERO_PRICES[id]} diamonds">Unlock ${this.price(HERO_PRICES[id])}</button>`}
