@@ -39,6 +39,8 @@ test('buying packs, heroes, skins and towers', async ({ page, open }) => {
   await page.waitForFunction(() => session.profile.towers.includes('music'));
   await page.keyboard.press('Escape');
   await page.click('[data-a=resume]');
+  // The battle goes on with the next frame, which takes a while to draw without a graphics card.
+  await page.waitForFunction(() => !game.paused);
   await tap(5);
   await page.click('[aria-label^="Build Music Box"]');
   await page.waitForFunction(() => game.towers.at(6).tempo > 0);
