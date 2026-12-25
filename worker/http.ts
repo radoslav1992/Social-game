@@ -12,6 +12,9 @@ export interface Env {
   AUTH_LIMIT: RateLimit;
   WRITE_LIMIT: RateLimit;
   TEST_CHECKOUT: string;
+  /** Both are missing until a sending domain is set up. See "Password reset emails" in README.md. */
+  EMAIL?: SendEmail;
+  MAIL_FROM?: string;
 }
 
 /** One request, with the cookies it wants to set collected along the way. */
@@ -21,9 +24,13 @@ export class Ctx {
   readonly url: URL;
   readonly headers = new Headers({ 'content-type': 'application/json', 'cache-control': 'no-store' });
 
-  constructor(req: Request, env: Env) {
+  /** Lets work go on after the reply has been sent. */
+  readonly later: (work: Promise<unknown>) => void;
+
+  constructor(req: Request, env: Env, exec: ExecutionContext) {
     this.req = req;
     this.env = env;
+    this.later = (work) => exec.waitUntil(work);
     this.url = new URL(req.url);
   }
   get ip(): string { return this.req.headers.get('cf-connecting-ip') ?? 'local'; }

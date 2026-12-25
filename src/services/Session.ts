@@ -22,7 +22,7 @@ export interface Battle { board: BoardId; id: string | null; cleared: number; bo
 export class Session {
   user: User = GUEST;
   profile: Profile = newProfile();
-  site: Site = { packs: false };
+  site: Site = { packs: false, resets: false };
   /** Diamonds the server has paid for the current battle. */
   earned = 0;
   onProblem: (message: string) => void = () => {};
@@ -52,6 +52,8 @@ export class Session {
   }
   async register(name: string, email: string, password: string): Promise<void> { await this.run(() => this.auth.register(name, email, password)); }
   async signIn(email: string, password: string): Promise<void> { await this.run(() => this.auth.signIn(email, password)); }
+  async forgot(email: string): Promise<void> { await this.auth.forgot(email); }
+  async resetPassword(token: string, email: string, password: string): Promise<void> { await this.run(() => this.auth.reset(token, email, password)); }
   async signOut(): Promise<void> { await this.run(() => this.auth.signOut()); }
 
   /** Queues a request and adopts the player state it returns. */

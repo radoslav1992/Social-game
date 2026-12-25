@@ -344,6 +344,11 @@ async function boot(): Promise<void> {
   menu.show(true);
   engine.start();
   await loader.finish();
+  const reset = /^#reset=([0-9a-f]{64})$/.exec(location.hash);
+  if (reset) {
+    history.replaceState(null, '', '/');
+    account.openReset(reset[1]);
+  }
   void started.then((online) => { if (!online) toast('The server could not be reached. You can play, but progress will not be saved.'); });
   if (import.meta.env.DEV) Object.assign(window, { game: engine, session });
 }

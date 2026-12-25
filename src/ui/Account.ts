@@ -5,7 +5,9 @@ import { $, esc, Modal } from './dom';
 
 export class Account {
   readonly modal = new Modal('Account');
-  private view: 'register' | 'signin' = 'register';
+  private view: 'register' | 'signin' | 'forgot' | 'reset' = 'register';
+  /** From an emailed link, while its new password is being chosen. */
+  private token = '';
   private session: Session;
 
   constructor(session: Session) {
@@ -16,8 +18,15 @@ export class Account {
     this.render();
     this.modal.open();
   }
-  private render(error = ''): void {
+  /** Opens on the form for a new password, whoever is signed in. */
+  openReset(token: string): void {
+    this.token = token;
+    this.view = 'reset';
+    this.open();
+  }
+  private render(): void {
     const { user, profile: p } = this.session;
+    if (this.view === 'forgot' || this.view === 'reset') { this.renderReset(this.view === 'reset'); return; }
     if (!user.isGuest) {
       this.modal.body.innerHTML = `
         <p class="text-2xl font-black leading-tight">${esc(user.name)}</p><p class="mb-3 text-sm select-text">${esc(user.email ?? '')}</p>
@@ -40,9 +49,32 @@ export class Account {
         ${reg ? '<label class="text-sm font-extrabold">Player name<input class="field" name="name" autocomplete="nickname" maxlength="20" /></label>' : ''}
         <label class="text-sm font-extrabold">Email<input class="field" name="email" type="email" autocomplete="email" /></label>
         <label class="text-sm font-extrabold">Password<input class="field" name="password" type="password" autocomplete="${reg ? 'new-password' : 'current-password'}" /></label>
-        <p role="alert" class="text-sm font-extrabold text-[#b3261e]" data-error>${esc(error)}</p>
+        <p role="alert" class="text-sm font-extrabold text-[#b3261e]" data-error></p>
         <button class="btn c-mint" type="submit">${reg ? 'Register' : 'Sign in'}</button>
+        ${!reg && this.session.site.resets ? '<button class="btn" type="button" data-view="forgot">Forgot your password?</button>' : ''}
       </form>`;
+    this.wire((val) => (reg ? this.session.register(val('name'), val('email'), val('password')) : this.session.signIn(val('email'), val('password'))), () => this.render());
+  }
+  /** Asking for a link by email, and choosing the new password it leads to. */
+  private renderReset(chosen: boolean): void {
+    this.modal.body.innerHTML = `
+      <p class="mb-3 text-sm leading-snug" data-info>${chosen ? 'Choose a new password. You will be signed out on your other devices.' : 'Enter the email you registered with, and we will send you a link to choose a new password.'}</p>
+      <form class="grid gap-3" novalidate>
+        <label class="text-sm font-extrabold">Email<input class="field" name="email" type="email" autocomplete="email" /></label>
+        ${chosen ? '<label class="text-sm font-extrabold">New password<input class="field" name="password" type="password" autocomplete="new-password" /></label>' : ''}
+        <p role="alert" class="text-sm font-extrabold text-[#b3261e]" data-error></p>
+        <button class="btn c-mint" type="submit">${chosen ? 'Save password' : 'Email me a link'}</button>
+        <button class="btn" type="button" data-view="signin">Back to sign in</button>
+      </form>`;
+    this.wire((val) => (chosen ? this.session.resetPassword(this.token, val('email'), val('password')) : this.session.forgot(val('email'))), () => {
+      if (chosen) { this.view = 'signin'; this.render(); return; }
+      $(this.modal.body, '[data-info]').textContent = 'If that email has an account, a link is on its way. It works for one hour. Check your spam folder too.';
+      $(this.modal.body, 'label').remove();
+      $(this.modal.body, '[type=submit]').remove();
+    });
+  }
+  /** Hooks up the view buttons and the form. Any error is shown above the submit button. */
+  private wire(send: (val: (name: string) => string) => Promise<void>, sent: () => void): void {
     for (const b of this.modal.body.querySelectorAll<HTMLElement>('[data-view]')) {
       b.addEventListener('click', () => { this.view = b.dataset.view as typeof this.view; this.render(); });
     }
@@ -50,11 +82,10 @@ export class Account {
     form.addEventListener('submit', (e) => {
       e.preventDefault();
       const f = new FormData(form);
-      const val = (k: string): string => String(f.get(k) ?? '');
       const go = $<HTMLButtonElement>(form, '[type=submit]');
       go.disabled = true;
-      const job = reg ? this.session.register(val('name'), val('email'), val('password')) : this.session.signIn(val('email'), val('password'));
-      job.then(() => this.render(), (err: Error) => {
+      $(form, '[data-error]').textContent = '';
+      send((k) => String(f.get(k) ?? '')).then(sent, (err: Error) => {
         go.disabled = false;
         $(form, '[data-error]').textContent = err.message;
       });

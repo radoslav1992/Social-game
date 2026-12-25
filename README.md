@@ -26,10 +26,21 @@ One Worker serves both the game and its API, with the `toybox-bastion` D1 databa
 | Build command | `npm run build` |
 | Deploy command | `npx wrangler deploy` |
 
-Migrations `0001` and `0002` are already applied to the live database. After adding a migration, apply it with `npx wrangler d1 migrations apply DB --remote` before the code that needs it goes live. To have every build do that, change the deploy command to `npm run migrate && npx wrangler deploy` and give the build's API token the D1 Edit permission, which the automatic token lacks.
+Migrations `0001` to `0003` are already applied to the live database. After adding a migration, apply it with `npx wrangler d1 migrations apply DB --remote` before the code that needs it goes live. To have every build do that, change the deploy command to `npm run migrate && npx wrangler deploy` and give the build's API token the D1 Edit permission, which the automatic token lacks.
 
 To deploy from your own machine instead, run `npx wrangler login` once, then `npm run deploy`.
 
 Diamond packs are hidden until real payments exist. To see them on your own machine, with a test checkout that gives them away, put `TEST_CHECKOUT=true` in a file named `.dev.vars`.
+
+### Password reset emails
+
+"Forgot your password?" stays hidden until email is set up. It uses Cloudflare Email Service:
+
+1. Have a domain that uses Cloudflare DNS. A `workers.dev` address cannot send email.
+2. In the dashboard, open Compute, Email Service, Email Sending, choose Onboard Domain, and add the DNS records it lists.
+3. Switch the account to the Workers Paid plan (from $5 a month). On the free plan, Cloudflare only delivers to addresses you have verified yourself.
+4. In `wrangler.jsonc`, add `"send_email": [{ "name": "EMAIL" }]`, and add `"MAIL_FROM": "noreply@your-domain.com"` to `vars`.
+
+Locally, emails are not sent. The dev server prints where it saved each one.
 
 Design decisions, and what is left before taking payments, are in [NOTES.md](NOTES.md).

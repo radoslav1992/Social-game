@@ -50,6 +50,7 @@ The board is meant to look like a real toy set on a walnut table by a window.
 - **Purchases** are single conditional updates, so simultaneous requests cannot overspend or buy twice. Pressing Buy again after a lost reply does not charge twice either.
 - **Battle rewards** are calculated by the server. The battle itself runs in the browser, so the server checks reported waves against the shortest time they could take. A script can still claim waves at that pace; stopping that would mean simulating battles on the server.
 - **One battle at a time** earns diamonds per player. Starting another, in a second tab or on another device, ends rewards for the first, even if it is continued later.
+- **Password resets.** The reply is the same whether or not an email has an account. A link works once, for an hour, and another cannot be sent for two minutes. The token sits after the `#` in the link, which browsers do not send to servers, and the database keeps only its hash. The player types their email again because it is part of how the browser stretches the password. Setting a new password signs out every other device.
 - **Offline**, the game is playable but nothing is saved.
 - **Wrangler** and version 1 of Cloudflare's Vite plugin are used. Version 2 needs the newer `cf` tool, and `cf migrate` converts the config if you want to switch.
 
@@ -62,5 +63,6 @@ The board is meant to look like a real toy set on a walnut table by a window.
 ## Before launch
 
 - **Payments.** Create a Stripe Checkout or Lemon Squeezy session in `createOrder` (`worker/player.ts`), add a webhook route that verifies the provider's signature and marks the order paid, and replace `SimulatedPayments` in the client.
-- **Password reset and email verification** need an email-sending service, so neither exists yet. A player who forgets their password cannot get back in.
+- **Password reset emails** need a sending domain. The steps are in the README. Until then, a player who forgets their password cannot get back in.
+- **Email verification** does not exist. Someone who registers with a mistyped email cannot reset their password.
 - **Account deletion** has no button yet. Deleting a `users` row removes everything linked to it.
