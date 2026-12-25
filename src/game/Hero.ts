@@ -46,6 +46,12 @@ export class Hero implements XZ {
     Object.assign(this, { x, z, yaw, vx: 0, vz: 0, cdQ: 0, cdE: 0, cool: 0, dashT: 0, stunT: 0, swing: 0, spinT: 0 });
   }
 
+  save() {
+    const { x, z, yaw, cdQ, cdE } = this;
+    return { x, z, yaw, cdQ, cdE };
+  }
+  restore(saved: ReturnType<Hero['save']>): void { Object.assign(this, saved); }
+
   update(dt: number, move: XZ): void {
     const { def, game } = this;
     this.cdQ = Math.max(0, this.cdQ - dt);
@@ -108,16 +114,16 @@ export class Hero implements XZ {
       audio.play('sword');
       const front: XZ = { x: this.x + Math.sin(aim) * 1.2, z: this.z + Math.cos(aim) * 1.2 };
       const hit = new Set([target, ...enemies.within(front, 1.3)]);
-      for (const e of hit) enemies.damage(e, dmg, { color: 0xffffff });
+      for (const e of hit) enemies.damage(e, dmg, { color: 0xffffff, dig: true });
       particles.ring(front.x, front.z, 1.4, 0xffffff, 0.18);
       return;
     }
     const kind = this.id === 'snowbot' ? 'snow' : 'spark';
     const [ox, oz] = [this.x + Math.sin(aim) * 0.7, this.z + Math.cos(aim) * 0.7];
-    projectiles.fire(kind, ox, 0.95, oz, target, dmg, 0, kind === 'snow' ? { slow: 0.3, slowTime: 1.2 } : {});
+    projectiles.fire(kind, ox, 0.95, oz, target, dmg, 0, { dig: true, ...(kind === 'snow' ? { slow: 0.3, slowTime: 1.2 } : {}) });
     if (kind === 'spark') {
       const second = enemies.nearest(this, def.range, target);
-      if (second) projectiles.fire(kind, ox, 0.95, oz, second, dmg * 0.7, 0);
+      if (second) projectiles.fire(kind, ox, 0.95, oz, second, dmg * 0.7, 0, { dig: true });
     }
     audio.play(kind === 'snow' ? 'snowball' : 'spark');
   }
@@ -143,13 +149,13 @@ export class Hero implements XZ {
     for (const e of enemies.within(this, 1.3)) {
       if (this.struck.has(e)) continue;
       this.struck.add(e);
-      enemies.damage(e, 42 * this.power, frost ? { freeze: 1.3 } : { stun: 0.7, knock: 1.5 });
+      enemies.damage(e, 42 * this.power, { dig: true, ...(frost ? { freeze: 1.3 } : { stun: 0.7, knock: 1.5 }) });
       rig.shake(0.16);
     }
   }
   private wrenchSlam(): void {
     const { enemies, particles, rig, audio } = this.game;
-    for (const e of enemies.within(this, 2.7)) enemies.damage(e, 62 * this.power, { stun: 1 });
+    for (const e of enemies.within(this, 2.7)) enemies.damage(e, 62 * this.power, { stun: 1, dig: true });
     particles.explosion(this.x, this.z, 2.7);
     rig.shake(0.4);
     audio.play('slam');
@@ -163,18 +169,18 @@ export class Hero implements XZ {
     const { enemies, particles, rig, audio, towers } = this.game;
     rig.shake(0.3);
     if (this.id === 'captain') {
-      for (const e of enemies.within(this, 3.7)) enemies.damage(e, 78 * this.power, { stun: 0.6 });
+      for (const e of enemies.within(this, 3.7)) enemies.damage(e, 78 * this.power, { stun: 0.6, dig: true });
       particles.ring(this.x, this.z, 3.7, 0xffffff, 0.45);
       particles.ring(this.x, this.z, 3, 0xff6b6b, 0.6);
       particles.confetti(this.x, 0.8, this.z, 26, 0xffd93d, 7);
       audio.play('nova');
     } else if (this.id === 'snowbot') {
-      for (const e of enemies.within(this, 4.3)) enemies.damage(e, 40 * this.power, { freeze: 2.4 });
+      for (const e of enemies.within(this, 4.3)) enemies.damage(e, 40 * this.power, { freeze: 2.4, dig: true });
       particles.frost(this.x, this.z, 4.3, 30);
       particles.ring(this.x, this.z, 3, 0xffffff, 0.6);
       audio.play('blizzard');
     } else {
-      for (const e of enemies.within(this, 3.6)) enemies.damage(e, 50 * this.power, { stun: 0.4 });
+      for (const e of enemies.within(this, 3.6)) enemies.damage(e, 50 * this.power, { stun: 0.4, dig: true });
       towers.haste(this, 6.5, 6);
       particles.ring(this.x, this.z, 6.5, 0x2de2e6, 0.6);
       particles.confetti(this.x, 0.8, this.z, 20, 0x6ff3ff, 7);

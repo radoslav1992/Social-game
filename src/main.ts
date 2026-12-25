@@ -3,17 +3,19 @@ import { AudioEngine } from './audio/AudioEngine';
 import { heroModel } from './assets/heroes';
 import { towerModel } from './assets/towers';
 import { BOARDS, BOARD_ORDER, type BoardId } from './game/boards';
-import { DIAMONDS_PER_BOSS, HERO_ORDER, TOWER_ORDER, type HeroId, type PowerupId, type SkinId, type TowerKind } from './game/config';
+import { HERO_ORDER, TOWER_ORDER, type HeroId, type PowerupId, type SkinId, type TowerKind } from './game/config';
 import type { Insets } from './game/CameraRig';
 import { Engine } from './game/Engine';
 import { AuthService } from './services/AuthService';
 import { SaveService } from './services/SaveService';
+import { savedBattle } from './services/SavedBattle';
 import { Session } from './services/Session';
 import { POWERUPS, SKIN_ORDER } from './services/catalog';
 import { storage } from './services/storage';
 import { SimulatedPayments, StoreService } from './services/StoreService';
 import { Account } from './ui/Account';
 import { $, clickSounds, html, Modal } from './ui/dom';
+import { Guide } from './ui/Guide';
 import { HUD } from './ui/HUD';
 import { icon } from './ui/icons';
 import { Loader } from './ui/Loader';
@@ -116,7 +118,7 @@ async function boot(): Promise<void> {
   const pauseModal = new Modal('Paused');
   pauseModal.el.style.width = 'min(92vw, 380px)';
   pauseModal.body.append(html(`<div class="grid gap-3"><button class="btn c-mint" data-a="resume">Resume</button>
-    <button class="btn" data-a="shop">Store</button><button class="btn" data-a="quit">Leave battle</button></div>`));
+    <button class="btn" data-a="shop">Store</button><button class="btn" data-a="guide">Show me how to play</button><button class="btn" data-a="quit">Save and leave</button></div>`));
   const pause = (): void => {
     if (engine.mode !== 'battle' || engine.paused) return;
     engine.paused = true;
@@ -138,44 +140,75 @@ async function boot(): Promise<void> {
     if (a === 'shop') openShop();
     else if (a) {
       pauseModal.close();
-      if (a === 'quit') goMenu();
+      if (a === 'quit') { keepBattle(); goMenu(); }
+      else if (a === 'guide') guide.start();
     }
   });
 
+  const pickBoard = (id: BoardId): void => {
+    pick = id;
+    storage.set(BOARD_KEY, id);
+    engine.setBoard(board());
+  };
   const menu = new MainMenu(session, heroArt, {
     play: (endless) => startBattle(endless),
+    saved: () => {
+      const saved = savedBattle.for(session.user.id);
+      return saved && { board: saved.game.board, wave: Math.max(1, saved.game.waves.wave), endless: saved.game.waves.endless };
+    },
+    resume: () => resumeBattle(),
     preview: (id) => { if (engine.mode === 'menu' && engine.hero.id !== id) engine.hero.setModel(id); },
     board,
-    pickBoard: (id) => {
-      pick = id;
-      storage.set(BOARD_KEY, id);
-      engine.setBoard(board());
-    },
+    pickBoard,
     hole: (top, bottom) => { engine.rig.hole = { top, bottom }; },
     unlock: (id) => {
       store.buyHero(id).then((ok) => {
         audio.play(ok ? 'buy' : 'deny');
-        if (!ok) shop.open('diamonds', 'You need more diamonds for that hero. Earn them by clearing waves, or pick up a pack.');
+        if (!ok) shop.short('that hero');
       }, (e: Error) => { audio.play('deny'); toast(e.message); });
     },
     shop: () => shop.open(),
     diamonds: () => shop.open('diamonds'),
     account: () => account.open(),
   });
-  ui.append(joystick.el, hud.el, towerMenu.el, menu.el, notes);
+  const guide = new Guide(engine, towerMenu, () => touch, () => toast('That is all you need. Protect the crystal.'));
+  ui.append(joystick.el, hud.el, towerMenu.el, guide.el, menu.el, notes);
 
   // ---- flow ----
   let bestBefore = 0;
-  const startBattle = (endless: boolean): void => {
+  /** The crab's trick has been explained this visit. */
+  let dived = false;
+  const enterBattle = (): void => {
     bestBefore = session.profile.highestWave;
-    session.startBattle();
-    engine.startBattle(session.profile.hero, session.profile.skin, endless);
     menu.show(false);
     hud.show(true);
     joystick.show(touch);
-    toast(touch ? 'Tap a glowing pad to build. Drag on the left to move.' : 'Click a glowing pad to build. Move with WASD.');
+    if (guide.fresh && bestBefore === 0) guide.start();
   };
+  const startBattle = (endless: boolean): void => {
+    savedBattle.clear();
+    session.startBattle(engine.map.id);
+    engine.startBattle(session.profile.hero, session.profile.skin, endless);
+    enterBattle();
+    if (!guide.active) toast(touch ? 'Tap a glowing pad to build. Drag on the left to move.' : 'Click a glowing pad to build. Move with WASD.');
+  };
+  const resumeBattle = (): void => {
+    const saved = savedBattle.for(session.user.id);
+    if (!saved) return;
+    pickBoard(saved.game.board);
+    engine.resumeBattle(saved.game, session.profile.hero, session.profile.skin);
+    session.resumeBattle(saved.run);
+    enterBattle();
+    toast('Here is where you left off. Get ready.');
+  };
+  /** Phones close pages without warning, so this also runs every few seconds. */
+  const keepBattle = (): void => {
+    if (engine.mode === 'battle' && (engine.waves.wave > 0 || engine.towers.list.length)) savedBattle.keep(session.user.id, session.battle, engine.save());
+  };
+  setInterval(() => { if (!engine.paused) keepBattle(); }, 3000);
+  addEventListener('pagehide', keepBattle);
   const goMenu = (): void => {
+    guide.stop();
     towerMenu.close();
     engine.toMenu();
     engine.setBoard(board());
@@ -203,6 +236,8 @@ async function boot(): Promise<void> {
     label.textContent = await navigator.clipboard.writeText(`${text} ${url}`).then(() => 'Link copied', () => 'Could not copy');
   };
   const showResult = (won: boolean): void => {
+    savedBattle.clear();
+    guide.stop();
     towerMenu.close();
     $(result.el, '[data-title]').textContent = won ? 'The crystal is safe' : 'The crystal broke';
     const opened = BOARD_ORDER.map((id) => BOARDS[id]).find((b) => b.unlock > bestBefore && b.unlock <= engine.waves.cleared);
@@ -233,10 +268,14 @@ async function boot(): Promise<void> {
     banner(boss ? 'Boss wave' : `Wave ${wave}`, boss ? 'var(--color-coral)' : 'var(--color-sun)');
   });
   engine.events.on('waveCleared', (wave) => session.waveCleared(wave));
-  engine.events.on('bossDown', () => { session.bossDown(); toast(`Boss down. +${DIAMONDS_PER_BOSS} diamonds`); });
+  engine.events.on('bossDown', () => { session.bossDown(); toast(`Boss down. +${BOARDS[engine.map.id].pay.boss} diamonds`); });
+  engine.events.on('dive', () => {
+    if (!dived) toast('The crab dived under the boards. Towers cannot reach it, but your hero can dig it out.');
+    dived = true;
+  });
   engine.events.on('won', () => showResult(true));
   engine.events.on('lost', () => showResult(false));
-  engine.events.on('frame', () => { hud.update(); towerMenu.update(); });
+  engine.events.on('frame', () => { hud.update(); towerMenu.update(); guide.update(); });
   engine.events.on('resize', () => menu.measure());
 
   session.onProblem = toast;
@@ -300,11 +339,16 @@ async function boot(): Promise<void> {
   for (const type of ['gesturestart', 'gesturechange', 'contextmenu']) document.addEventListener(type, (e) => e.preventDefault());
   document.addEventListener('touchmove', (e) => { if (!(e.target as Element).closest('dialog')) e.preventDefault(); }, { passive: false });
   document.addEventListener('dblclick', (e) => e.preventDefault());
-  document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); });
+  document.addEventListener('visibilitychange', () => { if (document.hidden) { keepBattle(); pause(); } });
 
   menu.show(true);
   engine.start();
   await loader.finish();
+  const reset = /^#reset=([0-9a-f]{64})$/.exec(location.hash);
+  if (reset) {
+    history.replaceState(null, '', '/');
+    account.openReset(reset[1]);
+  }
   void started.then((online) => { if (!online) toast('The server could not be reached. You can play, but progress will not be saved.'); });
   if (import.meta.env.DEV) Object.assign(window, { game: engine, session });
 }

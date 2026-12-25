@@ -7,6 +7,9 @@ import { icon } from './icons';
 
 export interface MenuActions {
   play(endless: boolean): void;
+  /** The battle this player left part way through, if any. */
+  saved(): { board: BoardId; wave: number; endless: boolean } | null;
+  resume(): void;
   preview(id: HeroId): void;
   /** The board in play. Falls back to the first one if the saved pick is locked for this player. */
   board(): BoardId;
@@ -31,6 +34,8 @@ export class MainMenu {
   private actions: MenuActions;
   private shown: HeroId = 'captain';
   private equipped: HeroId = 'captain';
+  /** They chose a new battle over the saved one, so offer the usual buttons. */
+  private anew = false;
 
   constructor(session: Session, art: Record<HeroId, string>, actions: MenuActions) {
     this.session = session;
@@ -46,6 +51,7 @@ export class MainMenu {
   }
   show(on: boolean): void {
     this.el.hidden = !on;
+    this.anew = false;
     if (on) this.sync();
   }
   private sync(): void {
@@ -59,6 +65,12 @@ export class MainMenu {
     switch (b.dataset.go) {
       case 'play': this.actions.play(false); break;
       case 'endless': this.actions.play(true); break;
+      case 'resume': this.actions.resume(); break;
+      case 'anew':
+        this.anew = true;
+        this.render();
+        $(this.el, '[data-go=play]').focus({ preventScroll: true });
+        break;
       case 'shop': this.actions.shop(); break;
       case 'diamonds': this.actions.diamonds(); break;
       case 'account': this.actions.account(); break;
@@ -88,6 +100,8 @@ export class MainMenu {
     const { user, profile: p } = this.session;
     const hero = HEROES[this.shown];
     const owned = p.heroes.includes(this.shown);
+    const saved = owned && !this.anew ? this.actions.saved() : null;
+    const board = BOARDS[this.actions.board()];
     this.el.innerHTML = `
       <div class="menu-top absolute inset-x-0 top-0 flex items-center justify-end gap-2 p-3">
         <button class="btn !min-h-[42px] !px-3 !py-0" data-go="account">${icon.user}<span class="max-w-28 truncate pt-0.5">${esc(user.name)}</span></button>
@@ -111,13 +125,14 @@ export class MainMenu {
               : `<button class="btn ${on ? 'c-toy' : ''}" data-go="board" data-board="${id}" aria-pressed="${on}">${icon[id]}<span class="pt-0.5">${name}</span></button>`;
           }).join('')}</div>
           <div class="menu-go">
-            ${owned ? '<button class="btn flex-1 c-coral text-2xl" data-go="play">Play</button>'
+            ${saved ? `<button class="btn flex-1 c-coral" data-go="resume"><span class="text-xl leading-none">Continue<span class="block pt-0.5 text-sm">${BOARDS[saved.board].name}, ${saved.endless ? 'Endless ' : ''}wave ${saved.wave}</span></span></button>
+              <button class="btn" data-go="anew">New battle</button>` : `${owned ? '<button class="btn flex-1 c-coral text-2xl" data-go="play">Play</button>'
               : `<button class="btn flex-1 c-sun text-xl" data-quiet data-go="unlock">Unlock ${icon.diamond}<span>${HERO_PRICES[this.shown]}</span></button>`}
             ${p.endlessUnlocked
               ? `<button class="btn c-mint" data-go="endless" ${owned ? '' : 'disabled'}>Endless</button>`
-              : `<button class="btn" disabled title="Clear wave 10 to unlock">${icon.lock}<span class="text-left text-sm leading-tight">Endless<br>Clear wave 10</span></button>`}
+              : `<button class="btn" disabled title="Clear wave 10 to unlock">${icon.lock}<span class="text-left text-sm leading-tight">Endless<br>Clear wave 10</span></button>`}`}
           </div>
-          <p class="menu-best text-sm">${p.highestWave ? `Your best run cleared wave ${p.highestWave}.` : 'Ten waves, two bosses, one crystal to protect.'}</p>
+          <p class="menu-best text-sm">${p.highestWave ? `Your best run cleared wave ${p.highestWave}. ${p.highestWave >= BOARDS.sandpit.unlock ? `The ${board.name} pays ${board.pay.wave} diamonds a wave and ${board.pay.boss} a boss.` : ''}` : 'Ten waves, two bosses, one crystal to protect.'}</p>
         </div>
       </div>`;
     this.measure();

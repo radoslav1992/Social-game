@@ -1,10 +1,14 @@
-import { GUEST, newProfile, type PlayerState, type Profile, type User } from '../src/services/types';
-import { ApiError, text, type Ctx } from './http';
+import { GUEST, newProfile, type PlayerState, type Profile, type Site, type User } from '../src/services/types';
+import { ApiError, text, type Ctx, type Env } from './http';
+import { canMail, sendReset } from './mail';
 
 const MONTH = 60 * 60 * 24 * 30;
 /** Guest progress lives under its own cookie, so it is still there after signing out. */
 const COOKIE = { account: 'tb_session', guest: 'tb_guest' } as const;
 const GUEST_AGE = MONTH * 12;
+/** How long an emailed link works, and how long before another can be sent, in milliseconds. */
+const RESET_AGE = 60 * 60 * 1000;
+const RESET_GAP = 2 * 60 * 1000;
 
 const hex = (b: ArrayBuffer | Uint8Array): string => [...new Uint8Array(b)].map((x) => x.toString(16).padStart(2, '0')).join('');
 const randomHex = (bytes: number): string => hex(crypto.getRandomValues(new Uint8Array(bytes)));
@@ -21,7 +25,8 @@ interface Row {
   diamonds: number; highest_wave: number; endless_unlocked: number;
   heroes: string; hero: Profile['hero']; skins: string; skin: Profile['skin']; meteor: number; freeze: number;
 }
-const toState = (r: Row): PlayerState => ({
+const site = (env: Env): Site => ({ packs: env.TEST_CHECKOUT === 'true', resets: canMail(env) });
+const toState = (r: Row): Omit<PlayerState, 'site'> => ({
   user: { id: r.id, name: r.name, email: r.email, isGuest: r.email === null },
   profile: {
     diamonds: r.diamonds, highestWave: r.highest_wave, endlessUnlocked: r.endless_unlocked === 1,
@@ -45,7 +50,7 @@ export const currentUser = async (ctx: Ctx): Promise<User | null> =>
 
 export async function state(ctx: Ctx, user: User | null): Promise<PlayerState> {
   const row = user && await ctx.env.DB.prepare('SELECT u.id, u.name, u.email, p.* FROM users u JOIN profiles p ON p.user_id = u.id WHERE u.id = ?').bind(user.id).first<Row>();
-  return row ? toState(row) : { user: GUEST, profile: newProfile() };
+  return { ...(row ? toState(row) : { user: GUEST, profile: newProfile() }), site: site(ctx.env) };
 }
 
 async function newSession(ctx: Ctx, kind: keyof typeof COOKIE): Promise<{ insert: (userId: string) => D1PreparedStatement; send: () => void }> {
@@ -80,15 +85,20 @@ export async function ensureUser(ctx: Ctx): Promise<User> {
   return { ...GUEST, id };
 }
 
+function address(body: Record<string, unknown>): string {
+  const email = text(body.email).trim().toLowerCase();
+  if (email.length > 254 || !/^\S+@\S+\.\S+$/.test(email)) throw new ApiError(400, 'Enter an email like name@example.com.');
+  return email;
+}
+
 /**
  * The client sends PBKDF2(password, 600k rounds), never the password. The slow part has to run
  * in the browser because one round of it here would exceed the free plan's 10 ms of CPU. What
  * arrives is a 256-bit key, so a single salted hash is enough to keep a leaked table useless.
  */
 function credentials(body: Record<string, unknown>): { email: string; key: string } {
-  const email = text(body.email).trim().toLowerCase();
+  const email = address(body);
   const key = text(body.key);
-  if (email.length > 254 || !/^\S+@\S+\.\S+$/.test(email)) throw new ApiError(400, 'Enter an email like name@example.com.');
   if (!/^[0-9a-f]{64}$/.test(key)) throw new ApiError(400, 'That password could not be read. Try again.');
   return { email, key };
 }
@@ -145,4 +155,45 @@ export async function signOut(ctx: Ctx): Promise<PlayerState> {
   if (token) await ctx.env.DB.prepare('DELETE FROM sessions WHERE token_hash = ?').bind(await sha256(token)).run();
   ctx.setCookie(COOKIE.account, '', 0);
   return state(ctx, await byToken(ctx, ctx.cookie(COOKIE.guest)));
+}
+
+/** Emails a reset link. The reply is the same whether or not the email has an account. */
+export async function forgot(ctx: Ctx): Promise<{ sent: true }> {
+  const email = address(await ctx.body());
+  if (!canMail(ctx.env)) throw new ApiError(503, 'Password resets are not available yet.');
+  await ctx.limit(ctx.env.AUTH_LIMIT, `auth:${ctx.ip}`);
+  const token = randomHex(32);
+  const now = Date.now();
+  // Asking again replaces the last link, but not within two minutes, so nobody's inbox can be flooded.
+  const made = await ctx.env.DB.prepare(`INSERT INTO resets (user_id, token_hash, created_at) SELECT id, ?2, ?3 FROM users WHERE email = ?1
+    ON CONFLICT (user_id) DO UPDATE SET token_hash = ?2, created_at = ?3 WHERE created_at < ?4`).bind(email, await sha256(token), now, now - RESET_GAP).run();
+  // The token rides in the fragment, which browsers never send to a server, so it stays out of logs.
+  if (made.meta.changes) ctx.later(sendReset(ctx.env, email, `${ctx.url.origin}/#reset=${token}`).catch((e) => console.error('reset email', e)));
+  return { sent: true };
+}
+
+/** Sets a new password from an emailed link, signs every device out, and signs this one in. */
+export async function resetPassword(ctx: Ctx): Promise<PlayerState> {
+  const body = await ctx.body();
+  // The email is part of how the browser stretches the password, so a mistyped one has to be refused.
+  const { email, key } = credentials(body);
+  await ctx.limit(ctx.env.AUTH_LIMIT, `auth:${ctx.ip}`);
+  const { DB } = ctx.env;
+  const hash = await sha256(text(body.token));
+  const row = await DB.prepare('SELECT u.id, u.name, u.email FROM resets r JOIN users u ON u.id = r.user_id WHERE r.token_hash = ? AND r.created_at > ?')
+    .bind(hash, Date.now() - RESET_AGE).first<{ id: string; name: string; email: string }>();
+  if (!row) throw new ApiError(410, 'That link has expired or was already used. Ask for a new one.');
+  if (row.email !== email) throw new ApiError(400, 'That is not the email this link was sent to.');
+  const salt = randomHex(16);
+  const session = await newSession(ctx, 'account');
+  // The first statement works only while the link is unused, and the last one uses it up.
+  const [done] = await DB.batch([
+    DB.prepare('UPDATE users SET pass_salt = ?, pass_hash = ? WHERE id = ? AND EXISTS (SELECT 1 FROM resets WHERE token_hash = ?)').bind(salt, await sha256(salt + key), row.id, hash),
+    DB.prepare('DELETE FROM sessions WHERE user_id = ?1 AND EXISTS (SELECT 1 FROM resets WHERE token_hash = ?2)').bind(row.id, hash),
+    DB.prepare('DELETE FROM resets WHERE token_hash = ?').bind(hash),
+  ]);
+  if (!done.meta.changes) throw new ApiError(410, 'That link has expired or was already used. Ask for a new one.');
+  await session.insert(row.id).run();
+  session.send();
+  return state(ctx, { ...row, isGuest: false });
 }

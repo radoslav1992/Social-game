@@ -1,4 +1,5 @@
-import { CAMPAIGN_WAVES, isBossWave, waveClearGold, waveGroups, type EnemyKind } from './config';
+import { isBossWave, waveGroups } from './boards';
+import { CAMPAIGN_WAVES, waveClearGold, type EnemyKind } from './config';
 import type { Engine } from './Engine';
 
 interface Spawn { t: number; kind: EnemyKind; wave: number }
@@ -17,6 +18,8 @@ export class WaveManager {
   countdown = FIRST_WAIT;
   /** Waves whose every enemy is gone, which can trail `wave` when waves overlap. */
   cleared = 0;
+  /** Holds the timer before the first wave, while the guide is explaining things. */
+  held = false;
   private clock = 0;
   private queue: Spawn[] = [];
   private game: Engine;
@@ -28,7 +31,13 @@ export class WaveManager {
     this.queue = [];
     this.endless = endless;
     this.countdown = FIRST_WAIT;
+    this.held = false;
   }
+  save() {
+    const { wave, cleared, endless, clock, countdown, queue } = this;
+    return { wave, cleared, endless, clock, countdown, queue: queue.map((s) => ({ ...s })) };
+  }
+  restore(saved: ReturnType<WaveManager['save']>): void { Object.assign(this, saved); }
   get spawning(): boolean { return this.queue.length > 0; }
   get canCall(): boolean { return !this.spawning && (this.endless || this.wave < CAMPAIGN_WAVES); }
   get earlyBonus(): number { return this.wave === 0 ? 0 : Math.ceil(Math.max(0, this.countdown) * 1.5); }
@@ -45,7 +54,7 @@ export class WaveManager {
     this.wave++;
     this.clock = 0;
     this.countdown = NEXT_WAIT;
-    for (const g of waveGroups(this.wave)) {
+    for (const g of waveGroups(this.game.map.id, this.wave)) {
       for (let i = 0; i < g.count; i++) this.queue.push({ t: g.delay + i * g.gap, kind: g.kind, wave: this.wave });
     }
     this.queue.sort((a, b) => b.t - a.t);
@@ -70,6 +79,7 @@ export class WaveManager {
       this.countdown = Math.min(this.countdown, CLEAR_WAIT);
     }
     if (!this.canCall) return;
+    if (this.held && this.wave === 0) return;
     this.countdown -= dt;
     if (this.countdown <= 0) this.begin();
   }

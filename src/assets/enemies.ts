@@ -1,5 +1,5 @@
 import type * as THREE from 'three';
-import { CLOTH, GLOSS, GLOW, MATTE, METAL, PAINT, SATIN, Toy, WOOD } from './Toy';
+import { CLOTH, GLOSS, GLOW, MATTE, METAL, PAINT, SATIN, STONE, Toy, WOOD } from './Toy';
 import { PALETTE as P, type EnemyKind } from '../game/config';
 
 /** `key` is a wind-up key drawn as a second instanced mesh, spinning about its local z. */
@@ -117,4 +117,45 @@ function boss(): EnemyGeo {
   return { body: t.geometry(), key: windKey(2.4), keyAt: [0, 1.0, -0.95] };
 }
 
-export const ENEMY_GEO: Record<EnemyKind, () => EnemyGeo> = { grunt, runner, tank, swarm, boss };
+/** Hermit crab: pressed tin, with a sandcastle for a shell. The flag is all that shows when it dives. */
+function crab(): EnemyGeo {
+  const [tin, dark, sand]: [number, number, number] = [0xe0532f, 0xa5341a, 0xe2c48c];
+  const lacquer: typeof METAL = [0.24, 0.45, 0, 2];
+  const t = new Toy()
+    .ball(1.1, tin, { p: [0, 0.66, 0], s: [1.12, 0.52, 0.94], f: lacquer }, 28)
+    .ball(1.0, 0xf6c79a, { p: [0, 0.5, 0.04], s: [1.08, 0.36, 0.9], f: SATIN }, 22)
+    .ring(1.13, 0.05, P.brass, { p: [0, 0.6, 0], r: [Math.PI / 2, 0, 0], s: [1.08, 0.91, 1], f: METAL }, 36);
+  t.around(16, (a) => t.ball(0.045, P.steel, { p: [Math.sin(a) * 1.12, 0.74, Math.cos(a) * 0.94], f: METAL }, 6));
+  for (const s of [-1, 1]) {
+    for (const [z, yaw] of [[0.32, 0.35], [-0.14, 0], [-0.58, -0.4]]) {
+      const [x, zz] = [s * (1.34 + Math.abs(yaw) * -0.1), z + yaw * 0.5];
+      t.cyl(0.09, 0.11, 0.62, dark, { p: [x, 0.62, zz], r: [0, 0, s * -1.05], f: lacquer }, 10)
+        .cyl(0.09, 0.03, 0.62, tin, { p: [s * 1.62, 0.36, zz + yaw * 0.12], r: [0, 0, s * 0.28], f: lacquer }, 10)
+        .ball(0.12, P.brass, { p: [s * 1.6, 0.68, zz + yaw * 0.06], f: METAL }, 10);
+    }
+    // The left claw is the big one, as on a real hermit crab.
+    const k = s < 0 ? 1.25 : 0.95;
+    const [cx, cz] = [s * 0.98, 1.22];
+    t.cyl(0.13, 0.15, 0.6, dark, { p: [s * 0.94, 0.62, 0.86], r: [1.25, 0, 0], f: lacquer }, 12)
+      .ball(0.36 * k, tin, { p: [cx, 0.7, cz], s: [0.85, 0.75, 1.1], f: lacquer }, 18)
+      .turn([[0, 0], [0.2 * k, 0], [0.19 * k, 0.16 * k], [0.12 * k, 0.4 * k], [0.03, 0.58 * k], [0, 0.6 * k]], tin, { p: [cx - 0.13 * k, 0.76, cz + 0.2], r: [1.35, 0, 0.18], f: lacquer }, 12)
+      .turn([[0, 0], [0.14 * k, 0], [0.13 * k, 0.14 * k], [0.08 * k, 0.32 * k], [0.03, 0.46 * k], [0, 0.48 * k]], 0xf6c79a, { p: [cx + 0.17 * k, 0.62, cz + 0.2], r: [1.45, 0, -0.2], f: SATIN }, 12);
+    t.cyl(0.05, 0.07, 0.42, dark, { p: [s * 0.3, 1.1, 0.78], r: [0.25, 0, s * -0.12], f: lacquer }, 10);
+  }
+  face(t, 1.4, 0.84, 0.33, 0.21);
+  t.box(0.4, 0.07, 0.08, DARK, { p: [0, 0.72, 1.04], f: MATTE }, 0.03);
+  const turret = (x: number, y: number, z: number, r: number, h: number): void => {
+    t.turn([[0, 0], [r * 1.1, 0], [r * 1.02, h * 0.06], [r * 0.84, h * 0.86], [r * 0.9, h * 0.88], [r * 0.88, h], [0, h]], sand, { p: [x, y, z], f: STONE }, 20);
+    t.around(7, (a) => t.box(r * 0.34, r * 0.3, r * 0.24, sand, { p: [x + Math.sin(a) * r * 0.74, y + h + r * 0.12, z + Math.cos(a) * r * 0.74], r: [0, a, 0], f: STONE }, 0.02));
+  };
+  turret(0, 0.98, -0.22, 0.66, 0.92);
+  turret(-0.62, 0.86, -0.26, 0.34, 0.62);
+  turret(0.62, 0.86, -0.3, 0.34, 0.5);
+  t.box(0.26, 0.36, 0.1, 0x8a6a3c, { p: [0, 1.3, 0.38], r: [-0.16, 0, 0], f: MATTE }, 0.05)
+    .cyl(0.025, 0.025, 0.95, 0xd8b98a, { p: [0, 2.4, -0.22], f: WOOD }, 8)
+    .ball(0.05, P.brass, { p: [0, 2.9, -0.22], f: METAL }, 8)
+    .plate([[0, 0], [0.62, 0.2], [0, 0.4]], 0.02, P.blue, { p: [0.02, 2.44, -0.22], f: CLOTH }, 0.006);
+  return { body: t.geometry(), key: windKey(1.7), keyAt: [0, 0.78, -0.95] };
+}
+
+export const ENEMY_GEO: Record<EnemyKind, () => EnemyGeo> = { grunt, runner, tank, swarm, boss, crab };

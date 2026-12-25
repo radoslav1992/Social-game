@@ -111,7 +111,7 @@ export class HUD {
     next.hidden = !waves.canCall;
     if (waves.canCall) {
       const s = Math.max(0, Math.ceil(waves.countdown));
-      setText($(this.el, '[data-next]'), waves.wave === 0 ? `Start wave 1 (${s})` : `Call wave ${waves.wave + 1} for +${waves.earlyBonus} (${s})`);
+      setText($(this.el, '[data-next]'), waves.wave === 0 ? `Start wave 1${waves.held ? '' : ` (${s})`}` : `Call wave ${waves.wave + 1} for +${waves.earlyBonus} (${s})`);
     }
     this.abilities.q.style.setProperty('--cd', (hero.cdQ / hero.def.q.cooldown).toFixed(3));
     this.abilities.e.style.setProperty('--cd', (hero.cdE / hero.def.e.cooldown).toFixed(3));
