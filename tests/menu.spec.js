@@ -3,7 +3,7 @@ import { expect, ready, test } from './helpers.js';
 test('a locked hero can be looked at and put back', async ({ page, open }) => {
   await open();
   const shown = () => page.evaluate(() => [document.querySelector('[data-go=hero][aria-pressed=true]').dataset.id, game.hero.id, session.profile.hero]);
-  for (const id of ['snowbot', 'sparky', 'rex', 'cosmo']) {
+  for (const id of ['snowbot', 'sparky', 'rex', 'pip', 'cosmo']) {
     await page.click(`[data-id=${id}]`);
     expect(await shown()).toEqual([id, id, 'captain']);
     await expect(page.locator('[data-go=play]')).toHaveCount(0);
@@ -21,10 +21,10 @@ test('a locked hero can be looked at and put back', async ({ page, open }) => {
 test('a locked board can be looked at but not played', async ({ page, open }) => {
   await open();
   await expect(page.locator('[data-go=endless]')).toHaveCount(0);
-  for (const [id, wave] of [['sandpit', 5], ['snow', 10], ['moon', 15]]) {
+  for (const [id, wave, name] of [['sandpit', 5, 'Sandpit'], ['snow', 10, 'Snow Day'], ['pool', 12, 'Paddling Pool'], ['moon', 15, 'Moon Base']]) {
     await page.click(`[data-board=${id}]`);
     expect(await page.evaluate(() => game.map.id)).toBe(id);
-    await expect(page.locator('.menu-go')).toHaveText(`Clear wave ${wave} to open this board`);
+    await expect(page.locator('.menu-go')).toHaveText(`Clear wave ${wave} to open ${name}`);
     await expect(page.locator('[data-go=play]')).toHaveCount(0);
   }
   await page.click('[data-board=garden]');
@@ -54,7 +54,7 @@ for (const [name, sizes] of [['upright', SIZES.filter(([w, h]) => h > w)], ['sid
     });
     for (const [width, height] of sizes) {
       await page.setViewportSize({ width, height });
-      for (const pick of ['[data-id=cosmo]', '[data-id=captain]', '[data-board=moon]', '[data-board=garden]']) {
+      for (const pick of ['[data-id=cosmo]', '[data-id=captain]', '[data-board=pool]', '[data-board=moon]', '[data-board=garden]']) {
         await page.click(pick);
         await expect.poll(() => page.evaluate(misfits), { message: `${width} by ${height} with ${pick}` }).toEqual([]);
       }

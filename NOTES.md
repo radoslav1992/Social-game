@@ -17,13 +17,17 @@
 - **Sandpit boss.** The crab dives under the boards for about three seconds at a time. Towers cannot aim at it or hurt it there, but the hero and Meteor Strike can, and either brings it up. Global Freeze brings it up too.
 - **Snow Day** opens at wave 10, so winning any board opens it. Its route crosses itself, and the pads inside the loop see everyone twice. The boss is a snowman that loses a snowball at two thirds and at one third of its health. Each one breaks into six snowlings, and what is left of it is smaller and faster.
 - **Moon Base** opens at wave 15, which means going on into Endless Mode. Scripted players with the starter towers and heroes clear 17 or 18 waves on the first two boards. The boss is a saucer that stands still for 1.7 seconds and then jumps 5.5 units ahead. Any hit from the hero or Meteor Strike in that time stops the jump and stuns it. Towers do not stop it.
-- **Difficulty.** Enemies have 1.55, 1.65 and 1.9 times the Garden's health on the other three boards. With only the starter towers, a scripted Tin Captain who fights wins all four, and towers alone lose all four. Moon Base is hard on some heroes: in two battles each, Tin Captain, Rex and Cosmo won both, Sparky won one, and Snowbot lost both near the end.
+- **Paddling Pool** opens at wave 12, between Snow Day and Moon Base. Frogs sit still and then leap, so slow shots often land behind them. The boss is a duck that blows a bubble around itself every nine seconds. The bubble takes 16% of the duck's health in damage from towers before it bursts, and stops slowing, stunning and pushing. One hit from the hero or Meteor Strike bursts it and stuns the duck.
+- **Difficulty.** Enemies have 1.55, 1.65, 2.2 and 1.9 times the Garden's health on the other four boards. With only the starter towers, a scripted Tin Captain who fights wins all five, and towers alone lose all five. In the Paddling Pool the captain, Pip and Cosmo still won at 2.4 times, and Snowbot lost there near the end. Moon Base is hard on some heroes: in two battles each, Tin Captain, Rex and Cosmo won both, Sparky won one, and Snowbot lost both near the end.
 - **Locked boards** can be looked at from the title screen, so players see what they are playing for.
-- **Bought towers** cost 180 and 260 diamonds, and are for variety more than power. A board is as winnable without them.
+- **Bought towers** cost 180 to 260 diamonds, and are for variety more than power. A board is as winnable without them.
   - *Top Spinner* throws a top onto the route ahead of its target. It rolls back toward the gate and hits everyone it meets once. It is about as strong as the Brass Cannon, but better against long lines than against clumps.
+  - *Water Pump* does little damage. Its jet carries enemies back along the route and leaves them wet for three seconds. Tesla Bobble hurts wet enemies 1.4 times as much. A second jet carries a wet enemy less far, so a few pumps cannot hold a wave in place forever. Bosses barely move.
   - *Music Box* never fires. It speeds up every tower in range by 20, 30 or 40%. Only the strongest box in range counts, and it multiplies with Sparky's Overclock. Its range is wide (6 to 8) because pads stand about 4 apart. It holds a player back early and pays off on a full board, by about one wave of Endless.
-- **Bought heroes** cost 500 and 650 diamonds. In scripted battles they do about as well as Tin Captain, who is free.
+- **Aiming.** Each tower goes for the first in line unless the player picks last, strongest or nearest on its card. The choice is saved with the battle. Strongest means most full health, so towers do not swing between two of a kind.
+- **Bought heroes** cost 500 to 650 diamonds. In scripted battles they do about as well as Tin Captain, who is free.
   - *Clockwork Rex* bites, charges, and roars, which sends enemies running back the way they came for two seconds. Bosses run for a third of that.
+  - *Pirate Pip*'s blunderbuss hits everyone in front. Enemies Pip knocks out pay half as much gold again, the dash picks 2 gold each from up to five pockets, and Broadside drops seven cannonballs along the line.
   - *Cosmo*'s ray hits everyone in a line. Lift-off scorches whatever is close and carries Cosmo over towers. Gravity Well drags enemies on that stretch of the route together. Bosses in it are only slowed.
 - **Clearing a wave.** A wave counts, and pays its gold, once all its enemies and those of every wave before it are gone. It used to wait until the board was empty, so players who called waves early or got far in Endless were credited with fewer waves than they had beaten. The Sandpit's enemies went from 1.45x to 1.55x health to make up for the gold arriving sooner.
 - **Stars.** A win gives one star, two with at least 10 of the 20 lives left, and three with at least 18. The best result per board is kept. Stars pay no diamonds, because only the browser knows how many lives were left. Wins from before stars existed have none, because their lives were never recorded.
@@ -40,6 +44,8 @@
   The Worker imports it too, so nothing in it may touch the browser. Device checks go in `src/game/device.ts`.
 - `src/game/boards.ts` holds each board's route, pads, toughness, unlock, waves, boss and rewards. The Worker imports it as well. `src/assets/themes.ts` holds how each one looks. `Map.ts` builds one at a time, so phones never hold two.
 - To add a tower, hero or board, add its id to the type in `config.ts` or `boards.ts`. The type checker then lists every table that needs an entry: numbers, price, model, icon and theme.
+- `src/assets/water.ts` draws the pool's water: moving ripples, light on the floor, foam where it meets the path, and up to 14 rings from splashes (6 on phones).
+- `src/game/Debris.ts` throws the bricks, cogs and springs an enemy comes apart into. At most 60 at once, 24 on phones.
 - `src/game/Tops.ts` runs the spinning tops. Everything else a tower fires is in `Projectiles.ts`.
 - `src/services/nicknames.ts` holds the words for leaderboard names. The Worker checks names against the same lists, so removing a word does not rename players who already have it.
 - `src/services/SavedBattle.ts` keeps the battle in progress in local storage. Raise its `VERSION` when a change to boards, waves or towers would make older saves wrong.
@@ -54,7 +60,8 @@ The board is meant to look like a real toy set on a walnut table by a window.
 - **Surfaces.** `Toy.ts` stores a finish per vertex: roughness, metalness, glow, and one of six grains (plastic, wood, metal, cloth, stone, paint). All six read one generated texture, so the whole set still draws with one material.
 - **Light** is one warm window with shadows, a faint cool fill, and reflections from a small generated room. `Contacts.ts` adds the soft dark patch under anything that stands on the board.
 - **Camera effects** (`Lens.ts`) are corner shading, a slight glow, and background blur on the title screen only. Damage numbers and markers are drawn afterwards, so they stay sharp.
-- **Phones** skip the camera effects, the surface relief and enemy shadows, and get fewer leaves.
+- **Bangs** light up what is around them for a moment, using two lamps that are always there.
+- **Phones** skip the camera effects, the surface relief, enemy shadows and the lamps for bangs, and get fewer leaves.
 - **Interface.** Anything you press is moulded plastic, anything you read is card, and title bars are stained wood. A button's shine and edge are worked out from its one `--c` colour.
 
 ## Tests

@@ -5,6 +5,7 @@ import { PHONE } from './device';
 import { roomTexture } from '../assets/textures';
 import { CameraRig, type Insets } from './CameraRig';
 import { Contacts } from './Contacts';
+import { Debris } from './Debris';
 import { Enemies } from './Enemies';
 import { Hero } from './Hero';
 import { Lens } from './Lens';
@@ -52,6 +53,7 @@ export class Engine {
   readonly enemies = new Enemies(this);
   readonly projectiles = new Projectiles(this);
   readonly tops = new Tops(this);
+  readonly debris = new Debris(this);
   readonly towers = new Towers(this);
   readonly hero = new Hero(this);
   readonly powerups = new Powerups(this);
@@ -101,7 +103,7 @@ export class Engine {
     this.range.visible = false;
     this.range.position.y = 0.19;
 
-    this.scene.add(this.map.group, this.towers.group, this.enemies.group, this.projectiles.group, this.tops.mesh, this.hero.group, this.powerups.group, this.contacts.mesh, this.particles.group, this.range);
+    this.scene.add(this.map.group, this.towers.group, this.enemies.group, this.projectiles.group, this.tops.mesh, this.hero.group, this.powerups.group, this.debris.group, ...this.particles.lamps, this.contacts.mesh, this.particles.group, this.range);
     // Phones keep the plain picture, which spares the battery. Others lose it if they cannot keep up.
     if (!PHONE) this.lens = new Lens(this.renderer);
     this.toMenu(true);
@@ -193,6 +195,7 @@ export class Engine {
     this.enemies.clear();
     this.projectiles.clear();
     this.tops.clear();
+    this.debris.clear();
     this.towers.clear();
     this.powerups.clear();
     this.particles.clear();
@@ -352,6 +355,7 @@ export class Engine {
     }
     this.projectiles.update(dt);
     this.tops.update(dt);
+    this.debris.update(dt);
     this.map.weather(this.particles, dt);
     this.powerups.update(dt);
     this.particles.update(dt);
@@ -381,6 +385,7 @@ export class Engine {
     this.towers.draw(this.time, this.rig.camera.matrixWorldInverse);
     this.projectiles.draw();
     this.tops.draw(this.time);
+    this.debris.draw();
     this.contacts.end();
     this.particles.endDraw();
     this.beat();

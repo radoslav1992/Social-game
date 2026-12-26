@@ -3,7 +3,7 @@ import type { XZ } from './util';
 
 // The Worker reads this file to work out rewards, so nothing in it may touch the browser.
 
-export type BoardId = 'garden' | 'sandpit' | 'snow' | 'moon';
+export type BoardId = 'garden' | 'sandpit' | 'snow' | 'pool' | 'moon';
 
 export interface WaveGroup { kind: EnemyKind; count: number; gap: number; delay: number }
 const g = (kind: EnemyKind, count: number, gap: number, delay = 0): WaveGroup => ({ kind, count, gap, delay });
@@ -99,6 +99,29 @@ export const BOARDS: Record<BoardId, Board> = {
       [g('grunt', 10, 0.6), g('snowman', 1, 0, 5), g('tank', 6, 1.8, 7), g('runner', 14, 0.45, 12)],
     ],
   },
+  // Swimming lanes, up and back and up again. Nearly every tower reaches two of them.
+  pool: {
+    name: 'Paddling Pool', unlock: 12, tough: 2.2,
+    route: [[-12.4, 5.1], [8.9, 5.1], [8.9, 0.1], [-8.6, 0.1], [-8.6, -4.9], [10.4, -4.9]],
+    pads: [
+      { x: -5.2, z: -2.4 }, { x: 6.8, z: -2.4 }, { x: -1.2, z: -2.4 }, { x: 2.8, z: -2.4 }, { x: -6, z: 2.6 },
+      { x: -2, z: 2.6 }, { x: 2, z: 2.6 }, { x: 11.3, z: 2.6 }, { x: -11.1, z: -2.4 }, { x: 0.8, z: -7.15 },
+    ],
+    spot: { x: 6.1, z: 2.6 },
+    boss: 'duck', walker: 'frog', crowd: 'duckling', pay: { wave: 4, boss: 60 },
+    waves: [
+      [g('duckling', 12, 0.8)],
+      [g('frog', 7, 1.1), g('duckling', 8, 0.5, 6)],
+      [g('duckling', 18, 0.4), g('frog', 6, 1, 5)],
+      [g('frog', 9, 0.8), g('tank', 3, 2.6, 5), g('duckling', 10, 0.4, 10)],
+      [g('duckling', 14, 0.45), g('duck', 1, 0, 4), g('frog', 6, 0.9, 9)],
+      [g('frog', 16, 0.55), g('runner', 8, 0.6, 6)],
+      [g('duckling', 32, 0.28), g('tank', 5, 1.9, 5)],
+      [g('frog', 14, 0.55), g('tank', 6, 1.7, 6), g('duckling', 16, 0.3, 11)],
+      [g('tank', 9, 1.4), g('frog', 14, 0.5, 5), g('runner', 12, 0.5, 12)],
+      [g('duckling', 24, 0.3), g('duck', 1, 0, 5), g('tank', 6, 1.7, 8), g('frog', 14, 0.5, 13)],
+    ],
+  },
   // Three long switchbacks, with the crystal tucked behind the last.
   moon: {
     name: 'Moon Base', unlock: 15, tough: 1.9,
@@ -123,7 +146,7 @@ export const BOARDS: Record<BoardId, Board> = {
     ],
   },
 };
-export const BOARD_ORDER: BoardId[] = ['garden', 'sandpit', 'snow', 'moon'];
+export const BOARD_ORDER: BoardId[] = ['garden', 'sandpit', 'snow', 'pool', 'moon'];
 
 export const isBossWave = (wave: number): boolean => wave % 5 === 0;
 

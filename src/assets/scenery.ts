@@ -6,7 +6,9 @@ import { PHONE } from '../game/device';
 type Rnd = () => number;
 /** One cross-strip of the route, `d` along it from the gate. */
 export interface Row { x: number; z: number; yaw: number; d: number }
-export interface Rail { long: number; short: number; finish: Finish }
+export interface Rail { long: number; short: number; finish: Finish;
+  /** Two fat rings of vinyl instead of a wooden tray. */
+  blown?: boolean }
 const LEAF: Finish = [0.9, 0, 0, 0];
 /** Phones get fewer, larger leaves. */
 const LUSH = PHONE ? 0.55 : 1;
@@ -154,9 +156,36 @@ export const TABLE_SHADE: [number, number, number][] = [
 ];
 
 export const OAK_RAIL: Rail = { long: P.oak, short: 0xa27144, finish: WOOD };
+export const BLOWN_RAIL: Rail = { long: 0x2f7fd6, short: 0xf7f2e8, finish: GLOSS, blown: true };
 export const paintedRail = (long: number, short: number): Rail => ({ long, short, finish: PAINT });
+/** Two inflated rings stacked up, in panels of two colours with a welded seam between them. */
+function tubes(t: Toy, w: number, d: number, rail: number, top: number, bottom: number, a: number, b: number): void {
+  const VINYL: Finish = [0.13, 0, 0, 0];
+  const [r, bend] = [0.5, 1];
+  const [cx, cz] = [w + rail / 2, d + rail / 2];
+  [bottom + r, top - r].forEach((y, layer) => {
+    let n = layer;
+    const seam = (x: number, z: number, yaw: number): void => { t.add(new THREE.TorusGeometry(r * 0.992, 0.022, 4, 22), 0xdfe8ee, { p: [x, y, z], r: [0, yaw, 0], f: VINYL }); };
+    for (const s of [-1, 1]) {
+      for (const [half, along] of [[cx - bend, true], [cz - bend, false]] as const) {
+        const parts = Math.round(half / 1.5);
+        const len = (half * 2) / parts;
+        for (let i = 0; i < parts; i++) {
+          const q = -half + len * (i + 0.5);
+          t.add(new THREE.CylinderGeometry(r, r, len, 26, 1, true), n++ % 2 ? a : b, { p: along ? [q, y, s * cz] : [s * cx, y, q], r: along ? [0, 0, Math.PI / 2] : [Math.PI / 2, 0, 0], f: VINYL });
+          seam(along ? q - len / 2 : s * cx, along ? s * cz : q - len / 2, along ? Math.PI / 2 : 0);
+        }
+        seam(along ? half : s * cx, along ? s * cz : half, along ? Math.PI / 2 : 0);
+      }
+      for (const e of [-1, 1]) t.add(new THREE.TorusGeometry(bend, r, 26, 12, Math.PI / 2).rotateX(Math.PI / 2).rotateY(-Math.atan2(e, s) + Math.PI / 4), layer ? a : b, { p: [s * (cx - bend), y, e * (cz - bend)], f: VINYL });
+    }
+    // The valve it was blown up through.
+    t.cyl(0.1, 0.13, 0.14, 0xf7f2e8, { p: [w * (layer ? 0.42 : -0.5), y + r * 0.55, cz + r * 0.84], r: [1, 0, 0], f: GLOSS }, 14).cyl(0.075, 0.075, 0.1, P.red, { p: [w * (layer ? 0.42 : -0.5), y + r * 0.6, cz + r * 0.95], r: [1, 0, 0], f: GLOSS }, 12);
+  });
+}
 /** The tray around the board: four rails with brass corners. */
-export function frame(t: Toy, w: number, d: number, rail: number, top: number, bottom: number, { long, short, finish: f }: Rail): void {
+export function frame(t: Toy, w: number, d: number, rail: number, top: number, bottom: number, { long, short, finish: f, blown }: Rail): void {
+  if (blown) { tubes(t, w, d, rail, top + 0.04, bottom, long, short); return; }
   const h = top - bottom;
   const y = (top + bottom) / 2;
   for (const s of [-1, 1]) {
@@ -462,4 +491,87 @@ export function crystals(t: Toy, x: number, z: number, k: number, rnd: Rnd): voi
       .add(new THREE.ConeGeometry(0.75, 1, 6), color, { p: [x + Math.cos(a) * (d * k + Math.sin(lean) * h * 0.5), h * 0.42 + Math.cos(lean) * h * 0.62, z + Math.sin(a) * (d * k + Math.sin(lean) * h * 0.5)], r: [Math.sin(a) * lean, 0, -Math.cos(a) * lean], s: [0.13 * k, h * 0.26, 0.13 * k], f: [0.1, 0, 0.42, 0] });
   }
   t.add(new THREE.IcosahedronGeometry(1, 0), DUST, { p: [x, 0, z], r: [0, rnd() * 6, 0], s: [0.4 * k, 0.13 * k, 0.36 * k], f: STONE });
+}
+
+// ---- the paddling pool ----
+const RUBBER: Finish = [0.16, 0, 0, 0];
+/** Part of a ring lying flat. */
+const arc = (r: number, tube: number, from: number, length: number, seg = 5): THREE.BufferGeometry => new THREE.TorusGeometry(r, tube, 12, seg, length).rotateX(Math.PI / 2).rotateY(-from);
+
+/** Foam mats that lock together, between two lines of swimming floats. */
+export function mats(t: Toy, rows: Row[], rnd: Rnd): void {
+  const tones = [0xf6ecd8, 0xf3b29a];
+  rows.forEach((r, i) => {
+    const at = (o: number, y: number): [number, number, number] => [r.x + Math.cos(r.yaw) * o, y, r.z - Math.sin(r.yaw) * o];
+    for (const s of [-1, 1]) {
+      const color = tones[(Math.floor(i / 2) + (s > 0 ? 1 : 0)) % 2];
+      t.box(0.83, 0.17, 0.615, color, { p: at(s * 0.42, 0.045 + rnd() * 0.008), r: [0, r.yaw, 0], f: [0.86, 0, 0, 3] }, 0.03, 1);
+      if (rows.some((o) => o !== r && Math.abs(o.d - r.d) > 1.5 && Math.hypot(o.x - at(s * 1.06, 0)[0], o.z - at(s * 1.06, 0)[2]) < 1.05)) continue; // not across another stretch
+      t.ball(0.115, i % 4 < 2 ? 0x2c5fb8 : 0xfbf6ec, { p: at(s * 1.06, 0.06), r: [0, r.yaw, 0], s: [1, 1, 2.1], f: RUBBER }, 8);
+    }
+  });
+}
+/** A swimming ring in two colours. */
+export function swimRing(t: Toy, x: number, z: number, k: number, color: number, rnd: Rnd): void {
+  const turn = rnd() * 6;
+  t.around(8, (a, i) => t.add(arc(0.56 * k, 0.21 * k, a, Math.PI / 4), i % 2 ? 0xfbf6ec : color, { p: [x, 0.09 * k, z], f: RUBBER }), turn);
+}
+/** A swimming ring that thinks it is a flamingo. */
+export function flamingo(t: Toy, x: number, z: number, k: number, rnd: Rnd): void {
+  const [pink, yaw] = [0xf57fa6, 0.2 + rnd() * 1.1];
+  const [sx, sz] = [Math.sin(yaw), Math.cos(yaw)];
+  const at = (out: number, y: number, side = 0): [number, number, number] => [x + (sx * out + sz * side) * k, y * k, z + (sz * out - sx * side) * k];
+  t.add(new THREE.TorusGeometry(0.56 * k, 0.21 * k, 14, 30).rotateX(Math.PI / 2), pink, { p: [x, 0.09 * k, z], f: RUBBER });
+  // The neck is an S of overlapping balls.
+  for (let i = 0; i <= 15; i++) {
+    const q = i / 15;
+    t.ball((0.15 - q * 0.05) * k, pink, { p: at(0.62 + Math.sin(q * Math.PI * 1.35) * 0.2 - q * 0.1, 0.2 + q * 1.05), f: RUBBER }, 9);
+  }
+  t.ball(0.165 * k, pink, { p: at(0.46, 1.32), f: RUBBER }, 16).ball(0.1 * k, 0xfbf6ec, { p: at(0.61, 1.27), f: RUBBER }, 12)
+    .add(new THREE.ConeGeometry(0.075 * k, 0.22 * k, 12), 0x2b2330, { p: at(0.7, 1.17), r: [2.5, yaw, 0], f: RUBBER });
+  for (const s of [-1, 1]) t.ball(0.032 * k, 0x1d1b26, { p: at(0.53, 1.37, s * 0.14), f: GLOSS }, 8)
+    .ball(0.27 * k, 0xef6694, { p: at(-0.12, 0.34, s * 0.56), r: [0.25, yaw, 0], s: [0.4, 0.7, 1.25], f: RUBBER }, 14);
+}
+/** A tin-toy yacht with a cloth sail. */
+export function sailboat(t: Toy, x: number, z: number, k: number, color: number, rnd: Rnd): void {
+  const yaw = 0.7 + rnd() * 1.4;
+  const at = (out: number, y: number): [number, number, number] => [x + Math.sin(yaw) * out * k, y * k, z + Math.cos(yaw) * out * k];
+  const turn: [number, number, number] = [0, yaw + Math.PI / 2, 0];
+  t.add(new THREE.SphereGeometry(1, 22, 10, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2), color, { p: at(0, 0.24), r: turn, s: [0.74 * k, 0.32 * k, 0.29 * k], f: GLOSS })
+    .add(new THREE.CylinderGeometry(1, 1, 1, 22), 0xf7f2e8, { p: at(0, 0.255), r: turn, s: [0.76 * k, 0.05 * k, 0.31 * k], f: GLOSS })
+    .add(new THREE.CylinderGeometry(1, 1, 1, 22), 0xc99561, { p: at(0, 0.27), r: turn, s: [0.68 * k, 0.05 * k, 0.24 * k], f: WOOD })
+    .cyl(0.022 * k, 0.028 * k, 1.5 * k, 0x9a6b40, { p: at(0.08, 1.0), f: WOOD }, 8)
+    .plate([[-0.03, 0.42], [-0.66, 0.44], [-0.05, 1.62]].map(([a, b]): [number, number] => [a * k, b * k]), 0.02, 0xfdfaf0, { p: at(0.08, 0), r: [0, yaw - Math.PI / 2, 0], f: CLOTH }, 0.006)
+    .plate([[0.05, 0.4], [0.5, 0.36], [0.05, 1.38]].map(([a, b]): [number, number] => [a * k, b * k]), 0.02, color, { p: at(0.08, 0), r: [0, yaw - Math.PI / 2, 0], f: CLOTH }, 0.006)
+    .plate([[0, 1.62], [-0.2, 1.69], [0, 1.76]].map(([a, b]): [number, number] => [a * k, b * k]), 0.012, P.yellow, { p: at(0.08, 0), r: [0, yaw - Math.PI / 2, 0], f: CLOTH }, 0.004);
+}
+/** Six panels, a white cap at each end. */
+export function beachBall(t: Toy, x: number, z: number, k: number, rnd: Rnd): void {
+  const tilt: [number, number, number] = [0.5 + rnd() * 0.5, rnd() * 6, rnd() * 0.6];
+  const colors = [P.red, 0xfbf6ec, P.yellow, 0xfbf6ec, 0x2f7fd6, 0xfbf6ec];
+  const [r, p] = [0.52 * k, [x, 0.4 * k, z] as [number, number, number]];
+  colors.forEach((color, i) => t.add(new THREE.SphereGeometry(r, 7, 20, (i / 6) * Math.PI * 2, Math.PI / 3), color, { p, r: tilt, f: RUBBER }));
+  for (const s of [0, 1]) t.add(new THREE.SphereGeometry(r * 1.006, 18, 3, 0, Math.PI * 2, s ? Math.PI - 0.24 : 0, 0.24), 0xfbf6ec, { p, r: tilt, f: RUBBER });
+}
+/** A plain rubber duck, on nobody's side. */
+export function bathDuck(t: Toy, x: number, z: number, k: number, rnd: Rnd): void {
+  const yaw = rnd() * 1.6 - 0.2;
+  const at = (out: number, y: number, side = 0): [number, number, number] => [x + (Math.sin(yaw) * out + Math.cos(yaw) * side) * k, y * k, z + (Math.cos(yaw) * out - Math.sin(yaw) * side) * k];
+  t.ball(0.44 * k, 0xffd23c, { p: at(0, 0.22), r: [0, yaw, 0], s: [0.95, 0.76, 1.2], f: RUBBER }, 20).cone(0.17 * k, 0.34 * k, 0xffd23c, { p: at(-0.5, 0.42), r: [-0.85, yaw, 0], f: RUBBER }, 12)
+    .ball(0.3 * k, 0xffd23c, { p: at(0.24, 0.72), f: RUBBER }, 18).ball(0.15 * k, 0xf28a22, { p: at(0.54, 0.67), r: [0, yaw, 0], s: [1, 0.38, 1], f: RUBBER }, 12);
+  for (const s of [-1, 1]) t.ball(0.045 * k, 0x1d1b26, { p: at(0.47, 0.82, s * 0.13), f: GLOSS }, 8).ball(0.23 * k, 0xf5bf25, { p: at(-0.06, 0.3, s * 0.38), r: [0, yaw, 0], s: [0.36, 0.66, 1.15], f: RUBBER }, 12);
+}
+/** Lily leaves of green felt, some with a flower. */
+export function lilies(t: Toy, spots: { x: number; z: number }[], rnd: Rnd): void {
+  spots.forEach((p, i) => {
+    const [r, turn] = [0.2 + rnd() * 0.16, rnd() * 6.28];
+    const leaf: [number, number][] = [[0, 0]];
+    for (let k = 0; k <= 14; k++) { const a = 0.3 + (k / 14) * 5.7; leaf.push([Math.cos(a) * r, Math.sin(a) * r]); }
+    t.plate(leaf, 0.015, [0x4f9a4a, 0x67ad52, 0x3f8a55][i % 3], { p: [p.x, 0.035, p.z], r: [-Math.PI / 2, 0, turn], f: CLOTH }, 0.008);
+    if (i % 3) return;
+    for (const [n, out, tone] of [[7, 0.085, 0xf7a8c4], [5, 0.045, 0xfde3ec]] as const) {
+      t.around(n, (a) => t.ball(0.055, tone, { p: [p.x + Math.cos(a) * out, 0.09 + (0.085 - out) * 0.5, p.z + Math.sin(a) * out], r: [0, -a, 0.6], s: [1.25, 0.35, 0.7], f: SATIN }, 7), i);
+    }
+    t.ball(0.035, 0xf6c044, { p: [p.x, 0.13, p.z], f: SATIN }, 7);
+  });
 }

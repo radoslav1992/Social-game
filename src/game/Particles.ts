@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { CELL, spriteAtlas } from '../assets/textures';
+import { PHONE } from './device';
 import { rand } from './util';
 
 const FLOATS = { iPos: 3, iRect: 4, iMeta: 2, iCol: 4 } as const;
@@ -72,13 +73,15 @@ class SpriteBatch {
 }
 
 interface P { x: number; y: number; z: number; vx: number; vy: number; vz: number; life: number; max: number; size: number; grow: number; rot: number; vr: number; g: number; cell: number; color: number }
-interface Txt { x: number; y: number; z: number; dx: number; life: number; max: number; text: string; color: number; size: number; coin: boolean }
+interface Txt { x: number; y: number; z: number; dx: number; life: number; max: number; text: string; value: number; color: number; size: number; coin: boolean }
 interface Ring { mesh: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>; life: number; max: number; to: number }
 
 const CONFETTI = [0xff6b6b, 0xffd93d, 0x4d96ff, 0xfff8e7, 0x7ed4ad];
 
 export class Particles {
   readonly group = new THREE.Group();
+  /** Lamps for bangs and flashes. Phones go without, since every lamp costs time on every part of the picture. */
+  readonly lamps: THREE.PointLight[] = PHONE ? [] : [0, 1].map(() => new THREE.PointLight(0xffffff, 0, 9, 1.6));
   private world: SpriteBatch;
   private overlay: SpriteBatch;
   private pool: P[] = [];
@@ -95,7 +98,7 @@ export class Particles {
     this.overlay = new SpriteBatch(700, atlas, false, 9);
     this.group.add(this.world.mesh, this.overlay.mesh);
     for (let i = 0; i < 600; i++) this.pool.push({ x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, life: 0, max: 1, size: 1, grow: 0, rot: 0, vr: 0, g: 0, cell: 0, color: 0 });
-    for (let i = 0; i < 70; i++) this.texts.push({ x: 0, y: 0, z: 0, dx: 0, life: 0, max: 1, text: '', color: 0, size: 1, coin: false });
+    for (let i = 0; i < 70; i++) this.texts.push({ x: 0, y: 0, z: 0, dx: 0, life: 0, max: 1, text: '', value: 0, color: 0, size: 1, coin: false });
     const geo = new THREE.RingGeometry(0.8, 1, 48).rotateX(-Math.PI / 2);
     for (let i = 0; i < 14; i++) {
       const mesh = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, toneMapped: false }));
@@ -111,7 +114,9 @@ export class Particles {
     const p = this.pool[this.live++];
     p.x = x; p.y = y; p.z = z; p.vx = vx; p.vy = vy; p.vz = vz;
     p.life = p.max = life; p.size = size; p.cell = cell; p.color = color; p.g = g; p.grow = grow;
-    p.rot = rand(0, 6.28); p.vr = rand(-9, 9);
+    // Drops and bubbles keep their shine on top.
+    const upright = cell === CELL.bubble || cell === CELL.drop;
+    p.rot = upright ? 0 : rand(0, 6.28); p.vr = upright ? 0 : rand(-9, 9);
   }
   private spray(n: number, speed: number, up: number, fn: (vx: number, vy: number, vz: number, i: number) => void): void {
     for (let i = 0; i < n; i++) {
@@ -127,7 +132,16 @@ export class Particles {
     this.spray(n, speed, speed * 1.7, (vx, vy, vz, i) =>
       this.emit(x, y, z, vx, vy, vz, rand(0.5, 1), rand(0.2, 0.36), i % 5 === 0 ? CELL.star : CELL.chip, color !== undefined && i % 2 ? color : CONFETTI[i % 5], 14));
   }
+  /** Lights up whatever is close for a moment. */
+  flash(x: number, y: number, z: number, color: number, power: number): void {
+    const lamp = this.lamps.reduce((a, b) => (b.intensity < a.intensity ? b : a), this.lamps[0]);
+    if (!lamp) return;
+    lamp.position.set(x, y, z);
+    lamp.color.setHex(color);
+    lamp.intensity = power;
+  }
   explosion(x: number, z: number, radius: number): void {
+    this.flash(x, 1.3, z, 0xffa548, 14 * radius);
     this.emit(x, 0.5, z, 0, 0, 0, 0.2, radius * 1.8, CELL.soft, 0xfff3b0, 0, radius * 4);
     this.spray(7, radius * 1.7, 2.4, (vx, vy, vz, i) => this.emit(x, 0.4, z, vx, vy, vz, rand(0.35, 0.6), rand(0.5, 0.9), CELL.puff, i % 3 ? 0xfff8e7 : 0xffb25e, 2, -0.6));
     this.confetti(x, 0.4, z, 6, 0xff9a3d, radius * 2.4);
@@ -151,20 +165,34 @@ export class Particles {
     r.mesh.visible = true;
   }
   text(x: number, y: number, z: number, value: number, color = 0xffffff, size = 0.5, coin = false): void {
+    if (coin) {
+      // Gold earned at nearly the same time and place adds up in one number, instead of a pile nobody can read.
+      for (let i = 0; i < this.liveTexts; i++) {
+        const t = this.texts[i];
+        if (!t.coin || t.max - t.life > 0.35 || (t.x - x) ** 2 + (t.z - z) ** 2 > 2.4 ** 2) continue;
+        t.value += value;
+        t.text = `+${t.value}`;
+        t.size = Math.max(size, Math.min(0.75, t.size + 0.04));
+        return;
+      }
+    }
     if (this.liveTexts >= this.texts.length) return;
     const t = this.texts[this.liveTexts++];
     t.x = x; t.y = y; t.z = z; t.dx = rand(-0.35, 0.35);
     t.life = t.max = coin ? 0.9 : 0.65;
-    t.text = (coin ? '+' : '') + Math.max(1, Math.round(value));
+    t.value = Math.max(1, Math.round(value));
+    t.text = (coin ? '+' : '') + t.value;
     t.color = color; t.size = size; t.coin = coin;
   }
 
   clear(): void {
     this.live = this.liveTexts = 0;
     for (const r of this.rings) { r.life = 0; r.mesh.visible = false; }
+    for (const l of this.lamps) l.intensity = 0;
   }
 
   update(dt: number): void {
+    for (const l of this.lamps) l.intensity = Math.max(0, l.intensity * (1 - 9 * dt) - dt * 4);
     for (let i = this.live - 1; i >= 0; i--) {
       const p = this.pool[i];
       p.life -= dt;

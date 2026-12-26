@@ -1,8 +1,11 @@
-export type TowerKind = 'crossbow' | 'cannon' | 'freeze' | 'tesla' | 'top' | 'music';
-export type EnemyKind = 'grunt' | 'runner' | 'tank' | 'swarm' | 'snowling' | 'alien' | 'boss' | 'crab' | 'snowman' | 'saucer';
-export type HeroId = 'captain' | 'snowbot' | 'sparky' | 'rex' | 'cosmo';
+export type TowerKind = 'crossbow' | 'cannon' | 'freeze' | 'tesla' | 'top' | 'pump' | 'music';
+export type EnemyKind = 'grunt' | 'runner' | 'tank' | 'swarm' | 'snowling' | 'alien' | 'frog' | 'duckling' | 'boss' | 'crab' | 'snowman' | 'saucer' | 'duck';
+export type HeroId = 'captain' | 'snowbot' | 'sparky' | 'rex' | 'pip' | 'cosmo';
 export type SkinId = 'classic' | 'candy' | 'arcade' | 'trophy';
 export type PowerupId = 'meteor' | 'freeze';
+/** Whom a tower goes for among those in range: the one closest to the crystal, the one furthest from it, the one with the most health, or the nearest. */
+export type Aim = 'first' | 'last' | 'tough' | 'near';
+export const AIMS: Aim[] = ['first', 'last', 'tough', 'near'];
 
 /** The paints and metals the whole toy set shares, plus three brighter tones for markers. */
 export const PALETTE = {
@@ -40,6 +43,8 @@ export interface TowerTier {
   run: number;
   /** How much faster this makes the towers in range, where 0.2 is a fifth. */
   boost: number;
+  /** How far a jet of water drives enemies back along the route. */
+  push: number;
 }
 export interface TowerDef {
   name: string;
@@ -47,7 +52,7 @@ export interface TowerDef {
   tiers: [TowerTier, TowerTier, TowerTier];
 }
 const tier = (cost: number, damage: number, rate: number, range: number, extra: Partial<TowerTier> = {}): TowerTier =>
-  ({ cost, damage, rate, range, splash: 0, slow: 0, chains: 0, run: 0, boost: 0, ...extra });
+  ({ cost, damage, rate, range, splash: 0, slow: 0, chains: 0, run: 0, boost: 0, push: 0, ...extra });
 
 export const TOWERS: Record<TowerKind, TowerDef> = {
   crossbow: { name: 'Crossbow Nest', role: 'Fast, one target',
@@ -60,10 +65,14 @@ export const TOWERS: Record<TowerKind, TowerDef> = {
     tiers: [tier(150, 36, 0, 3.9), tier(170, 70, 0, 4.3, { chains: 1 }), tier(290, 135, 0, 4.8, { chains: 2 })] },
   top: { name: 'Top Spinner', role: 'Hits a whole line',
     tiers: [tier(120, 27, 0.5, 4.4, { run: 5 }), tier(130, 52, 0.56, 4.8, { run: 6.5 }), tier(230, 100, 0.62, 5.3, { run: 8 })] },
+  pump: { name: 'Water Pump', role: 'Pushes enemies back',
+    tiers: [tier(90, 9, 0.5, 4.4, { push: 1.1 }), tier(110, 18, 0.56, 4.8, { push: 1.5 }), tier(190, 36, 0.62, 5.3, { push: 2 })] },
   music: { name: 'Music Box', role: 'Speeds up towers nearby',
     tiers: [tier(110, 0, 0, 6, { boost: 0.2 }), tier(120, 0, 0, 7, { boost: 0.3 }), tier(210, 0, 0, 8, { boost: 0.4 })] },
 };
-export const TOWER_ORDER: TowerKind[] = ['crossbow', 'cannon', 'freeze', 'tesla', 'top', 'music'];
+export const TOWER_ORDER: TowerKind[] = ['crossbow', 'cannon', 'freeze', 'tesla', 'top', 'pump', 'music'];
+/** How long a jet leaves an enemy soaked, in seconds, and how much more electricity then hurts it. */
+export const SOAK = { time: 3, shock: 1.4 };
 
 export interface EnemyDef {
   hp: number;
@@ -81,12 +90,15 @@ export const ENEMIES: Record<EnemyKind, EnemyDef> = {
   swarm: { hp: 15, speed: 2.4, armor: 0, gold: 2, leak: 1, radius: 0.32, height: 0.8 },
   snowling: { hp: 19, speed: 2.1, armor: 0, gold: 2, leak: 1, radius: 0.36, height: 0.95 },
   alien: { hp: 50, speed: 2.1, armor: 1, gold: 8, leak: 1, radius: 0.48, height: 1.5 },
+  frog: { hp: 48, speed: 2.05, armor: 1, gold: 8, leak: 1, radius: 0.48, height: 1.15 },
+  duckling: { hp: 18, speed: 2.25, armor: 0, gold: 2, leak: 1, radius: 0.36, height: 0.95 },
   boss: { hp: 1300, speed: 0.95, armor: 4, gold: 140, leak: 10, radius: 1.25, height: 3.5 },
   crab: { hp: 1050, speed: 1.05, armor: 5, gold: 140, leak: 10, radius: 1.3, height: 3 },
   snowman: { hp: 1100, speed: 0.95, armor: 4, gold: 140, leak: 10, radius: 1.3, height: 3.6 },
   saucer: { hp: 1100, speed: 1, armor: 5, gold: 140, leak: 10, radius: 1.45, height: 2.7 },
+  duck: { hp: 1000, speed: 0.95, armor: 4, gold: 140, leak: 10, radius: 1.35, height: 3.2 },
 };
-const BOSSES: EnemyKind[] = ['boss', 'crab', 'snowman', 'saucer'];
+const BOSSES: EnemyKind[] = ['boss', 'crab', 'snowman', 'saucer', 'duck'];
 export const isBoss = (kind: EnemyKind): boolean => BOSSES.includes(kind);
 
 export interface HeroDef {
@@ -115,11 +127,14 @@ export const HEROES: Record<HeroId, HeroDef> = {
   rex: { name: 'Clockwork Rex', blurb: 'Bites hard and roars until enemies run back.',
     speed: 5.8, range: 2.4, damage: 25, rate: 1.25, melee: true,
     q: { name: 'Stampede', cooldown: 7.5 }, e: { name: 'Mighty Roar', cooldown: 16 }, dash: { time: 0.46, speed: 18, air: 0 } },
+  pip: { name: 'Pirate Pip', blurb: 'Blasts everyone in front and pockets extra gold.',
+    speed: 6, range: 3.8, damage: 19, rate: 1.05, melee: false,
+    q: { name: 'Pickpocket Dash', cooldown: 7 }, e: { name: 'Broadside', cooldown: 16 }, dash: { time: 0.34, speed: 21, air: 0 } },
   cosmo: { name: 'Cosmo', blurb: 'Fires a ray through everything in a line.',
     speed: 5.7, range: 5.6, damage: 17, rate: 1.2, melee: false,
     q: { name: 'Lift-off', cooldown: 7 }, e: { name: 'Gravity Well', cooldown: 17 }, dash: { time: 0.6, speed: 12, air: 3 } },
 };
-export const HERO_ORDER: HeroId[] = ['captain', 'snowbot', 'sparky', 'rex', 'cosmo'];
+export const HERO_ORDER: HeroId[] = ['captain', 'snowbot', 'sparky', 'rex', 'pip', 'cosmo'];
 
 export const hpScale = (wave: number): number => Math.pow(1.235, wave - 1);
 export const waveClearGold = (wave: number): number => 20 + wave * 6;

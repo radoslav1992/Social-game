@@ -1,9 +1,12 @@
 import type { Engine } from '../game/Engine';
-import { TOWERS, TOWER_ORDER, type TowerKind, type TowerTier } from '../game/config';
+import { AIMS, TOWERS, TOWER_ORDER, type Aim, type TowerKind, type TowerTier } from '../game/config';
 import type { Tower } from '../game/Towers';
 import { clamp } from '../game/util';
 import { $, html, onPress, setText } from './dom';
 import { icon } from './icons';
+
+/** How each way of aiming reads on the tower's card. */
+const AIM_NAMES: Record<Aim, string> = { first: 'First in line', last: 'Last in line', tough: 'Strongest', near: 'Nearest' };
 
 /** Radial build menu on empty pads, upgrade/sell card on towers. */
 export class TowerMenu {
@@ -29,7 +32,7 @@ export class TowerMenu {
   /** The towers this player can build. */
   private get kinds(): TowerKind[] { return TOWER_ORDER.filter((k) => this.owned().includes(k)); }
   /** How far the middle of each button sits from the pad. */
-  private get ring(): number { return [80, 90, 98][this.kinds.length - 4] ?? 80; }
+  private get ring(): number { return [80, 90, 98, 112][this.kinds.length - 4] ?? 80; }
   /** Half the space the open ring takes up. */
   get reach(): number { return this.ring + 48; }
 
@@ -95,6 +98,7 @@ export class TowerMenu {
           <div><div class="pt-0.5 text-lg font-black leading-none">${def.name}</div><div class="text-sm font-semibold">Level ${t.tier + 1} of 3</div></div>
         </div>
         <dl class="my-2.5 grid grid-cols-[1fr_auto] gap-x-3 text-sm leading-snug">${statRows(t)}</dl>
+        ${t.kind === 'music' ? '' : `<button class="btn mb-2.5 w-full !justify-start !px-2.5" data-quiet data-aim><i class="size-6">${icon.aim}</i><span class="flex-1 pt-0.5 text-left text-sm">Aims at</span><span class="pt-0.5 text-sm" data-aimed aria-live="polite">${AIM_NAMES[t.aim]}</span></button>`}
         <div class="flex gap-2">
           ${t.next ? `<button class="btn flex-1 c-mint !px-2" data-quiet data-up>${icon.up}<span class="flex items-center gap-1">Upgrade <b data-cost>${t.next.cost}</b></span></button>` : '<div class="flex-1 self-center text-sm font-bold">Fully upgraded</div>'}
           <button class="btn !px-2.5" data-quiet data-sell>Sell ${t.sellValue}</button>
@@ -112,6 +116,12 @@ export class TowerMenu {
       if (up.disabled) return;
       if (!engine.upgrade(t)) { engine.audio.play('deny'); return; }
       this.open(t.pad, t);
+    });
+    const aim = card.querySelector<HTMLButtonElement>('[data-aim]');
+    if (aim) onPress(aim, () => {
+      t.aim = AIMS[(AIMS.indexOf(t.aim) + 1) % AIMS.length];
+      setText($(aim, '[data-aimed]'), AIM_NAMES[t.aim]);
+      engine.audio.play('click');
     });
     onPress($(card, '[data-sell]'), () => { engine.sell(t); this.close(); });
     this.refresh = () => {
@@ -133,6 +143,7 @@ function statRows(t: Tower): string {
     freeze: [damage, shots, ['Slow', (s) => `${Math.round(s.slow * 100)}%`]],
     tesla: [['Damage per second', damage[1]], ['Targets', (s) => String(1 + s.chains)]],
     top: [damage, ['Seconds between tops', (s) => (1 / s.rate).toFixed(1)], ['Rolls for', (s) => s.run.toFixed(1)]],
+    pump: [damage, ['Jets per second', (s) => s.rate.toFixed(2)], ['Pushes back', (s) => s.push.toFixed(1)]],
     music: [['Speeds towers up by', (s) => `${Math.round(s.boost * 100)}%`]],
   };
   return [...lines[t.kind], ['Range', (s) => s.range.toFixed(1)] as Line].map(([name, f]) => {

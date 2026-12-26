@@ -6,7 +6,7 @@ const fight = (page, board, active) => page.evaluate(([board, active]) => {
   g.renderer.setAnimationLoop(null);
   g.setBoard(board);
   g.startBattle('captain', 'classic', false);
-  const pads = { garden: [2, 0, 3, 5, 6, 8, 1, 9, 4, 7], sandpit: [2, 5, 3, 6, 0, 1, 7, 4, 8, 9], snow: [5, 4, 2, 3, 0, 6, 1, 7, 8, 9], moon: [3, 2, 1, 5, 4, 6, 0, 8, 7, 9] }[board];
+  const pads = { garden: [2, 0, 3, 5, 6, 8, 1, 9, 4, 7], sandpit: [2, 5, 3, 6, 0, 1, 7, 4, 8, 9], snow: [5, 4, 2, 3, 0, 6, 1, 7, 8, 9], pool: [5, 6, 1, 2, 4, 0, 3, 7, 8, 9], moon: [3, 2, 1, 5, 4, 6, 0, 8, 7, 9] }[board];
   const kinds = ['crossbow', 'cannon', 'freeze', 'crossbow', 'cannon', 'tesla', 'tesla', 'crossbow', 'cannon', 'cannon'];
   for (let t = 0; g.mode === 'battle' && t < 1500; t += 1 / 30) {
     if (Math.random() < 0.05) {
@@ -29,7 +29,7 @@ const fight = (page, board, active) => page.evaluate(([board, active]) => {
   return g.mode;
 }, [board, active]);
 
-for (const board of ['garden', 'sandpit', 'snow', 'moon']) {
+for (const board of ['garden', 'sandpit', 'snow', 'pool', 'moon']) {
   test(`the ${board} is won by a hero who fights`, async ({ page, open }) => {
     await open();
     expect(await fight(page, board, true)).toBe('won');

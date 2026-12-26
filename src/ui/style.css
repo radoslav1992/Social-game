@@ -117,7 +117,8 @@
     background: conic-gradient(rgb(40 18 6 / 0.62) calc(var(--cd, 0) * 360deg), transparent 0);
     pointer-events: none;
   }
-  .ability-wrap { position: relative; }
+  /* Isolated, so that the labels on the buttons stay under an open tower card. */
+  .ability-wrap { position: relative; isolation: isolate; }
   .key {
     @apply absolute grid place-items-center rounded-lg text-xs font-extrabold leading-none pointer-events-none;
     right: -5px; bottom: -7px; min-width: 22px; height: 22px; padding: 3px 5px 0;
@@ -227,9 +228,9 @@
 .menu-main { position: absolute; inset: 0; pointer-events: none; display: flex; flex-direction: column; justify-content: center; gap: clamp(10px, 3.4vh, 34px); padding: 24px 24px 24px clamp(24px, 7vw, 110px); }
 .menu-main .title { font-size: clamp(3rem, min(8.6vw, 19vh), 8.2rem); }
 .menu-card { container-type: inline-size; width: min(440px, 48vw); display: grid; grid-template-columns: minmax(0, 1fr); gap: clamp(8px, 1.8vh, 14px); padding: clamp(10px, 2.2vh, 18px); }
-/* Five faces share the width of the card, but never grow past what the height allows. */
-.menu-heroes { display: flex; gap: 8px; }
-.menu-face { --face: min(clamp(46px, 11vh, 84px), calc((100cqw - 32px) / 5 - 8px)); width: var(--face); height: var(--face); }
+/* Six faces share the width of the card, but never grow past what the height allows. */
+.menu-heroes { --gap: 8px; display: flex; gap: var(--gap); }
+.menu-face { --face: min(clamp(46px, 11vh, 84px), calc((100cqw - 5 * var(--gap)) / 6 - 8px)); width: var(--face); height: var(--face); }
 .menu-blurb { line-height: 1.3; text-wrap: pretty; }
 /* The board on show has its name; the others are just their pictures. */
 .menu-go { display: flex; gap: 12px; }
@@ -241,16 +242,28 @@
 /* The row along the top drops its words where they would not fit. */
 @media (max-width: 400px), (orientation: landscape) and (max-height: 430px) and (max-width: 860px) { .menu-name { display: none; } }
 @media (max-width: 350px), (orientation: landscape) and (max-height: 430px) and (max-width: 700px) { .menu-store { display: none; } }
+/* On a phone the board's name moves to the Play button, and the pictures share the row evenly. */
+.play-board { display: none; }
+@container (max-width: 399px) {
+  .menu-boards .btn, .menu-boards .btn[aria-pressed='true'] { flex: 1; flex-direction: column; gap: 1px; padding-inline: 0; }
+  .menu-boards .btn .board-name { display: none; }
+  .menu-boards .btn[aria-pressed='true'] > span { font-size: 0.75rem; }
+  .menu-boards .btn[aria-pressed='true'] .star { width: 12px; height: 12px; }
+  .play-board { display: block; padding-top: 2px; font-size: 0.875rem; line-height: 1; }
+  .menu-go .btn[disabled] span { font-size: 0.9rem; }
+}
 /* Two buttons side by side need tighter text once the card is this narrow. */
 @container (max-width: 326px) {
+  .menu-heroes { --gap: 5px; }
   .menu-boards { gap: 6px; }
-  .menu-boards .btn { flex-basis: 45px; }
   .menu-go { gap: 8px; }
   .menu-go .btn { gap: 5px; padding-inline: 9px; font-size: 1.05rem; }
   .menu-go .btn[disabled] span { font-size: 0.8rem; }
 }
 @container (max-width: 280px) {
-  .menu-boards .btn[aria-pressed='true'] > svg { display: none; }
+  /* The faces reach a little past the text, so that each is still wide enough for a thumb. */
+  .menu-heroes { --gap: 3px; margin-inline: -7px; }
+  .menu-heroes .btn { flex: 1; }
   .menu-go .btn[disabled] svg { display: none; }
   .menu-go [data-go=anew] { flex: 0 0 min-content; white-space: normal; line-height: 1.1; }
 }
@@ -259,7 +272,7 @@
   .menu-main .title { font-size: clamp(3.4rem, min(19vw, 12vh), 8rem); text-align: center; }
   .menu-card { width: min(100%, 440px); }
   .menu-heroes { justify-content: center; }
-  .menu-face { --face: min(clamp(46px, 9.2vh, 84px), calc((100cqw - 32px) / 5 - 8px)); }
+  .menu-face { --face: min(clamp(46px, 9.2vh, 84px), calc((100cqw - 5 * var(--gap)) / 6 - 8px)); }
   .menu-blurb, .menu-card > p { text-align: center; }
 }
 @media (orientation: portrait) and (max-height: 760px) {

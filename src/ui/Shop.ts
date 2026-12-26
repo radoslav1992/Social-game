@@ -12,6 +12,7 @@ const TABS: [ShopTab, string][] = [['powerups', 'Powerups'], ['towers', 'Towers'
 /** Longer than the line in the build menu, for someone deciding whether to buy. */
 const PITCH: Partial<Record<TowerKind, string>> = {
   top: 'Drops a top onto the path. It rolls back along the line and hits everyone it meets, so it is best where they queue up.',
+  pump: 'A jet of water pushes enemies back down the path and leaves them wet. Wet enemies take much more from a Tesla.',
   music: 'Never fires. Every tower in range shoots faster while it plays, and two boxes do not add up, so spread them out.',
 };
 
@@ -144,22 +145,20 @@ export class Shop {
           <div class="text-sm leading-snug">${POWERUPS[id].blurb}</div><div class="text-sm font-extrabold">You have ${this.session.profile.powerups[id]}</div></div>
         <button class="btn c-sun !px-3" data-quiet data-do="power" data-id="${id}" aria-label="Buy ${POWERUPS[id].name} for ${POWERUPS[id].price} diamonds">${this.price(POWERUPS[id].price)}</button>
       </div>`).join('')}</div>`,
-    towers: () => `<div class="grid gap-3 sm:grid-cols-2">${TOWER_ORDER.filter((id) => TOWER_PRICES[id]).map((id) => {
+    towers: () => `<div class="grid gap-3 sm:grid-cols-3">${TOWER_ORDER.filter((id) => TOWER_PRICES[id]).map((id) => {
       const [d, p] = [TOWERS[id], this.session.profile];
-      return `<div class="flex gap-3 card p-3">
-        <img src="${this.art.towers()[id]}" alt="" class="aspect-square w-24 self-center max-[359px]:w-18 rounded-xl md:w-32" />
+      return `<div class="flex gap-3 card p-3 sm:flex-col">
+        <img src="${this.art.towers()[id]}" alt="" class="aspect-square w-24 self-center max-[359px]:w-18 rounded-xl sm:w-full" />
         <div class="flex flex-1 flex-col"><div class="text-lg font-black leading-tight">${d.name}</div>
           <p class="mb-2 flex-1 text-sm leading-snug">${PITCH[id]}</p>
           ${p.towers.includes(id) ? `<div class="flex min-h-11 items-center gap-1 font-extrabold leading-tight"><i class="size-6 shrink-0">${icon.check}</i>Yours to build in any battle</div>`
           : `<button class="btn w-full c-sun" data-quiet data-do="tower" data-id="${id}" aria-label="Unlock ${d.name} for ${TOWER_PRICES[id]} diamonds">Unlock ${this.price(TOWER_PRICES[id])}</button>`}
         </div></div>`;
     }).join('')}</div>`,
-    heroes: () => `<div class="grid grid-cols-1 gap-3 sm:grid-cols-6">${HERO_ORDER.map((id, i) => {
+    heroes: () => `<div class="grid grid-cols-1 gap-3 sm:grid-cols-3">${HERO_ORDER.map((id) => {
       const [d, p] = [HEROES[id], this.session.profile];
-      // Three across, then the last two with their pictures beside the words.
-      const wide = i > 2;
-      return `<div class="flex gap-3 card p-3 ${wide ? 'sm:col-span-3' : 'sm:col-span-2 sm:flex-col'}">
-        <img src="${this.art.heroes[id]}" alt="" class="aspect-square w-24 self-center max-[359px]:w-18 rounded-xl ${wide ? 'md:w-36' : 'sm:w-full'}" />
+      return `<div class="flex gap-3 card p-3 sm:flex-col">
+        <img src="${this.art.heroes[id]}" alt="" class="aspect-square w-24 self-center max-[359px]:w-18 rounded-xl sm:w-full" />
         <div class="flex flex-1 flex-col"><div class="text-lg font-black leading-tight">${d.name}</div>
           <p class="mb-1 text-sm leading-snug">${d.blurb}</p><p class="mb-2 flex-1 text-sm leading-snug">Q: ${d.q.name}<br>E: ${d.e.name}</p>
           ${p.heroes.includes(id) ? this.owned('hero', id, p.hero === id) : `<button class="btn w-full c-sun" data-quiet data-do="hero" data-id="${id}" aria-label="Unlock ${d.name} for ${HERO_PRICES[id]} diamonds">Unlock ${this.price(HERO_PRICES[id])}</button>`}
@@ -189,7 +188,7 @@ export class Shop {
       return `<div class="card p-3"><h3 class="mb-2 flex items-center gap-2 text-lg font-black leading-tight"><i class="size-7">${icon[id]}</i><span class="pt-1">${name}</span></h3>
         <dl class="grid grid-cols-[1fr_auto] items-center gap-y-1.5">${row('Each wave you clear', pay.wave)}${row('Each boss you beat', pay.boss)}</dl>
         ${this.session.profile.highestWave < unlock ? `<p class="mt-2 text-sm">Opens when you clear wave ${unlock}.</p>` : ''}</div>`;
-    }).join('')}<dl class="card grid grid-cols-[1fr_auto] items-center p-3 sm:col-span-2">${row('Your first win, on any board', DIAMONDS_FIRST_WIN)}</dl></div>`;
+    }).join('')}<dl class="card grid grid-cols-[1fr_auto] items-center p-3">${row('Your first win, on any board', DIAMONDS_FIRST_WIN)}</dl></div>`;
   };
   private viewCheckout({ pack }: CheckoutSession): string {
     return `<div class="mx-auto max-w-sm card p-4">

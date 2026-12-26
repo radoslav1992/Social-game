@@ -141,13 +141,13 @@ export class MainMenu {
             const won = p.stars[id] ?? 0;
             const badge = locked ? `<i class="absolute -right-2 -top-2 size-6">${icon.lock}</i>` : '';
             return id === board
-              ? `<button class="btn c-toy relative" data-go="board" data-board="${id}" aria-pressed="true">${icon[id]}<span class="text-left leading-tight">${name}<br>${locked ? '<span class="text-sm">Locked</span>' : stars(won)}</span></button>`
+              ? `<button class="btn c-toy relative" data-go="board" data-board="${id}" aria-pressed="true">${icon[id]}<span class="text-left leading-tight"><span class="board-name">${name}<br></span>${locked ? '<span class="text-sm">Locked</span>' : stars(won)}</span></button>`
               : `<button class="btn relative" data-go="board" data-board="${id}" aria-pressed="false" aria-label="${name}, ${locked ? 'locked' : `${won} of 3 stars`}">${icon[id]}${locked ? '' : stars(won, 'size-3')}${badge}</button>`;
           }).join('')}</div>
           <div class="menu-go">
-            ${owned && peek ? `<button class="btn flex-1" disabled>${icon.lock}<span class="pt-0.5">Clear wave ${unlock} to open this board</span></button>`
+            ${owned && peek ? `<button class="btn flex-1" disabled>${icon.lock}<span class="pt-0.5">Clear wave ${unlock} to open ${BOARDS[board].name}</span></button>`
               : saved ? `<button class="btn flex-1 c-coral" data-go="resume"><span class="text-xl leading-none">Continue<span class="block pt-0.5 text-sm">${BOARDS[saved.board].name}, ${saved.endless ? 'Endless ' : ''}wave ${saved.wave}</span></span></button>
-              <button class="btn" data-go="anew">New battle</button>` : `${owned ? '<button class="btn flex-1 c-coral text-2xl" data-go="play">Play</button>'
+              <button class="btn" data-go="anew">New battle</button>` : `${owned ? `<button class="btn flex-1 c-coral text-2xl" data-go="play"><span>Play<span class="play-board">${BOARDS[board].name}</span></span></button>`
               : `<button class="btn flex-1 c-sun text-xl" data-quiet data-go="unlock">Unlock ${icon.diamond}<span>${HERO_PRICES[this.shown]}</span></button>`}
             ${p.endlessUnlocked
               ? `<button class="btn c-mint" data-go="endless" ${owned && !peek ? '' : 'disabled'}>Endless</button>`

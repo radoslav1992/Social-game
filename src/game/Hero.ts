@@ -5,12 +5,16 @@ import { HEROES, type HeroDef, type HeroId } from './config';
 import type { Engine } from './Engine';
 import type { Enemy } from './Enemies';
 import { HALF_D, HALF_W } from './Map';
-import { clamp, damp, dist2, rand, turn, type XZ } from './util';
+import { angleGap, clamp, damp, dist2, rand, turn, type XZ } from './util';
 
 /** Leaps this high go over towers. Lower ones slide around them. */
 const CLEARS = 2.5;
 const WELL = { radius: 3.4, time: 2.6, tick: 0.25 };
 const RAY = 0.16;
+/** Pip's blunderbuss: half the width of its spread, in radians. Then the ship's guns, and the coins picked from pockets in one dash. */
+const SPREAD = 0.62;
+const BROADSIDE = { shots: 7, reach: 8, damage: 44, splash: 1.7 };
+const PURSES = 5;
 
 export class Hero implements XZ {
   readonly group = new THREE.Group();
@@ -30,6 +34,9 @@ export class Hero implements XZ {
   private stunT = 0;
   private spinT = 0;
   private hopT = 0;
+  /** How deep they stand in water, 0 to 1, and when they next stir it. */
+  private wade = 0;
+  private stirT = 0;
   /** Cosmo's gravity well, and where on the route it pulls to. */
   private well: (XZ & { dist: number; t: number; tick: number }) | null = null;
   /** Cosmo's last shot, for as long as it glows. */
@@ -57,6 +64,7 @@ export class Hero implements XZ {
   reset(x: number, z: number, yaw: number): void {
     Object.assign(this, { x, z, yaw, vx: 0, vz: 0, cdQ: 0, cdE: 0, cool: 0, dashT: 0, stunT: 0, swing: 0, spinT: 0, well: null });
     this.ray.t = 0;
+    this.wade = this.game.map?.wet(this) ? 1 : 0;
   }
 
   save() {
@@ -66,7 +74,7 @@ export class Hero implements XZ {
   restore(saved: ReturnType<Hero['save']>): void { Object.assign(this, saved); }
 
   update(dt: number, move: XZ): void {
-    const { def, game } = this;
+    const { def } = this;
     this.cdQ = Math.max(0, this.cdQ - dt);
     this.cdE = Math.max(0, this.cdE - dt);
     this.cool -= dt;
@@ -96,13 +104,19 @@ export class Hero implements XZ {
         this.yaw = turn(this.yaw, Math.atan2(this.vx, this.vz), damp(13, dt));
         const before = Math.floor(this.stride / Math.PI);
         this.stride += sp * dt * 2.2;
-        if (Math.floor(this.stride / Math.PI) !== before) game.particles.dust(this.x, this.z);
+        if (Math.floor(this.stride / Math.PI) !== before) this.kickUp();
       }
       this.attack(sp < 0.6, dt);
     }
     this.collide();
   }
 
+  /** Dust from the ground, or a splash. */
+  private kickUp(): void {
+    const { map, particles } = this.game;
+    if (map.wet(this)) map.splash(particles, this, 0.8);
+    else particles.dust(this.x, this.z);
+  }
   private collide(): void {
     const push = (p: XZ, r: number): void => {
       const d = Math.sqrt(dist2(this, p));
@@ -131,6 +145,19 @@ export class Hero implements XZ {
       const hit = new Set([target, ...enemies.within(front, 1.3)]);
       for (const e of hit) enemies.damage(e, dmg, { color: 0xffffff, dig: true });
       particles.ring(front.x, front.z, 1.4, 0xffffff, 0.18);
+      return;
+    }
+    if (this.id === 'pip') {
+      this.yaw = aim;
+      for (const e of enemies.within(this, def.range)) if (e === target || Math.abs(angleGap(Math.atan2(e.x - this.x, e.z - this.z), aim)) < SPREAD) enemies.damage(e, dmg, { color: 0xffd34d, dig: true, loot: true });
+      const [mx, mz] = [this.x + Math.sin(aim) * 1.1, this.z + Math.cos(aim) * 1.1];
+      for (let i = 0; i < 12; i++) {
+        const [a, v] = [aim + rand(-SPREAD, SPREAD), rand(9, 13)];
+        particles.emit(mx, 0.95, mz, Math.sin(a) * v, rand(-0.6, 1), Math.cos(a) * v, def.range / 14, rand(0.14, 0.24), i % 3 ? CELL.soft : CELL.spark, i % 2 ? 0xffd34d : 0xfff3c0, 0);
+      }
+      for (let i = 0; i < 5; i++) particles.emit(mx, 1, mz, Math.sin(aim) * rand(1, 4) + rand(-1, 1), rand(0.2, 1.4), Math.cos(aim) * rand(1, 4) + rand(-1, 1), rand(0.35, 0.6), rand(0.4, 0.7), CELL.puff, 0xf4ece0, 0, 0.7);
+      particles.flash(mx, 1.1, mz, 0xffb861, 18);
+      audio.play('blast');
       return;
     }
     if (this.id === 'cosmo') {
@@ -169,10 +196,16 @@ export class Hero implements XZ {
     const { enemies, particles, rig } = this.game;
     const frost = this.id === 'snowbot';
     if (frost) particles.frost(this.x, this.z, 0.9, 1);
-    else particles.dust(this.x, this.z);
+    else this.kickUp();
     for (const e of enemies.within(this, 1.3)) {
       if (this.struck.has(e)) continue;
       this.struck.add(e);
+      if (this.id === 'pip') {
+        if (this.struck.size <= PURSES) { this.game.addGold(2); particles.text(e.x, e.height + 0.4, e.z, 2, 0xffd93d, 0.5, true); }
+        enemies.damage(e, 34 * this.power, { dig: true, loot: true, stun: 1 });
+        rig.shake(0.12);
+        continue;
+      }
       enemies.damage(e, 42 * this.power, { dig: true, ...(frost ? { freeze: 1.3 } : this.id === 'rex' ? { stun: 0.4, knock: 2.6 } : { stun: 0.7, knock: 1.5 }) });
       rig.shake(0.16);
     }
@@ -220,6 +253,26 @@ export class Hero implements XZ {
     particles.ring(at.x, at.z, WELL.radius, 0x9a6bff, 0.6);
   }
 
+  /** Calls down cannonballs along the line, the furthest along first. With nobody about, they fall ahead of the hero. */
+  private broadside(): void {
+    const { enemies, projectiles, particles } = this.game;
+    const { shots, reach, damage, splash } = BROADSIDE;
+    const marks: XZ[] = [];
+    for (const e of enemies.within(this, reach).sort((a, b) => b.dist - a.dist)) {
+      if (marks.length < shots && marks.every((m) => dist2(m, e) > 1.3 ** 2)) marks.push({ x: e.x, z: e.z });
+    }
+    const spots = marks.length || shots;
+    for (let i = 0; i < shots; i++) {
+      const m = marks[i % spots] ?? { x: this.x + Math.sin(this.yaw + rand(-0.6, 0.6)) * (2 + i * 0.7), z: this.z + Math.cos(this.yaw + rand(-0.6, 0.6)) * (2 + i * 0.7) };
+      const at = i < spots ? m : { x: m.x + rand(-1, 1), z: m.z + rand(-1, 1) };
+      const dur = 0.55 + i * 0.11;
+      projectiles.lob({ x: this.x + Math.sin(this.yaw) * 0.8, y: 1.3, z: this.z + Math.cos(this.yaw) * 0.8 }, at, dur, damage * this.power, splash, { stun: 0.4, dig: true, loot: true });
+      particles.ring(at.x, at.z, splash, 0xff6b6b, dur);
+    }
+    particles.flash(this.x, 1.5, this.z, 0xffb861, 26);
+    for (let i = 0; i < 10; i++) particles.emit(this.x, 1.2, this.z, rand(-3, 3), rand(1, 3), rand(-3, 3), rand(0.4, 0.8), rand(0.5, 0.9), CELL.puff, 0xf4ece0, 0, 0.8);
+  }
+
   /** E: something big around the hero. */
   abilityE(): boolean {
     if (this.cdE > 0 || this.stunT > 0) return false;
@@ -243,6 +296,10 @@ export class Hero implements XZ {
       for (const [r, life] of [[4.4, 0.55], [3.2, 0.4], [2, 0.3]]) particles.ring(this.x, this.z, r, 0xffc24d, life);
       particles.confetti(this.x, 1, this.z, 18, 0x7cc84a, 7);
       audio.play('roar');
+    } else if (this.id === 'pip') {
+      this.broadside();
+      audio.play('cannon');
+      audio.play('broadside');
     } else if (this.id === 'cosmo') {
       this.openWell();
       audio.play('well');
@@ -277,7 +334,11 @@ export class Hero implements XZ {
     const hop = Math.sin((this.hopT / 0.5) * Math.PI) * 0.6;
     const bob = Math.abs(Math.sin(this.stride)) * 0.16 * sp;
     this.height = bob + leap + hop;
-    g.position.set(this.x, 0.1 + this.height, this.z);
+    const wet = this.game.map.wet(this) && this.height < 0.7;
+    this.wade += ((wet ? 1 : 0) - this.wade) * damp(9, dt);
+    this.stirT -= dt * (0.6 + sp * 2.4);
+    if (wet && this.stirT <= 0) { this.stirT = 0.8; this.game.map.stir(this, 0.5 + sp * 0.4); }
+    g.position.set(this.x, 0.1 + this.height - this.wade * 0.3, this.z);
     // Everyone twirls for E, except those who stand and roar or aim.
     g.rotation.y = this.yaw + (pose === 'swing' || this.id === 'snowbot' ? (this.spinT / 0.5) * Math.PI * 4 : 0);
     const breathe = Math.sin(time * 3) * 0.018 * (1 - sp);

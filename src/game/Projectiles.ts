@@ -59,6 +59,14 @@ export class Projectiles {
     this.live.push(s);
   }
 
+  /** Drops a cannonball on a spot from high up, whoever is there by then. */
+  lob(from: { x: number; y: number; z: number }, to: { x: number; z: number }, dur: number, damage: number, splash: number, hit: HitOpts): void {
+    if (this.live.length >= CAP * 3) return;
+    const s = this.free.pop() ?? ({} as Shot);
+    Object.assign(s, { kind: 'ball', target: null, uid: 0, sx: from.x, sy: from.y, sz: from.z, x: from.x, y: from.y, z: from.z, tx: to.x, ty: 0.3, tz: to.z, t: 0, dur, arc: 5.5, damage, splash, hit });
+    this.live.push(s);
+  }
+
   update(dt: number): void {
     for (let i = this.live.length - 1; i >= 0; i--) {
       const s = this.live[i];

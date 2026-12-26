@@ -3,10 +3,9 @@ export const lerp = (a: number, b: number, t: number): number => a + (b - a) * t
 export const rand = (a: number, b: number): number => a + Math.random() * (b - a);
 /** Frame-rate independent smoothing factor. */
 export const damp = (rate: number, dt: number): number => 1 - Math.exp(-rate * dt);
-export function turn(from: number, to: number, t: number): number {
-  const d = ((((to - from) % (Math.PI * 2)) + Math.PI * 3) % (Math.PI * 2)) - Math.PI;
-  return from + d * t;
-}
+/** The shorter way round from one heading to another. */
+export const angleGap = (from: number, to: number): number => ((((to - from) % (Math.PI * 2)) + Math.PI * 3) % (Math.PI * 2)) - Math.PI;
+export const turn = (from: number, to: number, t: number): number => from + angleGap(from, to) * t;
 /** Overshooting 0 to 1 ease for bouncy pop-ins. */
 export function backOut(t: number): number {
   if (t >= 1) return 1;

@@ -82,6 +82,68 @@ export function grainTexture(): THREE.DataTexture {
   return grain;
 }
 
+let waves: THREE.DataTexture | null = null;
+/** For water, tiling: the slope of a rippled surface, the net of light it throws on the bottom, and froth. */
+export function waveTexture(): THREE.DataTexture {
+  if (waves) return waves;
+  const S = 256;
+  const rnd = seeded(41);
+  const [h1, h2, f1, f2] = [noise(S, 7, 7, rnd), noise(S, 15, 15, rnd), noise(S, 12, 12, rnd), noise(S, 40, 40, rnd)];
+  const height = (x: number, y: number): number => { const i = (y & (S - 1)) * S + (x & (S - 1)); return h1[i] * 0.65 + h2[i] * 0.35; };
+  // The net runs along the lines that are equally far from two of these points.
+  const C = 6;
+  const points = Array.from({ length: C * C }, (): [number, number] => [0.12 + rnd() * 0.76, 0.12 + rnd() * 0.76]);
+  const net = (x: number, y: number): number => {
+    const [px, py] = [(x / S) * C, (y / S) * C];
+    let [a, b] = [9, 9];
+    for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) {
+      const [cx, cy] = [Math.floor(px) + i, Math.floor(py) + j];
+      const p = points[((cy + C) % C) * C + ((cx + C) % C)];
+      const d = Math.hypot(cx + p[0] - px, cy + p[1] - py);
+      if (d < a) { b = a; a = d; } else if (d < b) b = d;
+    }
+    return Math.max(0, 1 - (b - a) * 2.6) ** 2.2;
+  };
+  const data = new Uint8Array(S * S * 4);
+  const byte = (v: number): number => Math.max(0, Math.min(255, v * 255));
+  for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
+    const i = y * S + x;
+    data.set([byte(0.5 + (height(x + 2, y) - height(x - 2, y)) * 3), byte(0.5 + (height(x, y + 2) - height(x, y - 2)) * 3), byte(net(x, y)), byte(f1[i] * 0.55 + f2[i] * 0.45)], i * 4);
+  }
+  waves = new THREE.DataTexture(data, S, S);
+  waves.wrapS = waves.wrapT = THREE.RepeatWrapping;
+  waves.magFilter = THREE.LinearFilter;
+  waves.minFilter = THREE.LinearMipmapLinearFilter;
+  waves.generateMipmaps = true;
+  waves.needsUpdate = true;
+  return waves;
+}
+/** The board from above, brighter the closer the water is to the edge of something. */
+export function shoreTexture(halfW: number, halfD: number, route: { x: number; z: number }[], round: Spot[]): THREE.CanvasTexture {
+  const W = 512;
+  const k = W / (halfW * 2);
+  const [c, x] = canvas(W, Math.round(halfD * 2 * k));
+  x.fillStyle = '#000';
+  x.fillRect(0, 0, W, c.height);
+  x.setTransform(k, 0, 0, k, halfW * k, halfD * k);
+  x.lineJoin = 'round';
+  // Wide and dim first, then narrower and brighter.
+  const N = 10;
+  for (let i = 0; i < N; i++) {
+    const out = 0.62 * (1 - i / (N - 1));
+    const tone = Math.round(((i + 1) / N) * 230);
+    x.strokeStyle = x.fillStyle = `rgb(${tone},${tone},${tone})`;
+    x.lineWidth = (1.0 + out) * 2;
+    x.beginPath();
+    for (const p of route) x.lineTo(p.x, p.z);
+    x.stroke();
+    for (const s of round) { x.beginPath(); x.arc(s.x, s.z, s.r + out, 0, 7); x.fill(); }
+    x.lineWidth = Math.max(0.05, out * 1.1);
+    x.strokeRect(-halfW, -halfD, halfW * 2, halfD * 2);
+  }
+  return new THREE.CanvasTexture(c);
+}
+
 export interface Spot { x: number; z: number; r: number }
 type RGB = [number, number, number];
 /** Colours written as text are 'r,g,b' unless they say rgba. */
@@ -96,6 +158,8 @@ export interface Ground {
   craters?: number;
   /** Footprints that wander across it. */
   tracks?: string;
+  /** Square tiles of this size, with grout of this colour. */
+  tiles?: { size: number; grout: string };
 }
 /**
  * The whole board in one picture: the bare ground, the bed under the path, and
@@ -130,7 +194,17 @@ export function groundTexture(halfW: number, halfD: number, route: { x: number; 
     x.arc(px, pz, r, 0, 7);
     x.fill();
   };
-  const { dimples, specks, craters = 0, tracks, edge, bed, dark } = look;
+  const { dimples, specks, craters = 0, tracks, tiles, edge, bed, dark } = look;
+  if (tiles) {
+    const { size, grout } = tiles;
+    for (let tz = -halfD; tz < halfD; tz += size) for (let tx = -halfW; tx < halfW; tx += size) {
+      x.fillStyle = rnd() > 0.5 ? `rgba(255,255,255,${rnd() * 0.16})` : `rgba(0,40,90,${rnd() * 0.16})`;
+      x.fillRect(tx, tz, size, size);
+      x.strokeStyle = grout;
+      x.lineWidth = 0.05;
+      x.strokeRect(tx, tz, size, size);
+    }
+  }
   if (dimples) for (let i = 0; i < dimples.count; i++) {
     const [px, pz, r] = [(rnd() * 2 - 1) * halfW, (rnd() * 2 - 1) * halfD, 0.12 + rnd() * 0.3];
     blob(px + r * 0.3, pz - r * 0.3, r, dimples.shade, 0.17 * dimples.strength);
@@ -224,7 +298,7 @@ export function contactTexture(): THREE.CanvasTexture {
 }
 
 /** Cells of the 8x8 sprite atlas. 0-9 are the digits. */
-export const CELL = { star: 10, soft: 11, chip: 12, ringlet: 13, flake: 14, coin: 15, puff: 16, solid: 17, spark: 18, plus: 19, swirl: 20, note: 21 } as const;
+export const CELL = { star: 10, soft: 11, chip: 12, ringlet: 13, flake: 14, coin: 15, puff: 16, solid: 17, spark: 18, plus: 19, swirl: 20, note: 21, bubble: 22, drop: 23 } as const;
 
 export function spriteAtlas(): THREE.CanvasTexture {
   const S = 128;
@@ -292,6 +366,25 @@ export function spriteAtlas(): THREE.CanvasTexture {
     x.beginPath(); x.moveTo(-14, 30); x.lineTo(-14, -34); x.lineTo(32, -44); x.lineTo(32, 20); x.stroke();
     x.lineWidth = 16; x.beginPath(); x.moveTo(-14, -28); x.lineTo(32, -38); x.stroke();
     for (const [a, b] of [[-28, 32], [18, 22]]) { x.beginPath(); x.ellipse(a, b, 18, 13, -0.35, 0, 7); x.fill(); }
+  });
+  at(CELL.bubble, () => {
+    const film = x.createRadialGradient(0, 0, 26, 0, 0, 56);
+    film.addColorStop(0, 'rgba(255,255,255,.05)');
+    film.addColorStop(0.75, 'rgba(255,255,255,.3)');
+    film.addColorStop(0.94, 'rgba(255,255,255,.95)');
+    film.addColorStop(1, 'rgba(255,255,255,0)');
+    x.fillStyle = film;
+    x.beginPath(); x.arc(0, 0, 56, 0, 7); x.fill();
+    x.fillStyle = '#fff';
+    x.beginPath(); x.ellipse(-22, -24, 13, 8, -0.8, 0, 7); x.fill();
+    x.beginPath(); x.arc(24, 26, 4, 0, 7); x.fill();
+  });
+  at(CELL.drop, () => {
+    const lit = x.createRadialGradient(-10, 2, 4, 0, 12, 40);
+    lit.addColorStop(0, '#fff');
+    lit.addColorStop(1, 'rgba(255,255,255,.72)');
+    x.fillStyle = lit;
+    x.beginPath(); x.moveTo(0, -52); x.bezierCurveTo(12, -22, 34, -4, 34, 18); x.arc(0, 18, 34, 0, Math.PI); x.bezierCurveTo(-34, -4, -12, -22, 0, -52); x.fill();
   });
   at(CELL.swirl, () => {
     x.lineWidth = 13; x.lineCap = 'round'; x.strokeStyle = '#fff'; x.beginPath();
