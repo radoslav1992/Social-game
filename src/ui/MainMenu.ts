@@ -180,7 +180,7 @@ export class MainMenu {
               ? `<button class="btn c-mint" data-go="endless" ${owned && !peek ? '' : 'disabled'}>Endless</button>`
               : `<button class="btn" disabled title="Clear wave 10 to unlock">${icon.lock}<span class="text-left text-sm leading-tight">Endless<br>Clear wave 10</span></button>`}`}
           </div>
-          <p class="menu-best text-sm">${challenge ? `Everyone gets the same battle, with no powerups. The first ${DAILY_PRIZE.waves} waves each pay ${DAILY_PRIZE.wave} extra diamonds, once a day. ${!streak ? `Every seventh day in a row pays ${STREAK_PRIZE.diamonds}.` : `${p.streak.last === day ? `You have played ${days(streak)} in a row` : `Play today to make it ${streak + 1} days in a row`}: every seventh pays ${STREAK_PRIZE.diamonds}.`} The next one starts in ${left(today.ends)}.`
+          <p class="menu-best text-sm">${challenge ? `Same battle for everyone, no powerups. The first ${DAILY_PRIZE.waves} waves pay ${DAILY_PRIZE.wave} extra diamonds each. ${!streak ? `Every seventh day in a row pays ${STREAK_PRIZE.diamonds}.` : p.streak.last === day ? `That is ${days(streak)} in a row: every seventh pays ${STREAK_PRIZE.diamonds}.` : `Today makes it ${streak + 1} days in a row: every seventh pays ${STREAK_PRIZE.diamonds}.`} Next one in ${left(today.ends)}.`
             : p.highestWave ? `Your best run cleared wave ${p.highestWave}. ${p.highestWave >= BOARDS.sandpit.unlock ? `This board pays ${pay.wave} diamonds a wave and ${pay.boss} a boss.` : ''}` : 'Ten waves, two bosses, one crystal to protect.'}${challenge ? '' : ' <a class="whitespace-nowrap font-extrabold underline pointer-events-auto" href="/how-to-play">How to play</a>'}</p>
         </div>
       </div>`;

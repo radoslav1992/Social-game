@@ -390,6 +390,55 @@ test('Rex turns enemies back and Cosmo gathers them', async ({ page, open }) => 
   expect(cosmo).toEqual({ gathered: true, flying: true });
 });
 
+test('Presto deals cards, vanishes and turns enemies into rabbits', async ({ page, open }) => {
+  await open();
+  await stage(page, 'garden', 'presto');
+  const seen = await page.evaluate(() => {
+    const { hero, enemies } = game;
+    const hurt = (list) => list.filter((e) => e.hp < e.maxHp).length;
+    const tough = (kind, dist) => Object.assign(put(kind, dist), { hp: 1e5, maxHp: 1e5, trickT: 99 });
+    // One throw, then nothing but watching the card.
+    const deal = (list) => { run(0.03); Object.assign(hero, { x: list[0].x, z: list[0].z + 2.5, cool: 0 }); run(0.04); hero.cool = 9; run(1.4); };
+    const four = [0, 1, 2, 3].map((i) => tough('grunt', 16 - i * 1.3));
+    deal(four);
+    const cards = hurt(four);
+    enemies.clear();
+    const lone = tough('grunt', 16);
+    const hits = [];
+    const { damage } = enemies;
+    enemies.damage = function (e, n, o) { hits.push(Math.round(n)); return damage.call(this, e, n, o); };
+    deal([lone]);
+    enemies.damage = damage;
+    enemies.clear();
+    // Straight through a tower, unseen, and out on the other side.
+    game.build(2, 'crossbow');
+    const tower = game.towers.at(2);
+    Object.assign(hero, { x: tower.x - 2.6, z: tower.z, yaw: Math.PI / 2, cdQ: 0 });
+    game.abilityQ();
+    run(0.15);
+    hero.draw(0, 0, game.rig.camera.matrixWorldInverse);
+    const hidden = !hero.group.children[0].visible;
+    run(0.4);
+    hero.draw(0, 0, game.rig.camera.matrixWorldInverse);
+    const beyond = hero.x > tower.x + 1 && hero.group.children[0].visible;
+    game.towers.list.length = 0;
+    const [tank, boss, far] = [tough('tank', 16), tough('boss', 15), tough('tank', 3)];
+    run(0.05);
+    Object.assign(hero, { x: tank.x, z: tank.z + 1.5, cdE: 0, cool: 9 });
+    game.abilityE();
+    const from = [tank.dist, boss.dist, far.dist];
+    run(1);
+    const rabbits = [tank, boss, far].map((e) => e.rabbitT > 0);
+    const went = [tank, boss, far].map((e, i) => (e.dist - from[i]) / e.speed);
+    const before = tank.hp;
+    enemies.damage(tank, 6);
+    const plain = Math.round(before - tank.hp);
+    run(3);
+    return { cards, twice: hits.length === 2 && hits[1] < hits[0], hidden, beyond, rabbits, over: tank.rabbitT === 0 && boss.rabbitT === 0, plain, tankSlow: went[0] < 0.4, bossSlow: went[1] > 0.4 && went[1] < 0.8, farSlow: went[2] < 0.9 };
+  });
+  expect(seen).toEqual({ cards: 3, twice: true, hidden: true, beyond: true, rabbits: [true, true, false], over: true, plain: 6, tankSlow: true, bossSlow: true, farSlow: false });
+});
+
 test('a water pump pushes enemies back and leaves them wet for a Tesla', async ({ page, open }) => {
   await open();
   await stage(page, 'garden');

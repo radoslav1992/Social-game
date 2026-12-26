@@ -34,6 +34,8 @@ export const icon = {
   well: svg('<circle cx="12" cy="12" r="3" fill="#2E1F16"/><path d="M12 5.5c4.5 0 7 3 6.5 6.5M18.5 12c0 3.8-3 6.8-6.8 6.5M12 18.5C8 18.5 5.2 15.5 5.5 12M5.5 12C5.5 8.5 8 5.5 12 5.5"/><path d="M12 5.5C9 3 5.5 3.2 3.5 5M18.5 12c2.5-3 2.3-6.5.5-8.5M12 18.5c3 2.5 6.5 2.3 8.5.5M5.5 12C3 15 3.2 18.5 5 20.5"/>'),
   plunder: svg('<path d="M9 7H3.5M8 11.5H2.5M8 16H3.5"/><path d="M13 8.5c-3 2-4 4.7-4 7.3 0 3 2.3 4.7 6 4.7s6-1.7 6-4.7c0-2.6-1-5.3-4-7.3z" fill="#C99561"/><path d="M12 4.5 13 8.5h4l1-4c-2 1-4 1-6 0z" fill="#C99561"/><circle cx="15" cy="15" r="2.6" fill="#F6C044"/>'),
   broadside: svg('<path d="M4 4.5C9 3 14 5 16 9M4 9c3.5-1 6.5.2 8 3" stroke-dasharray="0.1 3"/><circle cx="17.5" cy="13.5" r="3.6" fill="#4A5578"/><circle cx="12.5" cy="17" r="2.8" fill="#4A5578"/><path d="M4 21.5h16M8 19.5l-2-2M21 19l1.5-1.5"/>'),
+  vanish: svg('<path d="M7.5 19a3.6 3.6 0 0 1-.8-7.1A4.6 4.6 0 0 1 15 9.6a4 4 0 0 1 2.4 7.6c-.6 1.2-1.7 1.8-3 1.8z" fill="#fff"/><path d="m18.5 2.8.9 2 2 .9-2 .9-.9 2-.9-2-2-.9 2-.9zM5 3.8l.7 1.5 1.5.7-1.5.7L5 8.2l-.7-1.5-1.5-.7 1.5-.7z" fill="#F6C044" stroke-width="1.4"/>'),
+  rabbit: svg('<path d="M8.6 11C6.4 8 6.2 3.6 7.8 3c1.7-.6 3.4 3.2 3.6 6.6M15.4 11c2.2-3 2.4-7.4.8-8-1.7-.6-3.4 3.2-3.6 6.6" fill="#fff"/><ellipse cx="12" cy="15" rx="6.2" ry="5.8" fill="#fff"/><path d="M9.6 13.8v.6M14.4 13.8v.6" stroke-width="2.4"/><path d="M12 16.3l-1-1h2z" fill="#F29BB8"/><path d="M12 16.6v1.2" stroke-width="1.6"/>'),
   aim: svg('<circle cx="12" cy="12" r="7" fill="#fff"/><circle cx="12" cy="12" r="2.2" fill="#E8604F"/><path d="M12 2v5M12 17v5M2 12h5M17 12h5"/>'),
   check: svg('<path d="m5 12.5 4.5 4.5L19 7.5" stroke-width="3.2"/>'),
 } as const;

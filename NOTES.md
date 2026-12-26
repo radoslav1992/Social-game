@@ -35,7 +35,8 @@
   - A shared result has a blue brick for each wave and a red one for each boss wave. Its link opens the daily challenge.
   - Scripted players with the starter towers and Tin Captain get to between wave 12 and 21 on all 35.
 - **Aiming.** Each tower goes for the first in line unless the player picks last, strongest or nearest on its card. The choice is saved with the battle. Strongest means most full health, so towers do not swing between two of a kind.
-- **Bought heroes** cost 500 to 650 diamonds. In scripted battles they do about as well as Tin Captain, who is free.
+- **Bought heroes** cost 250 to 700 diamonds. In scripted battles they do about as well as Tin Captain, who is free.
+- **Presto** throws cards that hop to two more enemies, or come round once more for the same one if nobody else is near. Abracadabra turns enemies into rabbits for 3.6 seconds: they walk at a third of their speed and have no armor. Bosses stay themselves, with ears, lose their armor and slow down by about 40%. Scripted battles with the starter towers: ten wins out of ten on Moon Base, against four out of four for Rex and Pip and one out of four for Sparky.
   - *Clockwork Rex* bites, charges, and roars, which sends enemies running back the way they came for two seconds. Bosses run for a third of that.
   - *Pirate Pip*'s blunderbuss hits everyone in front. Enemies Pip knocks out pay half as much gold again, the dash picks 2 gold each from up to five pockets, and Broadside drops seven cannonballs along the line.
   - *Cosmo*'s ray hits everyone in a line. Lift-off scorches whatever is close and carries Cosmo over towers. Gravity Well drags enemies on that stretch of the route together. Bosses in it are only slowed.

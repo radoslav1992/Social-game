@@ -70,7 +70,7 @@ async function boot(): Promise<void> {
   const heroArt = {} as Record<HeroId, string>;
   const skinArt = {} as Record<SkinId, string>;
   const towerArt = {} as Record<SkinId, Record<TowerKind, string>>;
-  const bgs: Record<HeroId, string> = { captain: '#EFC3AE', snowbot: '#BBD2E6', sparky: '#F1DCA0', rex: '#CFE0B0', pip: '#E8C9A0', cosmo: '#CFC3EA' };
+  const bgs: Record<HeroId, string> = { captain: '#EFC3AE', snowbot: '#BBD2E6', sparky: '#F1DCA0', rex: '#CFE0B0', pip: '#E8C9A0', cosmo: '#CFC3EA', presto: '#E9C1D3' };
   const towerShots = (skin: SkinId): Generator<string> => engine.portraits(TOWER_ORDER.map((k) => ({ group: towerModel(k, 0, skin).group, bg: '#CFDDB4' })));
   const byTower = (urls: string[]): Record<TowerKind, string> => Object.fromEntries(urls.map((u, i) => [TOWER_ORDER[i], u])) as Record<TowerKind, string>;
   const towerThumbs = (skin: SkinId): Record<TowerKind, string> => (towerArt[skin] ??= byTower([...towerShots(skin)]));

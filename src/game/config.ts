@@ -1,6 +1,6 @@
 export type TowerKind = 'crossbow' | 'cannon' | 'freeze' | 'tesla' | 'top' | 'pump' | 'rocket' | 'music';
 export type EnemyKind = 'grunt' | 'runner' | 'tank' | 'swarm' | 'snowling' | 'alien' | 'frog' | 'duckling' | 'boss' | 'crab' | 'snowman' | 'saucer' | 'duck';
-export type HeroId = 'captain' | 'snowbot' | 'sparky' | 'rex' | 'pip' | 'cosmo';
+export type HeroId = 'captain' | 'snowbot' | 'sparky' | 'rex' | 'pip' | 'cosmo' | 'presto';
 export type SkinId = 'classic' | 'candy' | 'arcade' | 'trophy';
 export type PowerupId = 'meteor' | 'freeze';
 /** Whom a tower goes for among those in range: the one closest to the crystal, the one furthest from it, the one with the most health, or the nearest. */
@@ -137,8 +137,11 @@ export const HEROES: Record<HeroId, HeroDef> = {
   cosmo: { name: 'Cosmo', blurb: 'Fires a ray through everything in a line.',
     speed: 5.7, range: 5.6, damage: 17, rate: 1.2, melee: false,
     q: { name: 'Lift-off', cooldown: 7 }, e: { name: 'Gravity Well', cooldown: 17 }, dash: { time: 0.6, speed: 12, air: 3 } },
+  presto: { name: 'Presto', blurb: 'Throws cards that hop from one enemy to the next.',
+    speed: 5.9, range: 4.8, damage: 20, rate: 1.45, melee: false,
+    q: { name: 'Vanish', cooldown: 7 }, e: { name: 'Abracadabra', cooldown: 15 }, dash: { time: 0.32, speed: 17, air: 3 } },
 };
-export const HERO_ORDER: HeroId[] = ['captain', 'snowbot', 'sparky', 'rex', 'pip', 'cosmo'];
+export const HERO_ORDER: HeroId[] = ['captain', 'snowbot', 'sparky', 'rex', 'pip', 'cosmo', 'presto'];
 
 export const hpScale = (wave: number): number => Math.pow(1.235, wave - 1);
 export const waveClearGold = (wave: number): number => 20 + wave * 6;

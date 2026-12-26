@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { ENEMY_GEO } from '../assets/enemies';
+import { ears, ENEMY_GEO, rabbit } from '../assets/enemies';
 import { vinyl } from '../assets/Toy';
 import { CELL } from '../assets/textures';
 import { ENEMIES, hpScale, isBoss, SOAK, type Aim, type EnemyKind } from './config';
@@ -23,6 +23,8 @@ export class Enemy implements XZ {
   shove = 0;
   /** What is left of the bubble around a duck. It takes every hit until it bursts. */
   shield = 0;
+  /** Seconds it will stay a rabbit: slow, and without its armor. Bosses only slow down a little and lose their armor. They do grow ears. */
+  rabbitT = 0;
   hitT = 0; showBar = 0;
   shownDmg = 0; shownT = 0;
   /** Seconds until a boss next does its trick: a slam, a dive under the boards, a jump ahead or a bubble. */
@@ -49,6 +51,8 @@ export interface HitOpts { slow?: number; slowTime?: number; stun?: number; free
   shove?: number;
   /** Electricity, which hurts more when wet. */
   shock?: boolean;
+  /** Turns it into a rabbit for this long. */
+  rabbit?: number;
   /** Pays extra if this is what knocks it out. */
   loot?: boolean }
 
@@ -66,6 +70,9 @@ const BUBBLE = 0.16;
 const CURRENT = 9;
 /** A frog sits for part of each leap's time, then covers the whole length at once. */
 const LEAP = { length: 2.5, sit: 0.42 };
+/** Rabbits: how fast they get along, and where the ears go on each boss: how high, how far forward, how large. */
+const RABBIT = { speed: 0.3, cap: 60, tint: 0xffb3d6 };
+const EARS: Partial<Record<EnemyKind, [number, number, number]>> = { boss: [3.65, 0, 2.3], crab: [2.35, 0.1, 2.4], snowman: [4.05, 0, 2.2], saucer: [2.45, 0, 2.1], duck: [3.35, 0.15, 2.3] };
 const airborne = (hop: number): number => clamp((hop - Math.floor(hop) - LEAP.sit) / (1 - LEAP.sit), 0, 1);
 const leapt = (hop: number): number => { const u = airborne(hop); return (Math.floor(hop) + u * u * (3 - 2 * u)) * LEAP.length; };
 const winding = (e: Enemy): boolean => !e.under && e.trickT < (WIND_UP[e.kind] ?? 0);
@@ -80,6 +87,8 @@ export class Enemies {
   private keyAt = {} as Record<EnemyKind, [number, number, number]>;
   private flat = {} as Record<EnemyKind, boolean>;
   private bubbles: THREE.InstancedMesh;
+  private rabbits: THREE.InstancedMesh;
+  private ears: THREE.InstancedMesh;
   private dummy = new THREE.Object3D();
   private keyDummy = new THREE.Object3D();
   private color = new THREE.Color();
@@ -90,21 +99,23 @@ export class Enemies {
     this.game = game;
     this.dummy.add(this.keyDummy);
     this.dummy.rotation.order = 'YXZ';
+    const make = (g: THREE.BufferGeometry, cap: number): THREE.InstancedMesh => {
+      const m = new THREE.InstancedMesh(g, vinyl, cap);
+      m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+      m.setColorAt(0, this.color.set(1, 1, 1));
+      m.count = 0;
+      m.receiveShadow = true;
+      m.castShadow = !PHONE; // phones make do with the soft patch underneath
+      m.frustumCulled = false;
+      this.group.add(m);
+      return m;
+    };
+    this.rabbits = make(rabbit(), RABBIT.cap);
+    this.ears = make(ears(), 6);
     for (const kind of KINDS) {
       const geo = ENEMY_GEO[kind]();
-      const make = (g: THREE.BufferGeometry): THREE.InstancedMesh => {
-        const m = new THREE.InstancedMesh(g, vinyl, CAP[kind]);
-        m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-        m.setColorAt(0, this.color.set(1, 1, 1));
-        m.count = 0;
-        m.receiveShadow = true;
-        m.castShadow = !PHONE; // phones make do with the soft patch underneath
-        m.frustumCulled = false;
-        this.group.add(m);
-        return m;
-      };
-      this.body[kind] = make(geo.body);
-      this.key[kind] = geo.key ? make(geo.key) : null;
+      this.body[kind] = make(geo.body, CAP[kind]);
+      this.key[kind] = geo.key ? make(geo.key, CAP[kind]) : null;
       this.keyAt[kind] = geo.keyAt;
       this.flat[kind] = !!geo.flat;
     }
@@ -130,7 +141,7 @@ export class Enemies {
     const { twist } = this.game;
     const e = this.free.pop() ?? new Enemy();
     Object.assign(e, {
-      uid: this.uid++, alive: true, kind, wave, dist, age: 0, hop: rand(0, 3), slow: 0, slowT: 0, stunT: 0, frozenT: 0, fearT: 0, soakT: 0, shove: 0, shield: 0, lost: 0, scale: twist.size, hitT: 0, showBar: 0, shownDmg: 0, shownT: 0,
+      uid: this.uid++, alive: true, kind, wave, dist, age: 0, hop: rand(0, 3), slow: 0, slowT: 0, stunT: 0, frozenT: 0, fearT: 0, soakT: 0, shove: 0, shield: 0, rabbitT: 0, lost: 0, scale: twist.size, hitT: 0, showBar: 0, shownDmg: 0, shownT: 0,
       trickT: 6, under: false, sink: 0, lane: isBoss(kind) ? 0 : kind === 'swarm' || kind === 'snowling' || kind === 'duckling' ? rand(-0.62, 0.62) : rand(-0.3, 0.3),
       armor: def.armor * (1 + (wave - 1) * 0.12), speed: def.speed * twist.speed * rand(0.95, 1.05) * (1 + Math.max(0, wave - 10) * 0.015),
     });
@@ -164,6 +175,7 @@ export class Enemies {
       this.flushDamage(e, dt);
       e.sink = clamp(e.sink + (e.under ? dt : -dt) * 3.5, 0, 1);
       e.soakT = Math.max(0, e.soakT - dt);
+      if (e.rabbitT > 0 && (e.rabbitT -= dt) <= 0) { e.rabbitT = 0; this.poof(e); }
       if (e.shove > 0) {
         const back = Math.min(e.shove, CURRENT * dt);
         e.shove -= back;
@@ -202,8 +214,10 @@ export class Enemies {
         if (e.under && Math.random() < dt * 22) this.game.particles.emit(e.x + rand(-0.5, 0.5), 0.3, e.z + rand(-0.5, 0.5), rand(-1, 1), rand(1, 2.4), rand(-1, 1), 0.5, 0.5, CELL.puff, SAND, 5, 0.4);
       }
       if (winding(e)) continue;
-      const step = e.speed * (1 - e.slow) * (e.under ? 1.8 : 1) * (1 + e.lost * 0.18) * dt;
-      if (e.kind === 'frog') {
+      const tame = e.rabbitT > 0 && !e.boss;
+      const step = e.speed * (tame ? Math.min(RABBIT.speed, 1 - e.slow) : 1 - e.slow) * (e.under ? 1.8 : 1) * (1 + e.lost * 0.18) * dt;
+      if (tame) e.dist += step;
+      else if (e.kind === 'frog') {
         const from = leapt(e.hop);
         e.hop += step / LEAP.length;
         e.dist += leapt(e.hop) - from;
@@ -289,6 +303,12 @@ export class Enemies {
     for (let i = 0; i < 14; i++) particles.emit(e.x, 1.4, e.z, rand(-3, 3), rand(0.5, 3), rand(-3, 3), rand(0.7, 1.4), rand(0.2, 0.5), CELL.bubble, 0xe4f7ff, -0.4);
     events.emit('trick', e.kind);
   }
+  /** A puff of smoke and a few stars, for turning into a rabbit and back. */
+  private poof(e: Enemy): void {
+    const { particles } = this.game;
+    for (let i = 0; i < 5; i++) particles.emit(e.x + rand(-0.4, 0.4), e.height * rand(0.2, 0.8), e.z + rand(-0.4, 0.4), rand(-1.4, 1.4), rand(0.4, 1.8), rand(-1.4, 1.4), rand(0.35, 0.6), rand(0.6, 1) * e.radius * 1.8, CELL.puff, i % 2 ? 0xffffff : RABBIT.tint, 0, 0.6);
+    for (let i = 0; i < 3; i++) particles.emit(e.x, e.height * 0.7, e.z, rand(-2.4, 2.4), rand(2, 4), rand(-2.4, 2.4), rand(0.5, 0.8), rand(0.2, 0.34), CELL.star, 0xffd93d, 7);
+  }
   private burst(e: Enemy, poked: boolean): void {
     e.shield = 0;
     if (poked) { e.stunT = 1.6; e.trickT = 9; }
@@ -326,7 +346,7 @@ export class Enemies {
       e.stunT = 1.2;
     }
     if (o.shock && e.soakT > 0) amount *= SOAK.shock;
-    const dealt = o.pierce ? amount : Math.max(amount * 0.3, amount - e.armor * (o.tick ?? 1));
+    const dealt = o.pierce || e.rabbitT > 0 ? amount : Math.max(amount * 0.3, amount - e.armor * (o.tick ?? 1));
     if (e.shield > 0) {
       e.shield -= dealt;
       if (o.dig || e.shield <= 0) this.burst(e, !!o.dig);
@@ -341,6 +361,10 @@ export class Enemies {
     if (o.slow && o.slow * (e.boss ? 0.6 : 1) >= e.slow) {
       e.slow = o.slow * (e.boss ? 0.6 : 1);
       e.slowT = o.slowTime ?? 1.6;
+    }
+    if (o.rabbit) {
+      if (e.rabbitT <= 0) this.poof(e);
+      e.rabbitT = Math.max(e.rabbitT, o.rabbit);
     }
     if (o.stun) e.stunT = Math.max(e.stunT, o.stun * tough);
     if (o.fear) e.fearT = Math.max(e.fearT, o.fear * tough);
@@ -437,25 +461,28 @@ export class Enemies {
     const counts = Object.fromEntries(KINDS.map((k) => [k, 0])) as Record<EnemyKind, number>;
     const { dummy: d, keyDummy: k, color, game: { particles } } = this;
     let shields = 0;
+    let tame = 0;
+    let eared = 0;
     for (const e of this.list) {
       if (!e.alive) continue;
-      const i = counts[e.kind]++;
+      const rabbit = e.rabbitT > 0 && !e.boss && tame < RABBIT.cap;
+      const i = rabbit ? tame++ : counts[e.kind]++;
       const held = e.frozenT > 0 || e.stunT > 0;
       const heavy = e.kind === 'tank' || e.boss;
       // Frogs crouch between leaps and stretch out in the air.
-      const leap = e.kind === 'frog' ? airborne(e.hop) : 0;
-      const bounce = e.kind === 'frog' ? Math.sin(leap * Math.PI) : Math.abs(Math.sin(e.hop));
-      const grow = backOut(Math.min(1, e.age / 0.45)) * e.size;
+      const leap = e.kind === 'frog' && !rabbit ? airborne(e.hop) : 0;
+      const bounce = rabbit ? (held ? 0 : Math.abs(Math.sin(time * 6 + e.uid))) : e.kind === 'frog' ? Math.sin(leap * Math.PI) : Math.abs(Math.sin(e.hop));
+      const grow = backOut(Math.min(1, e.age / 0.45)) * (rabbit ? clamp(e.radius / 0.5, 0.65, 1.35) : e.size);
       let squash = 1 + (bounce - 0.5) * (heavy ? 0.06 : 0.16) - e.hitT * 0.14;
       const wind = winding(e) && !held ? 1 - e.trickT / WIND_UP[e.kind]! : 0;
       if (wind && e.kind !== 'saucer') squash -= Math.sin(wind * Math.PI) * 0.3;
       // The saucer hovers, and shakes while it charges. Aliens take long, high steps.
-      const lift = e.kind === 'saucer' ? (e.stunT > 0 ? 0.15 : 0.75 + Math.sin(time * 2.4 + e.uid) * 0.14 + wind * 0.5) : bounce * (heavy ? 0.1 : e.kind === 'alien' ? 0.75 : e.kind === 'frog' ? 1.05 : 0.24);
+      const lift = e.kind === 'saucer' ? (e.stunT > 0 ? 0.15 : 0.75 + Math.sin(time * 2.4 + e.uid) * 0.14 + wind * 0.5) : bounce * (rabbit ? 0.5 : heavy ? 0.1 : e.kind === 'alien' ? 0.75 : e.kind === 'frog' ? 1.05 : 0.24);
       const shake = wind && e.kind === 'saucer' ? Math.sin(time * 55) * 0.09 * wind : 0;
       const wide = 1 / Math.sqrt(squash);
       const down = e.sink * e.sink * (3 - 2 * e.sink) * (e.height - 0.75); // the flag stays in view
       d.position.set(e.x + shake, 0.12 + lift - down, e.z);
-      d.rotation.set(e.kind === 'runner' ? 0.1 : leap ? (leap - 0.55) * 0.9 : 0, e.yaw, e.kind === 'saucer' ? (e.stunT > 0 ? 0.22 : Math.sin(time * 1.7) * 0.06) : e.kind === 'frog' ? 0 : Math.sin(e.hop) * (heavy ? 0.045 : 0.13));
+      d.rotation.set(rabbit ? 0.16 - bounce * 0.3 : e.kind === 'runner' ? 0.1 : leap ? (leap - 0.55) * 0.9 : 0, e.yaw, e.kind === 'saucer' ? (e.stunT > 0 ? 0.22 : Math.sin(time * 1.7) * 0.06) : e.kind === 'frog' ? 0 : Math.sin(e.hop) * (heavy ? 0.045 : 0.13));
       d.scale.set(grow * wide, grow * squash, grow * wide);
       d.updateMatrix();
       if (e.frozenT > 0) color.setRGB(0.55, 1.05, 1.9);
@@ -464,10 +491,20 @@ export class Enemies {
       else color.setRGB(1, 1, 1);
       color.addScalar(e.hitT * 1.1);
       this.game.contacts.add(e.x, 0.15, e.z, e.radius * 1.75 * grow, Math.max(0, d.position.y - 0.12));
-      const mesh = this.body[e.kind];
+      const mesh = rabbit ? this.rabbits : this.body[e.kind];
       mesh.setMatrixAt(i, d.matrix);
       mesh.setColorAt(i, color);
-      const key = this.key[e.kind];
+      const ear = e.rabbitT > 0 && !rabbit && eared < 6 ? EARS[e.kind] : null;
+      if (ear) {
+        k.position.set(0, ear[0], ear[1]);
+        k.rotation.set(Math.sin(time * 7) * 0.1, 0, 0);
+        k.scale.setScalar(ear[2]);
+        k.updateMatrix();
+        k.scale.setScalar(1);
+        this.ears.setMatrixAt(eared, k.matrixWorld.multiplyMatrices(d.matrix, k.matrix));
+        this.ears.setColorAt(eared++, color.set(1, 1, 1));
+      }
+      const key = rabbit ? null : this.key[e.kind];
       if (key) {
         k.position.set(...this.keyAt[e.kind]);
         k.rotation.set(this.flat[e.kind] ? -Math.PI / 2 : 0, 0, held ? 0 : time * (5 + wind * 20));
@@ -493,7 +530,7 @@ export class Enemies {
         k.scale.setScalar(1);
         this.bubbles.setMatrixAt(shields++, k.matrixWorld.multiplyMatrices(d.matrix, k.matrix));
       }
-      const top = e.height + 0.45 - down + (e.kind === 'saucer' ? lift : 0);
+      const top = e.height + 0.45 - down + (e.kind === 'saucer' ? lift : 0) + (ear ? ear[0] + 0.62 * ear[2] - ENEMIES[e.kind].height : 0);
       if (e.boss) particles.bar(e.x, top + 0.45, e.z, 3, 0.32, Math.max(0, e.hp / e.maxHp), 0xff6b6b);
       else if (e.showBar > 0) particles.bar(e.x, top, e.z, 0.5 + e.radius, 0.12, Math.max(0, e.hp / e.maxHp), 0x3fbf7f);
       if (e.stunT > 0 && e.frozenT <= 0) for (let s = 0; s < 3; s++) {
@@ -504,8 +541,10 @@ export class Enemies {
     this.bubbles.count = shields;
     this.bubbles.visible = shields > 0;
     this.bubbles.instanceMatrix.needsUpdate = true;
-    for (const kind of KINDS) for (const mesh of [this.body[kind], this.key[kind]]) if (mesh) {
-      mesh.count = counts[kind];
+    const drawn: [THREE.InstancedMesh | null, number][] = [[this.rabbits, tame], [this.ears, eared]];
+    for (const kind of KINDS) drawn.push([this.body[kind], counts[kind]], [this.key[kind], counts[kind]]);
+    for (const [mesh, count] of drawn) if (mesh) {
+      mesh.count = count;
       mesh.visible = mesh.count > 0;
       mesh.instanceMatrix.needsUpdate = true;
       if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;

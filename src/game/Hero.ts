@@ -15,6 +15,10 @@ const RAY = 0.16;
 const SPREAD = 0.62;
 const BROADSIDE = { shots: 7, reach: 8, damage: 44, splash: 1.7 };
 const PURSES = 5;
+/** Presto: how many times a card hops on, how far his smoke reaches, and how long people stay rabbits. */
+const HOPS = 2;
+const SMOKE = 2.5;
+const TRICK = { radius: 4.5, time: 3.6 };
 
 export class Hero implements XZ {
   readonly group = new THREE.Group();
@@ -87,6 +91,7 @@ export class Hero implements XZ {
       this.z += this.dashZ * s;
       if (!air) this.dashHits();
       else if (this.dashT <= 0 && this.id === 'sparky') this.wrenchSlam();
+      else if (this.dashT <= 0 && this.id === 'presto') this.reappear();
     } else if (this.stunT > 0) {
       this.stunT -= dt;
       this.x += this.vx * dt;
@@ -168,6 +173,11 @@ export class Hero implements XZ {
       audio.play('ray');
       return;
     }
+    if (this.id === 'presto') {
+      projectiles.fire('card', this.x + Math.sin(aim) * 0.6, 1.05, this.z + Math.cos(aim) * 0.6, target, dmg, 0, { dig: true, color: 0xffe9a8 }, HOPS);
+      audio.play('card');
+      return;
+    }
     const kind = this.id === 'snowbot' ? 'snow' : 'spark';
     const [ox, oz] = [this.x + Math.sin(aim) * 0.7, this.z + Math.cos(aim) * 0.7];
     projectiles.fire(kind, ox, 0.95, oz, target, dmg, kind === 'snow' ? 0.9 : 0, { dig: true, ...(kind === 'snow' ? { slow: 0.35, slowTime: 1.4 } : {}) });
@@ -188,8 +198,9 @@ export class Hero implements XZ {
     this.yaw = Math.atan2(this.dashX, this.dashZ);
     this.dashT = this.dashMax = this.def.dash.time;
     this.struck.clear();
-    this.game.audio.play(this.id === 'cosmo' ? 'jet' : 'dash');
+    this.game.audio.play(this.id === 'cosmo' ? 'jet' : this.id === 'presto' ? 'vanish' : 'dash');
     if (this.id === 'cosmo') this.blastOff();
+    if (this.id === 'presto') this.smoke(20, 1);
     return true;
   }
   private dashHits(): void {
@@ -216,6 +227,24 @@ export class Hero implements XZ {
     particles.explosion(this.x, this.z, 2.7);
     rig.shake(0.4);
     audio.play('slam');
+  }
+
+  /** Presto goes up in smoke here and steps out of another cloud over there. Whoever stands in either is dazed. */
+  private smoke(damage: number, stun: number): void {
+    const { enemies, particles, rig } = this.game;
+    for (const e of enemies.within(this, SMOKE)) enemies.damage(e, damage * this.power, { stun, dig: true });
+    for (let i = 0; i < 16; i++) {
+      const a = rand(0, 6.28);
+      particles.emit(this.x + Math.cos(a) * 0.4, rand(0.3, 1.8), this.z + Math.sin(a) * 0.4, Math.cos(a) * rand(1, 4.4), rand(0.3, 2), Math.sin(a) * rand(1, 4.4), rand(0.45, 0.85), rand(0.8, 1.5), CELL.puff, [0xffffff, 0xd9c8f5, 0xb79be8][i % 3], 0, 0.8);
+    }
+    for (let i = 0; i < 12; i++) particles.emit(this.x, 1.2, this.z, rand(-5, 5), rand(2, 6), rand(-5, 5), rand(0.5, 0.9), rand(0.24, 0.44), CELL.star, i % 3 ? 0xffd93d : 0xff9fd0, 9);
+    particles.ring(this.x, this.z, SMOKE, 0xc7a0ff, 0.4);
+    rig.shake(0.25);
+  }
+  private reappear(): void {
+    this.collide();
+    this.smoke(56, 0.8);
+    this.hopT = 0.5;
   }
 
   /** The rocket pack scorches whatever is standing around when it fires. */
@@ -303,6 +332,11 @@ export class Hero implements XZ {
     } else if (this.id === 'cosmo') {
       this.openWell();
       audio.play('well');
+    } else if (this.id === 'presto') {
+      for (const e of enemies.within(this, TRICK.radius)) enemies.damage(e, 40 * this.power, { rabbit: TRICK.time, slow: 0.7, slowTime: TRICK.time, dig: true, color: 0xff9fd0 });
+      for (const [r, color, life] of [[TRICK.radius, 0xff9fd0, 0.6], [3.2, 0xffd93d, 0.5], [2, 0xc7a0ff, 0.4]]) particles.ring(this.x, this.z, r, color, life);
+      for (let i = 0; i < 26; i++) { const a = rand(0, 6.28); const v = rand(3, 8); particles.emit(this.x, 1.6, this.z, Math.cos(a) * v, rand(1, 6), Math.sin(a) * v, rand(0.6, 1.1), rand(0.24, 0.5), i % 3 ? CELL.star : CELL.spark, [0xffd93d, 0xff9fd0, 0xc7a0ff, 0xffffff][i % 4], 8); }
+      audio.play('abracadabra');
     } else {
       for (const e of enemies.within(this, 3.6)) enemies.damage(e, 50 * this.power, { stun: 0.4, dig: true });
       towers.haste(this, 6.5, 6);
@@ -322,7 +356,7 @@ export class Hero implements XZ {
   }
 
   draw(time: number, dt: number, view: THREE.Matrix4): void {
-    const { body, weapon, spinner, pose, rest } = this.model;
+    const { body, weapon, spinner, pose, rest, perch } = this.model;
     const g = this.model.group;
     this.swing = Math.max(0, this.swing - dt * 4.5);
     this.spinT = Math.max(0, this.spinT - dt);
@@ -330,7 +364,10 @@ export class Hero implements XZ {
     const sp = Math.min(1, Math.hypot(this.vx, this.vz) / 4);
     const dash = this.dashT > 0 ? Math.sin((1 - this.dashT / this.dashMax) * Math.PI) : 0;
     const { air } = this.def.dash;
-    const leap = dash * air;
+    // Presto is not in the air but nowhere at all.
+    const gone = this.id === 'presto' && dash > 0;
+    g.visible = !gone;
+    const leap = gone ? 0 : dash * air;
     const hop = Math.sin((this.hopT / 0.5) * Math.PI) * 0.6;
     const bob = Math.abs(Math.sin(this.stride)) * 0.16 * sp;
     this.height = bob + leap + hop;
@@ -357,7 +394,11 @@ export class Hero implements XZ {
       weapon.rotation.set(0.35 + s * 1.5, 0, 0.22 - s * 0.5);
       if (this.spinT > 0) weapon.rotation.set(1.5, 0, 0.9);
     }
-    if (spinner) spinner.rotation.y = time * (4 + this.swing * 16 + (this.spinT > 0 ? 30 : 0));
+    if (spinner && this.id === 'presto') {
+      // The rabbit looks about, ducks when he throws, and comes right out for the big trick.
+      spinner.position.y = perch + Math.sin(time * 0.9) * 0.07 - this.swing * 0.12 + Math.min(1, this.spinT * 4) * 0.34;
+      spinner.rotation.set(0, Math.sin(time * 0.7) * 0.7 + this.spinT * 12, 0);
+    } else if (spinner) spinner.rotation.y = time * (4 + this.swing * 16 + (this.spinT > 0 ? 30 : 0));
 
     const { particles } = this.game;
     if (this.id === 'cosmo' && dash && dt) for (const s of [-1, 1]) {
