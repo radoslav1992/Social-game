@@ -1,15 +1,17 @@
 import * as THREE from 'three';
 import type { AudioEngine } from '../audio/AudioEngine';
-import { PALETTE, START_GOLD, START_LIVES, TOWERS, type EnemyKind, type HeroId, type SkinId, type TowerKind } from './config';
+import { PALETTE, TOWERS, type EnemyKind, type HeroId, type SkinId, type TowerKind } from './config';
 import { PHONE } from './device';
 import { roomTexture } from '../assets/textures';
 import { CameraRig, type Insets } from './CameraRig';
 import { Contacts } from './Contacts';
+import { Daylight } from './Daylight';
 import { Debris } from './Debris';
 import { Enemies } from './Enemies';
 import { Hero } from './Hero';
 import { Lens } from './Lens';
 import type { BoardId } from './boards';
+import { daily, PLAIN, type Twist } from './daily';
 import { GameMap } from './Map';
 import { Particles } from './Particles';
 import { Powerups } from './Powerups';
@@ -48,6 +50,7 @@ export class Engine {
   map: GameMap;
   readonly particles = new Particles();
   readonly contacts = new Contacts();
+  readonly day: Daylight;
   readonly audio: AudioEngine;
   readonly waves = new WaveManager(this);
   readonly enemies = new Enemies(this);
@@ -61,8 +64,11 @@ export class Engine {
   mode: Mode = 'menu';
   paused = false;
   speed = 1;
-  gold = START_GOLD;
-  lives = START_LIVES;
+  gold = PLAIN.startGold;
+  lives = PLAIN.lives;
+  /** The day whose challenge this is, or null for an ordinary battle, and what that changes. */
+  challenge: number | null = null;
+  twist: Twist = PLAIN;
   /** Screen-space stick direction, length up to 1. Written by keyboard and joystick. */
   readonly input = { x: 0, y: 0 };
 
@@ -91,7 +97,7 @@ export class Engine {
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
     this.scene.background = roomTexture();
-    this.light(this.scene, true);
+    this.day = new Daylight(this.scene, ...this.light(this.scene, true));
 
     const disc = new THREE.Mesh(new THREE.CircleGeometry(1, 64).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.2, depthWrite: false }));
     const edge = new THREE.RingGeometry(0.965, 1, 72).rotateX(-Math.PI / 2);
@@ -103,7 +109,7 @@ export class Engine {
     this.range.visible = false;
     this.range.position.y = 0.19;
 
-    this.scene.add(this.map.group, this.towers.group, this.enemies.group, this.projectiles.group, this.tops.mesh, this.hero.group, this.powerups.group, this.debris.group, ...this.particles.lamps, this.contacts.mesh, this.particles.group, this.range);
+    this.scene.add(this.map.group, this.day.group, this.towers.group, this.enemies.group, this.projectiles.group, this.tops.mesh, this.hero.group, this.powerups.group, this.debris.group, ...this.particles.lamps, this.contacts.mesh, this.particles.group, this.range);
     // Phones keep the plain picture, which spares the battery. Others lose it if they cannot keep up.
     if (!PHONE) this.lens = new Lens(this.renderer);
     this.toMenu(true);
@@ -111,7 +117,7 @@ export class Engine {
   }
 
   /** One tall window for the main light, and a small model of the room to fill the shade and reflect in the metal. */
-  private light(scene: THREE.Scene, shadows: boolean): void {
+  private light(scene: THREE.Scene, shadows: boolean): [sun: THREE.DirectionalLight, back: THREE.DirectionalLight] {
     const sun = new THREE.DirectionalLight(0xffe6c4, 3.1);
     sun.position.set(-13, 19, 10.5);
     if (shadows) {
@@ -147,6 +153,7 @@ export class Engine {
     scene.environment = pmrem.fromScene(room, 0.02).texture;
     scene.environmentIntensity = 0.82;
     pmrem.dispose();
+    return [sun, back];
   }
 
   /** Renders models to small images for the menus, one per turn so that callers can pause between them. */
@@ -206,6 +213,8 @@ export class Engine {
   toMenu(instant = false): void {
     this.wipe();
     this.mode = 'menu';
+    this.challenge = null;
+    this.twist = PLAIN;
     this.paused = false;
     this.waves.reset(false);
     this.toSpot();
@@ -225,10 +234,13 @@ export class Engine {
     this.scene.add(this.map.group);
     this.toSpot();
   }
-  startBattle(hero: HeroId, skin: SkinId, endless: boolean): void {
+  /** Starts on the board in view. For a daily challenge, name the day; it has no last wave. */
+  startBattle(hero: HeroId, skin: SkinId, endless: boolean, challenge: number | null = null): void {
     this.wipe();
-    this.gold = START_GOLD;
-    this.lives = START_LIVES;
+    this.challenge = challenge;
+    this.twist = challenge === null ? PLAIN : daily(challenge).twist;
+    this.gold = this.twist.startGold;
+    this.lives = this.twist.lives;
     this.hold = 0;
     this.paused = false;
     this.waves.reset(endless);
@@ -239,13 +251,13 @@ export class Engine {
     this.rig.toBattle(true);
   }
   save() {
-    const { gold, lives } = this;
-    return { board: this.map.id, gold, lives, waves: this.waves.save(), towers: this.towers.save(), enemies: this.enemies.save(), hero: this.hero.save() };
+    const { gold, lives, challenge } = this;
+    return { board: this.map.id, challenge, gold, lives, waves: this.waves.save(), towers: this.towers.save(), enemies: this.enemies.save(), hero: this.hero.save() };
   }
   /** Goes on with a saved battle. Call it from the title screen, since the board may have to change. */
   resumeBattle(saved: Snapshot, hero: HeroId, skin: SkinId): void {
     this.setBoard(saved.board);
-    this.startBattle(hero, skin, saved.waves.endless);
+    this.startBattle(hero, skin, saved.waves.endless, saved.challenge ?? null); // older saves do not have it
     this.gold = saved.gold;
     this.lives = saved.lives;
     this.waves.restore(saved.waves);
@@ -376,6 +388,8 @@ export class Engine {
       }
     }
     this.map.update(this.time, real);
+    this.day.set(this.mode === 'menu' ? null : this.waves.wave, false, this.twist.night);
+    this.day.update(real, this.time);
     this.rig.update(real, this.time);
     this.particles.beginDraw();
     this.hero.draw(this.time, this.paused ? 0 : real, this.rig.camera.matrixWorldInverse);

@@ -1,4 +1,5 @@
 import type { BoardId } from '../game/boards';
+import { dayOf } from '../game/daily';
 import type { PowerupId } from '../game/config';
 import { RequestError } from './api';
 import type { AuthService } from './AuthService';
@@ -15,7 +16,9 @@ const passing = (e: unknown): boolean => e instanceof RequestError && (e.status 
 /** What the server is told about a battle. `id` stays empty until it has registered it. */
 export interface Battle { board: BoardId; id: string | null; cleared: number; bosses: number;
   /** Lives left at the win, which decide the stars. */
-  lives?: number }
+  lives?: number;
+  /** Set for the daily challenge. */
+  day?: number }
 
 /**
  * The current player as last confirmed by the server. Requests run one at a time, and only the
@@ -24,7 +27,9 @@ export interface Battle { board: BoardId; id: string | null; cleared: number; bo
 export class Session {
   user: User = GUEST;
   profile: Profile = newProfile();
-  site: Site = { packs: false, resets: false };
+  site: Site = { packs: false, resets: false, now: Date.now() };
+  /** How far this device's clock is behind the server's. */
+  private behind = 0;
   /** Diamonds the server has paid for the current battle. */
   earned = 0;
   onProblem: (message: string) => void = () => {};
@@ -88,9 +93,12 @@ export class Session {
   private adopt({ user, profile, site }: PlayerState): void {
     this.user = user;
     this.profile = profile;
+    if (site !== this.site) this.behind = site.now - Date.now(); // the same one again is an old reply
     this.site = site;
     this.notify();
   }
+  /** The day the server says it is. */
+  get today(): number { return dayOf(Date.now() + this.behind); }
   private report = (e: Error): void => this.onProblem(e.message);
 
   // These two show their effect at once and let the server catch up.
@@ -108,11 +116,11 @@ export class Session {
 
   // ---- leaderboard ----
   /** Waits for progress still on its way, so a battle that just ended is counted. */
-  leaderboard(board: BoardId): Promise<Leaderboard> { return this.tail.then(() => this.saves.leaderboard(board)); }
+  leaderboard(list: BoardId | 'daily'): Promise<Leaderboard> { return this.tail.then(() => this.saves.leaderboard(list)); }
   async setNickname(name: string | null): Promise<void> { await this.run(() => this.saves.nickname(name)); }
 
   // ---- battle progress ----
-  startBattle(board: BoardId): void { this.resumeBattle({ board, id: null, cleared: 0, bosses: 0 }); }
+  startBattle(board: BoardId, day?: number): void { this.resumeBattle({ board, id: null, cleared: 0, bosses: 0, day }); }
   /** Takes up a battle again. Reporting it once more pays nothing twice, and brings back what it has earned. */
   resumeBattle(battle: Battle): void {
     this.battle = battle;
@@ -122,7 +130,7 @@ export class Session {
   }
   private registerBattle(battle: Battle, tries: number): void {
     this.run(async () => {
-      const r = await this.saves.startRun(battle.board);
+      const r = await this.saves.startRun(battle.board, battle.day);
       battle.id = r.runId;
       return r;
     }).then(() => {

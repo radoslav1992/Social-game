@@ -1,6 +1,6 @@
 import type { Engine } from '../game/Engine';
 import { AIMS, TOWERS, TOWER_ORDER, type Aim, type TowerKind, type TowerTier } from '../game/config';
-import type { Tower } from '../game/Towers';
+import { tuned, type Tower } from '../game/Towers';
 import { clamp } from '../game/util';
 import { $, html, onPress, setText } from './dom';
 import { icon } from './icons';
@@ -8,7 +8,10 @@ import { icon } from './icons';
 /** How each way of aiming reads on the tower's card. */
 const AIM_NAMES: Record<Aim, string> = { first: 'First in line', last: 'Last in line', tough: 'Strongest', near: 'Nearest' };
 
-/** Radial build menu on empty pads, upgrade/sell card on towers. */
+/** Clockwise from the top, with the pad in the middle. */
+const SQUARE = [[0, -1], [1, -1], [1, 0], [1, 1], [0, 1], [-1, 1], [-1, 0], [-1, -1]];
+
+/** Build menu around empty pads, upgrade/sell card on towers. */
 export class TowerMenu {
   readonly el = html('<div class="absolute inset-0"></div>');
   private engine: Engine;
@@ -31,10 +34,15 @@ export class TowerMenu {
   get isOpen(): boolean { return this.pad >= 0; }
   /** The towers this player can build. */
   private get kinds(): TowerKind[] { return TOWER_ORDER.filter((k) => this.owned().includes(k)); }
-  /** How far the middle of each button sits from the pad. */
-  private get ring(): number { return [80, 90, 98, 112][this.kinds.length - 4] ?? 80; }
-  /** Half the space the open ring takes up. */
-  get reach(): number { return this.ring + 48; }
+  /** Where each button sits around the pad. Eight no longer fit a ring on a narrow phone, so they make a square. */
+  private get places(): [x: number, y: number][] {
+    const n = this.kinds.length;
+    if (n > 7) return SQUARE.map(([x, y]) => [x * 87, y * 92]);
+    const r = [80, 90, 98, 112][n - 4] ?? 80;
+    return Array.from({ length: n }, (_, i) => [Math.sin((i / n) * Math.PI * 2) * r * 1.02, -Math.cos((i / n) * Math.PI * 2) * r]);
+  }
+  /** Half the space the open menu takes up. */
+  get reach(): number { return Math.max(...this.places.map(([x]) => x)) + 46; }
 
   close(): void {
     this.pad = -1;
@@ -60,19 +68,19 @@ export class TowerMenu {
   private openBuild(): void {
     const { engine, pad } = this;
     const at = engine.padScreen(pad);
-    const { kinds, ring: R } = this;
-    const x = clamp(at.x, R + 48, innerWidth - R - 48);
-    const y = clamp(at.y, R + 58, innerHeight - R - 56);
+    const { kinds, places } = this;
+    const [wide, tall] = [Math.max(...places.map(([px]) => px)) + 44, Math.max(...places.map(([, py]) => -py)) + 56];
+    const x = clamp(at.x, wide, innerWidth - wide);
+    const y = clamp(at.y, Math.min(tall + 52, innerHeight / 2), innerHeight - tall); // leaves the gold in view above it
     const items = kinds.map((kind, i) => {
-      const a = (i / kinds.length) * Math.PI * 2;
       const def = TOWERS[kind];
       const b = html<HTMLButtonElement>(`
-        <button class="radial-item" data-quiet style="left:${x + Math.sin(a) * R * 1.02}px;top:${y - Math.cos(a) * R}px;animation-delay:${i * 25}ms" aria-label="Build ${def.name} for ${def.tiers[0].cost} gold. ${def.role}">
+        <button class="radial-item" data-quiet style="left:${x + places[i][0]}px;top:${y + places[i][1]}px;animation-delay:${i * 25}ms" aria-label="Build ${def.name} for ${def.tiers[0].cost} gold. ${def.role}">
           <img src="${this.thumbs[kind]}" alt="" class="size-10 rounded-xl" draggable="false" />
           <span class="text-center text-[11px] font-bold leading-[1.05]">${def.name}</span>
           <span class="flex items-center gap-1 text-sm font-extrabold leading-none"><i class="size-4">${icon.gold}</i><b class="pt-0.5">${def.tiers[0].cost}</b></span>
         </button>`);
-      const preview = (): void => engine.showRange(engine.map.pads[pad], def.tiers[0].range);
+      const preview = (): void => engine.showRange(engine.map.pads[pad], tuned(def.tiers[0], engine.twist).range);
       b.addEventListener('pointerenter', preview);
       b.addEventListener('focus', preview);
       onPress(b, () => {
@@ -82,7 +90,7 @@ export class TowerMenu {
       return b;
     });
     this.el.replaceChildren(...items);
-    engine.showRange(engine.map.pads[pad], TOWERS.crossbow.tiers[0].range);
+    engine.showRange(engine.map.pads[pad], tuned(TOWERS.crossbow.tiers[0], engine.twist).range);
     this.refresh = () => items.forEach((b, i) => b.setAttribute('aria-disabled', String(engine.gold < TOWERS[kinds[i]].tiers[0].cost)));
   }
 
@@ -144,6 +152,7 @@ function statRows(t: Tower): string {
     tesla: [['Damage per second', damage[1]], ['Targets', (s) => String(1 + s.chains)]],
     top: [damage, ['Seconds between tops', (s) => (1 / s.rate).toFixed(1)], ['Rolls for', (s) => s.run.toFixed(1)]],
     pump: [damage, ['Jets per second', (s) => s.rate.toFixed(2)], ['Pushes back', (s) => s.push.toFixed(1)]],
+    rocket: [damage, ['Seconds between rockets', (s) => (1 / s.rate).toFixed(1)], ['Burst', (s) => s.splash.toFixed(1)]],
     music: [['Speeds towers up by', (s) => `${Math.round(s.boost * 100)}%`]],
   };
   return [...lines[t.kind], ['Range', (s) => s.range.toFixed(1)] as Line].map(([name, f]) => {

@@ -1,10 +1,11 @@
 import { BOARDS, waveGroups, type BoardId } from '../src/game/boards';
+import { daily, dayOf, DAILY_PRIZE } from '../src/game/daily';
 import { CAMPAIGN_WAVES, DIAMONDS_FIRST_WIN, START_LIVES, isBoss, starsFor } from '../src/game/config';
 import { DIAMOND_PACKS, HERO_PRICES, POWERUPS, SKINS, TOWER_PRICES } from '../src/services/catalog';
 import type { PlayerState } from '../src/services/types';
 import { ensureUser, state } from './auth';
 import { ApiError, oneOf, text, type Ctx } from './http';
-import { saveScore } from './leaderboard';
+import { saveScore, type List } from './leaderboard';
 
 const changed = (r: D1Result): boolean => r.meta.changes > 0;
 
@@ -70,11 +71,14 @@ export async function usePowerup(ctx: Ctx): Promise<PlayerState> {
 // ---- battles ----
 
 export async function startRun(ctx: Ctx): Promise<PlayerState & { runId: string }> {
+  const body = await ctx.body();
+  // The daily challenge is open to everyone, whatever board it is on.
+  if (body.day !== undefined && body.day !== dayOf(Date.now())) throw new ApiError(409, 'A new daily challenge has begun. Go back to the menu to play it.');
   // Pages opened when there was only one board do not name one.
-  const board = oneOf((await ctx.body()).board ?? 'garden', BOARDS);
+  const board: List = body.day === undefined ? oneOf(body.board ?? 'garden', BOARDS) : 'daily';
   const user = await ensureUser(ctx);
   const now = await state(ctx, user);
-  if (now.profile.highestWave < BOARDS[board].unlock) throw new ApiError(403, 'Unlock that board first.');
+  if (board !== 'daily' && now.profile.highestWave < BOARDS[board].unlock) throw new ApiError(403, 'Unlock that board first.');
   const id = crypto.randomUUID();
   await ctx.env.DB.prepare(`INSERT INTO runs (user_id, id, started_at, board) VALUES (?1, ?2, ?3, ?4)
     ON CONFLICT (user_id) DO UPDATE SET id = ?2, started_at = ?3, board = ?4, cleared = 0, bosses = 0, earned = 0`).bind(user.id, id, Date.now(), board).run();
@@ -94,11 +98,11 @@ const GRACE_SECONDS = 5;
  * The furthest a run can honestly be after this long. A wave cannot be called until the one
  * before has finished spawning, and the game runs at most at double speed.
  */
-export function reachable(board: BoardId, seconds: number): { waves: number; bosses: number } {
+export function reachable(board: BoardId, seconds: number, count = 1): { waves: number; bosses: number } {
   let left = seconds + GRACE_SECONDS;
   let bosses = 0;
   for (let wave = 1; ; wave++) {
-    const groups = waveGroups(board, wave);
+    const groups = waveGroups(board, wave, count);
     // The wave in progress counts: its boss can fall before the wave is cleared.
     bosses += groups.reduce((n, g) => n + (isBoss(g.kind) ? g.count : 0), 0);
     left -= Math.max(...groups.map((g) => g.delay + g.gap * (g.count - 1))) / 2;
@@ -116,28 +120,34 @@ export async function reportRun(ctx: Ctx, runId: string): Promise<PlayerState & 
   const user = await ensureUser(ctx);
   const { DB } = ctx.env;
   const run = await DB.prepare('SELECT board, started_at, cleared, bosses, earned FROM runs WHERE user_id = ? AND id = ?').bind(user.id, runId)
-    .first<{ board: BoardId; started_at: number; cleared: number; bosses: number; earned: number }>();
+    .first<{ board: List; started_at: number; cleared: number; bosses: number; earned: number }>();
   if (!run) throw new ApiError(409, 'Another battle was started, so this one no longer earns diamonds.');
 
-  const max = reachable(run.board, Math.min(86_400, (Date.now() - run.started_at) / 1000));
+  // A battle for the daily challenge stays with the day it began on.
+  const day = run.board === 'daily' ? dayOf(run.started_at) : null;
+  const { board, twist } = day === null ? { board: run.board as BoardId, twist: null } : daily(day);
+  const max = reachable(board, Math.min(86_400, (Date.now() - run.started_at) / 1000), twist?.count);
   const cleared = Math.max(run.cleared, Math.min(count(body.cleared), max.waves));
   const bosses = Math.max(run.bosses, Math.min(count(body.bosses), max.bosses));
   if (cleared > run.cleared || bosses > run.bosses) {
-    const rate = BOARDS[run.board].pay;
+    const rate = BOARDS[board].pay;
     const pay = (cleared - run.cleared) * rate.wave + (bosses - run.bosses) * rate.boss;
     const won = cleared >= CAMPAIGN_WAVES ? 1 : 0;
     const firstWin = `(CASE WHEN ${won} AND (SELECT endless_unlocked FROM profiles WHERE user_id = ?1) = 0 THEN ${DIAMONDS_FIRST_WIN} ELSE 0 END)`;
+    // The day's prize pays only for waves past the best battle of that day so far.
+    const { wave, waves } = DAILY_PRIZE;
+    const prize = day === null ? '0' : `(${wave} * MAX(0, MIN(${waves}, ${cleared}) - MIN(${waves}, COALESCE((SELECT wave FROM scores WHERE board = 'daily' AND week = ${day} AND user_id = ?1), 0))))`;
     // The first statement matches only if no other request got here first; the second pays only if it did.
     await DB.batch([
-      DB.prepare(`UPDATE runs SET cleared = ?3, bosses = ?4, earned = earned + ?5 + ${firstWin} WHERE user_id = ?1 AND id = ?2 AND cleared = ?6 AND bosses = ?7`)
+      DB.prepare(`UPDATE runs SET cleared = ?3, bosses = ?4, earned = earned + ?5 + ${firstWin} + ${prize} WHERE user_id = ?1 AND id = ?2 AND cleared = ?6 AND bosses = ?7`)
         .bind(user.id, runId, cleared, bosses, pay, run.cleared, run.bosses),
-      DB.prepare(`UPDATE profiles SET diamonds = diamonds + ?2 + ${firstWin}, highest_wave = MAX(highest_wave, ?3), endless_unlocked = MAX(endless_unlocked, ${won})
+      DB.prepare(`UPDATE profiles SET diamonds = diamonds + ?2 + ${firstWin} + ${prize}, highest_wave = MAX(highest_wave, ?3), endless_unlocked = MAX(endless_unlocked, ${won})
         WHERE user_id = ?1 AND changes() > 0`).bind(user.id, pay, cleared),
       ...(cleared > run.cleared ? [saveScore(DB, run.board, user.id, run.started_at, cleared)] : []),
     ]);
   }
   // The server cannot see how many lives were left, so stars are never worth any diamonds.
-  const stars = cleared >= CAMPAIGN_WAVES ? starsFor(Math.min(START_LIVES, count(body.lives))) : 0;
+  const stars = day === null && cleared >= CAMPAIGN_WAVES ? starsFor(Math.min(START_LIVES, count(body.lives))) : 0;
   if (stars) {
     await DB.prepare("UPDATE profiles SET stars = json_set(stars, '$.' || ?2, MAX(?3, COALESCE(json_extract(stars, '$.' || ?2), 0))) WHERE user_id = ?1").bind(user.id, run.board, stars).run();
   }

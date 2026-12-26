@@ -1,10 +1,11 @@
 import * as THREE from 'three';
-import { GLOSS, GLOW, METAL, Toy, vinyl } from '../assets/Toy';
+import { GLOSS, GLOW, METAL, PAINT, Toy, vinyl, WOOD } from '../assets/Toy';
 import { CELL } from '../assets/textures';
+import { PALETTE as P } from './config';
 import type { Engine } from './Engine';
 import type { Enemy, HitOpts } from './Enemies';
 
-export type ShotKind = 'bolt' | 'ball' | 'slush' | 'snow' | 'spark';
+export type ShotKind = 'bolt' | 'ball' | 'slush' | 'snow' | 'spark' | 'rocket';
 
 interface Shot {
   kind: ShotKind; target: Enemy | null; uid: number;
@@ -12,10 +13,10 @@ interface Shot {
   x: number; y: number; z: number;
   t: number; dur: number; arc: number; damage: number; splash: number; hit: HitOpts;
 }
-const SPEED: Record<ShotKind, number> = { bolt: 20, ball: 11, slush: 12, snow: 16, spark: 19 };
-const ARC: Record<ShotKind, number> = { bolt: 0, ball: 1.7, slush: 1.1, snow: 0.5, spark: 0 };
+const SPEED: Record<ShotKind, number> = { bolt: 20, ball: 11, slush: 12, snow: 16, spark: 19, rocket: 13 };
+const ARC: Record<ShotKind, number> = { bolt: 0, ball: 1.7, slush: 1.1, snow: 0.5, spark: 0, rocket: 3.2 };
 const TRAIL: Record<ShotKind, [number, number, number]> = {
-  bolt: [CELL.soft, 0xfff8e7, 0.2], ball: [CELL.puff, 0xffffff, 0.34], slush: [CELL.soft, 0x9fe3ff, 0.34], snow: [CELL.soft, 0xffffff, 0.3], spark: [CELL.spark, 0x6ff3ff, 0.4],
+  bolt: [CELL.soft, 0xfff8e7, 0.2], ball: [CELL.puff, 0xffffff, 0.34], slush: [CELL.soft, 0x9fe3ff, 0.34], snow: [CELL.soft, 0xffffff, 0.3], spark: [CELL.spark, 0x6ff3ff, 0.4], rocket: [CELL.spark, 0xffc14d, 0.5],
 };
 const KINDS = Object.keys(SPEED) as ShotKind[];
 const CAP = 48;
@@ -37,6 +38,8 @@ export class Projectiles {
       ball: new Toy().ball(0.27, 0x3a4670, { f: GLOSS }, 12),
       slush: new Toy().ball(0.24, 0x9fe3ff, { f: GLOW }, 10).ball(0.13, 0xffffff, { p: [0.12, 0.12, 0], f: GLOSS }, 8),
       snow: new Toy().ball(0.21, 0xffffff, { f: GLOSS }, 10),
+      rocket: new Toy().cyl(0.12, 0.12, 0.5, P.red, { r: [Math.PI / 2, 0, 0], f: PAINT }, 12).cyl(0.125, 0.125, 0.1, P.cream, { p: [0, 0, 0.06], r: [Math.PI / 2, 0, 0], f: PAINT }, 12)
+        .cone(0.17, 0.3, P.yellow, { p: [0, 0, 0.4], r: [Math.PI / 2, 0, 0], f: PAINT }, 12).cyl(0.02, 0.02, 0.9, P.oak, { p: [0, -0.12, -0.32], r: [Math.PI / 2, 0, 0], f: WOOD }, 6),
       spark: new Toy().gem(0.2, 0x6ff3ff, { s: [0.7, 0.7, 1.8], f: GLOW }),
     };
     for (const k of KINDS) {
@@ -44,7 +47,7 @@ export class Projectiles {
       m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
       m.count = 0;
       m.frustumCulled = false;
-      m.castShadow = k === 'ball';
+      m.castShadow = k === 'ball' || k === 'rocket';
       this.mesh[k] = m;
       this.group.add(m);
     }
@@ -78,7 +81,7 @@ export class Projectiles {
       s.y = s.sy + (s.ty - s.sy) * k + Math.sin(k * Math.PI) * s.arc;
       s.z = s.sz + (s.tz - s.sz) * k;
       const [cell, color, size] = TRAIL[s.kind];
-      if (Math.random() < dt * 40) this.game.particles.emit(s.x, s.y, s.z, 0, 0, 0, 0.22, size, cell, color, 0, -size * 2);
+      if (Math.random() < dt * (s.kind === 'rocket' ? 70 : 40)) this.game.particles.emit(s.x, s.y, s.z, 0, 0, 0, 0.22, size, cell, color, 0, -size * 2);
       if (k >= 1) {
         this.land(s);
         this.live[i] = this.live[this.live.length - 1];
@@ -92,12 +95,14 @@ export class Projectiles {
     if (s.splash > 0) {
       for (const e of enemies.within({ x: s.x, z: s.z }, s.splash)) enemies.damage(e, s.damage, s.hit);
       if (s.kind === 'ball') { particles.explosion(s.x, s.z, s.splash); audio.play('boom'); }
+      else if (s.kind === 'rocket') { particles.firework(s.x, 1.5, s.z, s.splash); audio.play('firework'); }
+      else if (s.kind === 'snow') particles.frost(s.x, s.z, s.splash, 3);
       else { particles.frost(s.x, s.z, s.splash); audio.play('shatter'); }
     } else if (s.target) enemies.damage(s.target, s.damage, s.hit);
   }
 
   draw(): void {
-    const n: Record<ShotKind, number> = { bolt: 0, ball: 0, slush: 0, snow: 0, spark: 0 };
+    const n: Record<ShotKind, number> = { bolt: 0, ball: 0, slush: 0, snow: 0, spark: 0, rocket: 0 };
     const d = this.dummy;
     for (const s of this.live) {
       if (n[s.kind] >= CAP) continue;

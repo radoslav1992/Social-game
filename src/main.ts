@@ -5,6 +5,7 @@ import { towerModel } from './assets/towers';
 import { BOARDS, BOARD_ORDER, type BoardId } from './game/boards';
 import { HERO_ORDER, STAR_LIVES, TOWER_ORDER, starsFor, type EnemyKind, type HeroId, type PowerupId, type SkinId, type TowerKind } from './game/config';
 import type { Insets } from './game/CameraRig';
+import { daily, dayEnds } from './game/daily';
 import { Engine } from './game/Engine';
 import { AuthService } from './services/AuthService';
 import { SaveService } from './services/SaveService';
@@ -121,11 +122,15 @@ async function boot(): Promise<void> {
 
   const pauseModal = new Modal('Paused');
   pauseModal.el.style.width = 'min(92vw, 380px)';
-  pauseModal.body.append(html(`<div class="grid gap-3"><button class="btn c-mint" data-a="resume">Resume</button>
+  pauseModal.body.append(html(`<div class="grid gap-3"><p class="card px-3 pt-2.5 pb-2 leading-snug" data-rules hidden></p><button class="btn c-mint" data-a="resume">Resume</button>
     <button class="btn" data-a="shop">Store</button><button class="btn" data-a="guide">Show me how to play</button><button class="btn" data-a="quit">Save and leave</button></div>`));
   const pause = (): void => {
     if (engine.mode !== 'battle' || engine.paused) return;
     engine.paused = true;
+    const { name, line } = engine.twist;
+    const rules = $(pauseModal.body, '[data-rules]');
+    rules.hidden = !name;
+    rules.innerHTML = `<b class="block">${name}</b>${line}`;
     pauseModal.open();
   };
   const resumeIfClear = (): void => {
@@ -155,10 +160,11 @@ async function boot(): Promise<void> {
     engine.setBoard(board());
   };
   const menu = new MainMenu(session, heroArt, {
-    play: (endless) => startBattle(endless),
+    play: (endless, challenge) => startBattle(endless, challenge),
+    today: () => ({ ...daily(session.today), ends: dayEnds(session.today) }),
     saved: () => {
       const saved = savedBattle.for(session.user.id);
-      return saved && { board: saved.game.board, wave: Math.max(1, saved.game.waves.wave), endless: saved.game.waves.endless };
+      return saved && { board: saved.game.board, wave: Math.max(1, saved.game.waves.wave), endless: saved.game.waves.endless, challenge: (saved.game.challenge ?? null) !== null };
     },
     resume: () => resumeBattle(),
     preview: (id) => { if (engine.mode === 'menu' && engine.hero.id !== id) engine.hero.setModel(id); },
@@ -175,7 +181,7 @@ async function boot(): Promise<void> {
     shop: () => shop.open(),
     diamonds: () => shop.open('diamonds'),
     account: () => account.open(),
-    ranking: () => ranking.open(menu.board),
+    ranking: () => ranking.open(menu.list),
   });
   const guide = new Guide(engine, towerMenu, () => touch, () => toast('That is all you need. Protect the crystal.'));
   ui.append(joystick.el, hud.el, towerMenu.el, guide.el, menu.el, notes);
@@ -195,17 +201,24 @@ async function boot(): Promise<void> {
     joystick.show(touch);
     if (guide.fresh && bestBefore === 0) guide.start();
   };
-  const startBattle = (endless: boolean): void => {
+  const startBattle = (endless: boolean, challenge = false): void => {
     savedBattle.clear();
-    session.startBattle(engine.map.id);
-    engine.startBattle(session.profile.hero, session.profile.skin, endless);
+    const day = challenge ? session.today : null;
+    if (day !== null && daily(day).board !== engine.map.id) { // midnight has passed since the board was put out
+      engine.toMenu();
+      engine.setBoard(daily(day).board);
+    }
+    session.startBattle(engine.map.id, day ?? undefined);
+    engine.startBattle(session.profile.hero, session.profile.skin, endless || challenge, day);
     enterBattle();
-    if (!guide.active) toast(touch ? 'Tap a glowing pad to build. Drag on the left to move.' : 'Click a glowing pad to build. Move with WASD.');
+    if (guide.active) return;
+    if (challenge) toast(`${engine.twist.name}. ${engine.twist.line}`);
+    else toast(touch ? 'Tap a glowing pad to build. Drag on the left to move.' : 'Click a glowing pad to build. Move with WASD.');
   };
   const resumeBattle = (): void => {
     const saved = savedBattle.for(session.user.id);
     if (!saved) return;
-    pickBoard(saved.game.board);
+    if (typeof saved.game.challenge !== 'number') pickBoard(saved.game.board);
     engine.resumeBattle(saved.game, session.profile.hero, session.profile.skin);
     session.resumeBattle(saved.run);
     enterBattle();
@@ -239,7 +252,7 @@ async function boot(): Promise<void> {
   /** Opens the phone's own share sheet, or copies the link where there is none. */
   const share = async (): Promise<void> => {
     const wave = engine.waves.cleared;
-    const text = engine.mode === 'won' ? 'I saved the crystal in Toybox Bastion. Can you?' : `I cleared ${wave} ${wave === 1 ? 'wave' : 'waves'} in Toybox Bastion. Can you beat that?`;
+    const text = engine.mode === 'won' ? 'I saved the crystal in Toybox Bastion. Can you?' : `I cleared ${wave} ${wave === 1 ? 'wave' : 'waves'} in ${engine.challenge === null ? '' : 'today\'s challenge in '}Toybox Bastion. Can you beat that?`;
     const url = `${location.origin}/share${wave ? `?wave=${wave}` : ''}`;
     if (navigator.share) { await navigator.share({ text, url }).catch(() => {}); return; } // closing the sheet counts as an error
     const label = $(result.body, '[data-share]');
@@ -255,7 +268,7 @@ async function boot(): Promise<void> {
     const next = STAR_LIVES[starsFor(lives)];
     result.body.innerHTML = `
       ${won ? `<div class="mb-2 text-center">${stars(starsFor(lives), 'size-14')}</div>` : ''}
-      <p class="mb-3 leading-snug">${won ? `You cleared all ten waves with ${lives} ${lives === 1 ? 'life' : 'lives'} left.${next ? ` Keep ${next} for ${next === STAR_LIVES[2] ? 'all three stars' : 'a second star'}.` : ''}<span data-unlocked></span>` : `You held out until wave ${engine.waves.wave}. Try more slowing towers near the bends.`}${opened.length ? ` You opened ${opened.length > 1 ? 'new boards' : 'a new board'}: ${opened.join(' and ')}.` : ''}</p>
+      <p class="mb-3 leading-snug">${won ? `You cleared all ten waves with ${lives} ${lives === 1 ? 'life' : 'lives'} left.${next ? ` Keep ${next} for ${next === STAR_LIVES[2] ? 'all three stars' : 'a second star'}.` : ''}<span data-unlocked></span>` : engine.challenge === null ? `You held out until wave ${engine.waves.wave}. Try more slowing towers near the bends.` : `You held out until wave ${engine.waves.wave} of today's challenge. Try again as often as you like: your best one counts.`}${opened.length ? ` You opened ${opened.length > 1 ? 'new boards' : 'a new board'}: ${opened.join(' and ')}.` : ''}</p>
       <dl class="mb-4 grid grid-cols-[1fr_auto] items-center gap-y-1 card p-3">
         <dt>Waves cleared</dt><dd class="text-right font-extrabold">${engine.waves.cleared}</dd>
         <dt>Diamonds earned</dt><dd class="flex items-center justify-end gap-1 font-extrabold"><i class="size-5">${icon.diamond}</i><span data-earned>${session.earned}</span></dd></dl>
@@ -270,10 +283,10 @@ async function boot(): Promise<void> {
     const a = (e.target as Element).closest<HTMLElement>('[data-a]')?.dataset.a;
     if (!a) return;
     if (a === 'share') { void share(); return; }
-    if (a === 'ranking') { ranking.open(engine.map.id); return; }
+    if (a === 'ranking') { ranking.open(engine.challenge === null ? engine.map.id : 'daily'); return; }
     result.close();
     if (a === 'endless') engine.continueEndless();
-    else if (a === 'retry') startBattle(engine.waves.endless);
+    else if (a === 'retry') startBattle(engine.waves.endless, engine.challenge !== null);
     else goMenu();
   });
 

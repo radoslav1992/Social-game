@@ -26,7 +26,7 @@ interface Row {
   heroes: string; hero: Profile['hero']; skins: string; skin: Profile['skin']; towers: string; meteor: number; freeze: number;
   stars: string; nickname: string | null;
 }
-const site = (env: Env): Site => ({ packs: env.TEST_CHECKOUT === 'true', resets: canMail(env) });
+const site = (env: Env): Site => ({ packs: env.TEST_CHECKOUT === 'true', resets: canMail(env), now: Date.now() });
 const toState = (r: Row): Omit<PlayerState, 'site'> => ({
   user: { id: r.id, name: r.name, email: r.email, isGuest: r.email === null },
   profile: {

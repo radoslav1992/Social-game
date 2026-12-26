@@ -1,4 +1,4 @@
-import type { EnemyKind } from './config';
+import { isBoss, type EnemyKind } from './config';
 import type { XZ } from './util';
 
 // The Worker reads this file to work out rewards, so nothing in it may touch the browser.
@@ -150,8 +150,13 @@ export const BOARD_ORDER: BoardId[] = ['garden', 'sandpit', 'snow', 'pool', 'moo
 
 export const isBossWave = (wave: number): boolean => wave % 5 === 0;
 
+/** The groups in a wave. `count` sends that many times as many of everyone but bosses, in the same time. */
+export function waveGroups(board: BoardId, wave: number, count = 1): WaveGroup[] {
+  const groups = usual(board, wave);
+  return count === 1 ? groups : groups.map((w) => (isBoss(w.kind) ? w : { ...w, count: Math.round(w.count * count), gap: w.gap / count }));
+}
 /** Wave numbers are 1-based. Past the campaign, waves are generated for Endless Mode. */
-export function waveGroups(board: BoardId, wave: number): WaveGroup[] {
+function usual(board: BoardId, wave: number): WaveGroup[] {
   const { waves, boss, walker, crowd } = BOARDS[board];
   if (wave <= waves.length) return waves[wave - 1];
   const n = wave - waves.length;

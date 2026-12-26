@@ -1,21 +1,25 @@
 import { BOARDS, BOARD_ORDER, type BoardId } from '../game/boards';
 import { HEROES, HERO_ORDER, type HeroId } from '../game/config';
+import { DAILY_PRIZE, type Twist } from '../game/daily';
 import type { Session } from '../services/Session';
 import { HERO_PRICES } from '../services/catalog';
 import { $, esc, html } from './dom';
 import { icon } from './icons';
 import { stars } from './stars';
+import { left } from './time';
 
 export interface MenuActions {
-  play(endless: boolean): void;
+  play(endless: boolean, challenge: boolean): void;
+  /** The daily challenge, and when it ends. */
+  today(): { board: BoardId; twist: Twist; ends: number };
   /** The battle this player left part way through, if any. */
-  saved(): { board: BoardId; wave: number; endless: boolean } | null;
+  saved(): { board: BoardId; wave: number; endless: boolean; challenge: boolean } | null;
   resume(): void;
   preview(id: HeroId): void;
   /** The board in play. Falls back to the first one if the saved pick is locked for this player. */
   board(): BoardId;
   pickBoard(id: BoardId): void;
-  /** Shows a board this player has yet to open, without picking it. */
+  /** Shows a board without picking it. */
   showBoard(id: BoardId): void;
   /** Reports the strip left free for the hero on upright screens, as fractions of the height. */
   hole(top: number, bottom: number): void;
@@ -42,6 +46,9 @@ export class MainMenu {
   private anew = false;
   /** A board they are looking at but cannot play yet. */
   private peek: BoardId | null = null;
+  /** They are looking at the daily challenge, and `told` while its rules are up in place of the hero's line. */
+  private challenge = false;
+  private told = false;
 
   constructor(session: Session, art: Record<HeroId, string>, actions: MenuActions) {
     this.session = session;
@@ -60,11 +67,15 @@ export class MainMenu {
     this.el.hidden = !on;
     this.anew = false;
     this.peek = null;
+    this.challenge = this.told = false;
     if (on) this.sync();
   }
   /** The board to show behind the menu. */
-  get board(): BoardId { return this.peek ?? this.actions.board(); }
+  get board(): BoardId { return this.challenge ? this.actions.today().board : this.peek ?? this.actions.board(); }
+  /** The leaderboard that goes with what is on show. */
+  get list(): BoardId | 'daily' { return this.challenge ? 'daily' : this.board; }
   private look(id: BoardId): void {
+    this.challenge = this.told = false;
     this.peek = this.session.profile.highestWave < BOARDS[id].unlock ? id : null;
     if (this.peek) this.actions.showBoard(id);
     else this.actions.pickBoard(id);
@@ -78,8 +89,8 @@ export class MainMenu {
     const b = (e.target as Element).closest<HTMLElement>('[data-go]');
     if (!b) return;
     switch (b.dataset.go) {
-      case 'play': this.actions.play(false); break;
-      case 'endless': this.actions.play(true); break;
+      case 'play': this.actions.play(false, this.challenge); break;
+      case 'endless': this.actions.play(true, false); break;
       case 'resume': this.actions.resume(); break;
       case 'anew':
         this.anew = true;
@@ -96,7 +107,15 @@ export class MainMenu {
         this.render();
         $(this.el, `[data-board=${b.dataset.board}]`).focus({ preventScroll: true });
         break;
+      case 'daily':
+        this.challenge = this.told = true;
+        this.peek = null;
+        this.actions.showBoard(this.board);
+        this.render();
+        $(this.el, '[data-go=daily]').focus({ preventScroll: true });
+        break;
       case 'hero': {
+        this.told = false;
         const id = b.dataset.id as HeroId;
         const { heroes, hero } = this.session.profile;
         this.shown = id;
@@ -116,8 +135,9 @@ export class MainMenu {
     const { user, profile: p } = this.session;
     const hero = HEROES[this.shown];
     const owned = p.heroes.includes(this.shown);
-    const { board, peek } = this;
-    const saved = owned && !peek && !this.anew ? this.actions.saved() : null;
+    const { board, peek, challenge } = this;
+    const today = this.actions.today();
+    const saved = owned && !peek && !challenge && !this.anew ? this.actions.saved() : null;
     const { pay, unlock } = BOARDS[board];
     this.el.innerHTML = `
       <div class="menu-top absolute inset-x-0 top-0 flex items-center justify-end gap-2 p-3">
@@ -134,26 +154,27 @@ export class MainMenu {
             return `<button class="btn relative !p-1 ${id === this.shown ? 'c-toy' : ''}" data-go="hero" data-id="${id}" aria-pressed="${id === this.shown}" aria-label="${HEROES[id].name}${has ? '' : ', locked'}">
               <img src="${this.art[id]}" alt="" class="menu-face rounded-xl" draggable="false" />${has ? '' : `<i class="absolute -right-2 -top-2 size-7">${icon.lock}</i>`}</button>`;
           }).join('')}</div>
-          <p class="menu-blurb"><b class="block text-xl font-black">${hero.name}</b>${hero.blurb}</p>
+          <p class="menu-blurb"><b class="block text-xl font-black">${this.told ? `${today.twist.name} <span class="daily-prize" aria-label="Up to ${DAILY_PRIZE.wave * DAILY_PRIZE.waves} extra diamonds">${icon.diamond}+${DAILY_PRIZE.wave * DAILY_PRIZE.waves}</span>` : hero.name}</b>${this.told ? today.twist.line : hero.blurb}</p>
           <div class="menu-boards" role="group" aria-label="Choose a board">${BOARD_ORDER.map((id) => {
             const { name } = BOARDS[id];
             const locked = p.highestWave < BOARDS[id].unlock;
             const won = p.stars[id] ?? 0;
             const badge = locked ? `<i class="absolute -right-2 -top-2 size-6">${icon.lock}</i>` : '';
-            return id === board
+            return id === board && !challenge
               ? `<button class="btn c-toy relative" data-go="board" data-board="${id}" aria-pressed="true">${icon[id]}<span class="text-left leading-tight"><span class="board-name">${name}<br></span>${locked ? '<span class="text-sm">Locked</span>' : stars(won)}</span></button>`
               : `<button class="btn relative" data-go="board" data-board="${id}" aria-pressed="false" aria-label="${name}, ${locked ? 'locked' : `${won} of 3 stars`}">${icon[id]}${locked ? '' : stars(won, 'size-3')}${badge}</button>`;
-          }).join('')}</div>
+          }).join('')}<button class="btn relative ${challenge ? 'c-toy' : ''}" data-go="daily" aria-pressed="${challenge}" aria-label="Daily challenge: ${today.twist.name}, ${BOARDS[today.board].name}">${icon.daily}<span class="daily-tag">Daily</span><span class="daily-name">Daily challenge<br><span class="text-sm">${BOARDS[today.board].name}</span></span></button></div>
           <div class="menu-go">
             ${owned && peek ? `<button class="btn flex-1" disabled>${icon.lock}<span class="pt-0.5">Clear wave ${unlock} to open ${BOARDS[board].name}</span></button>`
-              : saved ? `<button class="btn flex-1 c-coral" data-go="resume"><span class="text-xl leading-none">Continue<span class="block pt-0.5 text-sm">${BOARDS[saved.board].name}, ${saved.endless ? 'Endless ' : ''}wave ${saved.wave}</span></span></button>
+              : saved ? `<button class="btn flex-1 c-coral" data-go="resume"><span class="text-xl leading-none">Continue<span class="block pt-0.5 text-sm">${saved.challenge ? 'Daily challenge, ' : `${BOARDS[saved.board].name}, ${saved.endless ? 'Endless ' : ''}`}wave ${saved.wave}</span></span></button>
               <button class="btn" data-go="anew">New battle</button>` : `${owned ? `<button class="btn flex-1 c-coral text-2xl" data-go="play"><span>Play<span class="play-board">${BOARDS[board].name}</span></span></button>`
               : `<button class="btn flex-1 c-sun text-xl" data-quiet data-go="unlock">Unlock ${icon.diamond}<span>${HERO_PRICES[this.shown]}</span></button>`}
-            ${p.endlessUnlocked
+            ${challenge ? `<button class="btn" data-go="ranking">${icon.trophy}<span class="text-left text-sm leading-tight">Best<br>today</span></button>` : p.endlessUnlocked
               ? `<button class="btn c-mint" data-go="endless" ${owned && !peek ? '' : 'disabled'}>Endless</button>`
               : `<button class="btn" disabled title="Clear wave 10 to unlock">${icon.lock}<span class="text-left text-sm leading-tight">Endless<br>Clear wave 10</span></button>`}`}
           </div>
-          <p class="menu-best text-sm">${p.highestWave ? `Your best run cleared wave ${p.highestWave}. ${p.highestWave >= BOARDS.sandpit.unlock ? `This board pays ${pay.wave} diamonds a wave and ${pay.boss} a boss.` : ''}` : 'Ten waves, two bosses, one crystal to protect.'}</p>
+          <p class="menu-best text-sm">${challenge ? `The same battle for everyone, until the crystal breaks. Each of the first ${DAILY_PRIZE.waves} waves pays ${DAILY_PRIZE.wave} extra diamonds, once a day. A new one starts in ${left(today.ends)}.`
+            : p.highestWave ? `Your best run cleared wave ${p.highestWave}. ${p.highestWave >= BOARDS.sandpit.unlock ? `This board pays ${pay.wave} diamonds a wave and ${pay.boss} a boss.` : ''}` : 'Ten waves, two bosses, one crystal to protect.'}</p>
         </div>
       </div>`;
     this.measure();

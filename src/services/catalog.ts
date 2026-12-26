@@ -9,7 +9,7 @@ export const DIAMOND_PACKS: DiamondPack[] = [
 ];
 export const HERO_PRICES: Record<HeroId, number> = { captain: 0, snowbot: 250, sparky: 400, rex: 500, pip: 575, cosmo: 650 };
 /** The towers that cost nothing here are the ones every player starts with. */
-export const TOWER_PRICES: Record<TowerKind, number> = { crossbow: 0, cannon: 0, freeze: 0, tesla: 0, top: 180, pump: 220, music: 260 };
+export const TOWER_PRICES: Record<TowerKind, number> = { crossbow: 0, cannon: 0, freeze: 0, tesla: 0, top: 180, pump: 220, rocket: 300, music: 260 };
 export const SKINS: Record<SkinId, { name: string; price: number; blurb: string }> = {
   classic: { name: 'Classic', price: 0, blurb: 'Straight out of the box' },
   candy: { name: 'Candy Shop', price: 150, blurb: 'Bubblegum pink and mint' },

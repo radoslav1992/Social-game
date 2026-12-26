@@ -18,6 +18,7 @@ export const icon = {
   snow: svg('<circle cx="12" cy="15.5" r="5.7" fill="#fff"/><circle cx="12" cy="7" r="3.9" fill="#fff"/><path d="M8.2 10.3c2.4 1.5 5.2 1.5 7.6 0l.9 3.2" stroke="#E8604F" stroke-width="2.4"/><path d="M10.7 6.4v.1M13.4 6.4v.1M12 15.5v.1M12 18.2v.1" stroke-width="2.2"/>'),
   pool: svg('<circle cx="12" cy="9.5" r="6.6" fill="#E8604F"/><circle cx="12" cy="9.5" r="2.6" fill="#FBF4E4"/><path d="M12 2.9v4M12 12.1v4M5.4 9.5h4M14.6 9.5h4"/><path d="M2 16.5c1.7-1.6 3.3-1.6 5 0s3.3 1.6 5 0 3.3-1.6 5 0 3.3 1.6 5 0V21.5H2z" fill="#6FC3FF"/>'),
   moon: svg('<circle cx="12" cy="12" r="6.6" fill="#C9C6E4"/><path d="M6 9.2C3 11.7 1.4 14.2 2.1 15.4c1 1.7 6.2.6 11.6-2.5s8.9-7 7.9-8.7c-.7-1.2-3.7-.9-7.3.6"/><circle cx="13.5" cy="9.3" r="1.3" fill="#8F8BB8"/><circle cx="9.5" cy="10.5" r=".8" fill="#8F8BB8"/>'),
+  daily: svg('<rect x="3.5" y="5" width="17" height="16" rx="2.5" fill="#fff"/><path d="M3.5 9.8V7.5A2.5 2.5 0 0 1 6 5h12a2.5 2.5 0 0 1 2.5 2.5v2.3z" fill="#E8604F"/><path d="M8 3v3.6M16 3v3.6"/><path d="m12 11.8 1.1 2.3 2.5.3-1.8 1.8.4 2.5-2.2-1.2-2.2 1.2.4-2.5-1.8-1.8 2.5-.3z" fill="#F6C044" stroke-width="1.3"/>'),
   tower: svg('<path d="M7 20.5 8.5 10h7l1.5 10.5z" fill="#5B9AE8"/><path d="M6.5 10V5h2.5v2h1.8V5h2.4v2H15V5h2.5v5z" fill="#5B9AE8"/>'),
   share: svg('<path d="M12 15V4m0 0L8 8m4-4 4 4" stroke-width="2.4"/><path d="M7 11H5v9.5h14V11h-2"/>'),
   star: svg('<path d="m12 2.8 2.8 5.8 6.4.9-4.6 4.4 1.1 6.3-5.7-3-5.7 3 1.1-6.3L2.8 9.5l6.4-.9z" fill="#F6C044"/>'),

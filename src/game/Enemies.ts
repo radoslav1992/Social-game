@@ -32,7 +32,9 @@ export class Enemy implements XZ {
   sink = 0;
   /** Snowballs a snowman has lost. Each one leaves it smaller and faster. */
   lost = 0;
-  get size(): number { return 1 - this.lost * 0.14; }
+  /** How big it was made, for days when everyone is larger or smaller. */
+  scale = 1;
+  get size(): number { return this.scale * (1 - this.lost * 0.14); }
   get radius(): number { return ENEMIES[this.kind].radius * this.size; }
   get height(): number { return ENEMIES[this.kind].height * this.size; }
   get boss(): boolean { return isBoss(this.kind); }
@@ -125,13 +127,14 @@ export class Enemies {
   spawn(kind: EnemyKind, wave: number, dist = 0): void {
     if (this.list.filter((e) => e.kind === kind).length >= CAP[kind]) return;
     const def = ENEMIES[kind];
+    const { twist } = this.game;
     const e = this.free.pop() ?? new Enemy();
     Object.assign(e, {
-      uid: this.uid++, alive: true, kind, wave, dist, age: 0, hop: rand(0, 3), slow: 0, slowT: 0, stunT: 0, frozenT: 0, fearT: 0, soakT: 0, shove: 0, shield: 0, lost: 0, hitT: 0, showBar: 0, shownDmg: 0, shownT: 0,
+      uid: this.uid++, alive: true, kind, wave, dist, age: 0, hop: rand(0, 3), slow: 0, slowT: 0, stunT: 0, frozenT: 0, fearT: 0, soakT: 0, shove: 0, shield: 0, lost: 0, scale: twist.size, hitT: 0, showBar: 0, shownDmg: 0, shownT: 0,
       trickT: 6, under: false, sink: 0, lane: isBoss(kind) ? 0 : kind === 'swarm' || kind === 'snowling' || kind === 'duckling' ? rand(-0.62, 0.62) : rand(-0.3, 0.3),
-      armor: def.armor * (1 + (wave - 1) * 0.12), speed: def.speed * rand(0.95, 1.05) * (1 + Math.max(0, wave - 10) * 0.015),
+      armor: def.armor * (1 + (wave - 1) * 0.12), speed: def.speed * twist.speed * rand(0.95, 1.05) * (1 + Math.max(0, wave - 10) * 0.015),
     });
-    e.maxHp = e.hp = Math.round(def.hp * hpScale(wave) * this.game.map.tough);
+    e.maxHp = e.hp = Math.round(def.hp * hpScale(wave) * this.game.map.tough * twist.hp);
     this.place(e);
     this.list.push(e);
     this.game.particles.confetti(e.x, 0.6, e.z, e.boss ? 24 : 4, TINT[kind]);
@@ -365,7 +368,7 @@ export class Enemies {
     this.flushDamage(e, 0, true);
     const { particles, debris, audio, rig } = this.game;
     const { boss } = e;
-    const { gold } = ENEMIES[e.kind];
+    const gold = Math.max(1, Math.round(ENEMIES[e.kind].gold * this.game.twist.gold));
     if (e.kind !== 'snowling' && e.kind !== 'snowman') debris.burst(e.x, e.height * 0.45, e.z, TINT[e.kind], boss ? 26 : e.kind === 'swarm' || e.kind === 'duckling' ? 1 : 3, boss ? 2 : 1);
     particles.confetti(e.x, e.height * 0.5, e.z, boss ? 70 : e.kind === 'swarm' ? 5 : 10, TINT[e.kind], boss ? 8 : 4);
     if (boss) { rig.shake(1); particles.ring(e.x, e.z, 5, 0xffd93d, 0.7); audio.play('meteor'); }
