@@ -6,7 +6,7 @@ import { icon, type IconName } from './icons';
 
 /** The pictures on each hero's Q and E buttons. */
 const SIGNS: Record<HeroId, [IconName, IconName]> = {
-  captain: ['dash', 'nova'], snowbot: ['dash', 'nova'], sparky: ['slam', 'nova'], rex: ['dash', 'roar'], cosmo: ['jet', 'well'],
+  captain: ['dash', 'nova'], snowbot: ['dash', 'nova'], sparky: ['slam', 'nova'], rex: ['dash', 'roar'], pip: ['plunder', 'broadside'], cosmo: ['jet', 'well'],
 };
 
 export interface HudActions { power(id: PowerupId): void; pause(): void; mute(): void }

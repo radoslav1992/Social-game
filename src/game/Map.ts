@@ -1,8 +1,9 @@
 import * as THREE from 'three';
 import { GLOSS, GLOW, MATTE, METAL, PAINT, surfaced, Toy, toyMesh, WOOD } from '../assets/Toy';
 import { frame, grass, pebbles, tabletop, TABLE_SHADE, type Row } from '../assets/scenery';
-import { CELL, contactTexture, groundTexture, type Spot } from '../assets/textures';
+import { CELL, contactTexture, groundTexture, shoreTexture, type Spot } from '../assets/textures';
 import { THEMES } from '../assets/themes';
+import { Water } from '../assets/water';
 import { BOARDS, type BoardId } from './boards';
 import { PALETTE as P } from './config';
 import type { Particles } from './Particles';
@@ -12,6 +13,8 @@ export const HALF_W = 13.4;
 export const HALF_D = 8.5;
 const RAIL = 0.95;
 const TABLE_Y = -1.6;
+/** How far below the water the bottom of a pool is. */
+const DEEP = 0.5;
 
 /** The route as evenly spaced samples, so position lookups are a single lerp. */
 export class Path {
@@ -83,6 +86,10 @@ export class GameMap {
   private padGlow: THREE.InstancedMesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>;
   private occupied = new Set<number>();
   private hurt = 0;
+  /** Only on boards that are under water. */
+  private water: Water | null = null;
+  /** Props that float, in a few sets so that they do not all rise and fall together. */
+  private afloat: THREE.Mesh[] = [];
 
   constructor(id: BoardId) {
     const { route, pads, spot, tough } = BOARDS[id];
@@ -170,13 +177,17 @@ export class GameMap {
     }, Math.PI / 4);
 
     const shade: Spot[] = [...this.pads.map((p) => ({ ...p, r: 1.62 })), { x: cx, z: cz, r: 2.2 }, { x: start.x, z: start.z - 1.3, r: 0.75 }, { x: start.x, z: start.z + 1.3, r: 0.75 }];
-    plants.forEach((s, i) => shade.push({ ...s, r: theme.prop(t, s, i, rnd) }));
-    pebbles(flat, [...scatter(70, 0.3, 1.02, 1.3, 0.1).filter((p) => path.distanceTo(p) < 1.7), ...scatter(24, 0.3, 1.3, 1.35, 0.8)], rnd, theme.pebbles);
+    const floats = theme.water ? Array.from({ length: 5 }, () => new Toy()) : [];
+    const stood = plants.map((s, i): Spot => ({ ...s, r: theme.prop(floats[i % 5] ?? t, s, i, rnd) }));
+    shade.push(...stood);
+    if (!theme.water) pebbles(flat, [...scatter(70, 0.3, 1.02, 1.3, 0.1).filter((p) => path.distanceTo(p) < 1.7), ...scatter(24, 0.3, 1.3, 1.35, 0.8)], rnd, theme.pebbles);
     theme.bits.draw(flat, scatter(theme.bits.count, 0.35, 1.5, 1.45, theme.bits.apart), rnd);
     this.group.add(toyMesh(t.geometry(0)));
+    this.afloat = floats.map((f) => toyMesh(f.geometry(0)));
+    if (floats.length) this.group.add(...this.afloat);
 
     const paved = toyMesh(flat.geometry(0));
-    paved.castShadow = false;
+    paved.castShadow = !!theme.water; // it falls on the bottom of the pool
     this.group.add(paved);
 
     if (theme.grass.count) {
@@ -185,7 +196,7 @@ export class GameMap {
       this.group.add(lawn);
     }
 
-    const field = new Toy().box(HALF_W * 2, 0.6, HALF_D * 2, 0xffffff, { p: [0, -0.3, 0], f: [0.95, 0, 0, theme.soft ? 3 : 4] }, 0.02, 1).geometry(0);
+    const field = new Toy().box(HALF_W * 2, 0.6, HALF_D * 2, 0xffffff, { p: [0, -0.3 - (theme.water ? DEEP : 0), 0], f: [0.95, 0, 0, theme.soft ? 3 : 4] }, 0.02, 1).geometry(0);
     const pos = field.attributes.position;
     const uv = new Float32Array(pos.count * 2);
     for (let i = 0; i < pos.count; i++) uv.set([pos.getX(i) / (HALF_W * 2) + 0.5, 0.5 - pos.getZ(i) / (HALF_D * 2)], i * 2);
@@ -193,6 +204,11 @@ export class GameMap {
     groundMat.map = groundTexture(HALF_W, HALF_D, path.pts, shade, theme.ground);
     const ground = toyMesh(field, groundMat);
     ground.castShadow = false;
+    if (theme.water) {
+      const round = [...this.pads.map((p) => ({ ...p, r: 1.12 })), { x: cx, z: cz, r: 1.5 }, ...[-1, 1].map((s) => ({ x: start.x, z: start.z + s * 1.3, r: 0.32 })), ...stood.map((s) => ({ ...s, r: s.r * 0.72 }))];
+      this.water = new Water(HALF_W, HALF_D, 0.02, shoreTexture(HALF_W, HALF_D, path.pts, round));
+      this.group.add(this.water.mesh);
+    }
 
     const rim = new Toy();
     frame(rim, HALF_W, HALF_D, RAIL, 0.26, TABLE_Y, theme.rail);
@@ -226,17 +242,35 @@ export class GameMap {
     this.padGlow.instanceMatrix.needsUpdate = true;
   }
   hit(): void { this.hurt = 1; }
+  /** True where someone on foot stands in water, off the route. */
+  wet(p: XZ): boolean { return !!this.water && this.path.distanceTo(p) > 1; }
+  /** Sets a ring spreading over the water, if there is any. */
+  stir(at: XZ, power: number): void { this.water?.ring(at, power * 0.55); }
+  /** The same, with drops flying up. */
+  splash(particles: Particles, at: XZ, power = 1): void {
+    if (!this.water) return;
+    this.stir(at, Math.min(power, 1.6));
+    for (let i = 0; i < 4 * power; i++) particles.emit(at.x + rand(-0.25, 0.25), 0.1, at.z + rand(-0.25, 0.25), rand(-1.4, 1.4) * power, rand(1.4, 3.4) * Math.sqrt(power), rand(-1.4, 1.4) * power, rand(0.3, 0.5), rand(0.14, 0.26), CELL.drop, 0xd9f4ff, 11);
+  }
   weather(particles: Particles, dt: number): void {
-    if (!THEMES[this.id].snowing || Math.random() > dt * 11) return;
+    const { air } = THEMES[this.id];
+    if (!air || Math.random() > dt * (air === 'snow' ? 11 : 2.6)) return;
+    if (air === 'bubbles') {
+      particles.emit(rand(-HALF_W, HALF_W), 0.2, rand(-HALF_D, HALF_D), rand(-0.3, 0.3), rand(0.5, 0.9), rand(-0.3, 0.3), rand(3, 5), rand(0.2, 0.46), CELL.bubble, [0xffffff, 0xffe4f4, 0xdff6ff][Math.floor(rand(0, 3))], 0);
+      return;
+    }
     particles.emit(rand(-HALF_W, HALF_W), rand(5, 7), rand(-HALF_D, HALF_D), rand(-0.5, 0.2), -1.1, rand(-0.3, 0.3), 5, rand(0.12, 0.26), CELL.flake, 0xffffff, 0);
   }
   /** Frees what this board alone was using. The next one sets its own ground picture. */
   dispose(): void {
     groundMat.map?.dispose();
+    this.water?.dispose();
     this.group.traverse((o) => { if (o instanceof THREE.Mesh) o.geometry.dispose(); if (o instanceof THREE.InstancedMesh) o.dispose(); });
   }
 
   update(time: number, dt: number): void {
+    this.water?.update(time);
+    this.afloat.forEach((m, i) => { m.position.y = Math.sin(time * 1.1 + i * 1.3) * 0.045; });
     this.hurt = Math.max(0, this.hurt - dt * 1.6);
     this.crystal.position.set(this.core.x + Math.sin(time * 60) * this.hurt * 0.12, 1.98 + Math.sin(time * 1.8) * 0.1, this.core.z);
     this.crystal.rotation.y = time * 0.7;

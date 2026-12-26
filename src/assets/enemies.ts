@@ -197,6 +197,72 @@ function alien(): EnemyGeo {
   }
   return { body: t.geometry(), key: windKey(0.8), keyAt: [0, 0.4, -0.36] };
 }
+/** Clockwork frog in pressed tin. It sits, then springs. */
+function frog(): EnemyGeo {
+  const [tin, dark, belly] = [0x3f9e4d, 0x2b7238, 0xf0e2a0];
+  const lacquer: Finish = [0.22, 0.4, 0, 2];
+  const t = new Toy()
+    .ball(0.47, tin, { p: [0, 0.44, -0.02], s: [1.04, 0.72, 1.14], f: lacquer }, 22)
+    .ball(0.44, belly, { p: [0, 0.36, 0.05], s: [0.98, 0.62, 1.1], f: SATIN }, 18)
+    .ring(0.485, 0.016, P.brass, { p: [0, 0.42, -0.02], r: [Math.PI / 2, 0, 0], s: [1.02, 1.12, 1], f: METAL }, 28)
+    // A very wide mouth.
+    .add(hoop(0.49, 0.02, Math.PI / 2 - 1.05, 2.1, 6, 18), DARK, { p: [0, 0.5, -0.02], r: [-0.06, 0, 0], s: [1, 1, 1.1], f: MATTE });
+  for (const [x, z, r] of [[-0.2, -0.28, 0.1], [0.16, -0.36, 0.08], [0.02, -0.1, 0.07], [0.3, -0.12, 0.07], [-0.32, -0.04, 0.06]]) t.ball(r, dark, { p: [x, 0.7 - (x * x + z * z) * 0.42, z], s: [1, 0.4, 1], f: lacquer }, 9);
+  for (const s of [-1, 1]) {
+    t.ball(0.18, tin, { p: [s * 0.24, 0.8, 0.2], f: lacquer }, 14)
+      .ball(0.23, tin, { p: [s * 0.46, 0.3, -0.2], r: [0.3, 0, 0], s: [0.62, 0.86, 1.3], f: lacquer }, 14)
+      .puck(0.06, 0.05, P.brass, { p: [s * 0.6, 0.32, -0.2], r: [0, 0, Math.PI / 2], f: METAL }, 10)
+      .ball(0.13, 0xf0a92e, { p: [s * 0.52, 0.05, 0.0], s: [1, 0.34, 1.9], f: SATIN }, 10)
+      .cyl(0.045, 0.05, 0.34, dark, { p: [s * 0.3, 0.2, 0.36], r: [-0.2, 0, s * 0.2], f: lacquer }, 8)
+      .ball(0.1, 0xf0a92e, { p: [s * 0.35, 0.05, 0.44], s: [1.1, 0.34, 1.5], f: SATIN }, 10);
+  }
+  face(t, 0.84, 0.31, 0.24, 0.13);
+  return { body: t.geometry(0.2), key: windKey(0.9), keyAt: [0, 0.6, -0.5] };
+}
+/** Bath duck in a sailor's cap. */
+function duckling(): EnemyGeo {
+  const [rubber, beak] = [0xffd23c, 0xf28a22];
+  const t = new Toy()
+    .ball(0.32, rubber, { p: [0, 0.27, -0.03], s: [1, 0.8, 1.2], f: GLOSS }, 18)
+    .cone(0.13, 0.26, rubber, { p: [0, 0.42, -0.4], r: [-0.9, 0, 0], f: GLOSS }, 10)
+    .ball(0.23, rubber, { p: [0, 0.63, 0.12], f: GLOSS }, 18)
+    .ball(0.12, beak, { p: [0, 0.58, 0.36], s: [1, 0.36, 1], f: GLOSS }, 12)
+    .ball(0.09, beak, { p: [0, 0.53, 0.33], s: [1, 0.36, 1], f: GLOSS }, 10)
+    .turn([[0, 0], [0.17, 0], [0.18, 0.07], [0.15, 0.09], [0.22, 0.13], [0.2, 0.18], [0, 0.18]], 0xf7f4ec, { p: [0.02, 0.8, 0.08], r: [-0.12, 0, -0.14], f: CLOTH }, 18)
+    .turn([[0.172, 0.01], [0.188, 0.015], [0.188, 0.06], [0.172, 0.065]], 0x2f6fc4, { p: [0.02, 0.8, 0.08], r: [-0.12, 0, -0.14], f: CLOTH }, 18);
+  for (const s of [-1, 1]) t.ball(0.17, 0xf5bf25, { p: [s * 0.29, 0.31, -0.08], s: [0.36, 0.66, 1.1], f: GLOSS }, 12);
+  face(t, 0.68, 0.29, 0.11, 0.072);
+  return { body: t.geometry(0.12), key: null, keyAt: [0, 0, 0] };
+}
+/** Part of a hoop lying flat, from one angle for a given stretch. */
+const hoop = (r: number, tube: number, from: number, arc: number, sides = 12, seg = 7): THREE.BufferGeometry => new THREE.TorusGeometry(r, tube, sides, seg, arc).rotateZ(from).rotateX(Math.PI / 2);
+/** An admiral: a rubber duck the size of a wardrobe, sitting in a lifebuoy. */
+function duck(): EnemyGeo {
+  const [rubber, shade, beak, navy] = [0xffcb2e, 0xf3b21c, 0xf07f1c, 0x23335f];
+  const t = new Toy();
+  t.around(8, (a, i) => t.add(hoop(1.2, 0.36, a, Math.PI / 4), i % 2 ? 0xf7f2e8 : 0xe0483c, { p: [0, 0.38, 0], f: GLOSS }));
+  t.ball(1.08, rubber, { p: [0, 0.98, -0.02], s: [0.98, 0.8, 1.16], f: GLOSS }, 32)
+    .turn([[0, 0], [0.42, 0], [0.3, 0.3], [0.12, 0.62], [0, 0.7]], rubber, { p: [0, 1.22, -0.98], r: [-0.95, 0, 0], f: GLOSS }, 18)
+    .ball(0.74, rubber, { p: [0, 2.12, 0.34], f: GLOSS }, 30)
+    .ball(0.4, beak, { p: [0, 2.0, 1.06], s: [1.05, 0.32, 0.92], f: GLOSS }, 20)
+    .ball(0.32, 0xd9660f, { p: [0, 1.86, 0.98], s: [1, 0.32, 0.86], f: GLOSS }, 16)
+    // Coat collar, sash and medals.
+    .turn([[0.62, 0], [0.78, 0.02], [0.8, 0.12], [0.66, 0.26], [0.56, 0.26]], navy, { p: [0, 1.52, 0.16], r: [0.14, 0, 0], f: CLOTH }, 30)
+    .turn([[0.79, 0.02], [0.825, 0.03], [0.825, 0.09], [0.79, 0.11]], P.brass, { p: [0, 1.52, 0.16], r: [0.14, 0, 0], f: METAL }, 30)
+    // The hat goes on sideways, points to port and starboard.
+    .plate([[-1.02, 0.06], [-0.8, 0.0], [0.8, 0.0], [1.02, 0.06], [0.86, 0.26], [0.5, 0.56], [0, 0.72], [-0.5, 0.56], [-0.86, 0.26]], 0.34, navy, { p: [0, 2.62, 0.26], r: [-0.1, 0, 0], f: CLOTH }, 0.08)
+    .plate([[-1.06, 0.05], [-0.8, -0.03], [0.8, -0.03], [1.06, 0.05], [1.0, 0.13], [0.78, 0.07], [-0.78, 0.07], [-1.0, 0.13]], 0.42, P.brass, { p: [0, 2.62, 0.26], r: [-0.1, 0, 0], f: METAL }, 0.05)
+    .puck(0.2, 0.1, 0xe0483c, { p: [0, 2.98, 0.5], r: [Math.PI / 2 - 0.1, 0, 0], f: CLOTH }, 18).puck(0.13, 0.14, 0xf7f2e8, { p: [0, 2.98, 0.51], r: [Math.PI / 2 - 0.1, 0, 0], f: CLOTH }, 16).ball(0.07, P.brass, { p: [0, 2.99, 0.6], f: METAL }, 10);
+  for (const s of [-1, 1]) {
+    t.ball(0.62, shade, { p: [s * 0.98, 1.08, -0.12], r: [-0.12, 0, s * -0.14], s: [0.3, 0.68, 1.16], f: GLOSS }, 18)
+      .puck(0.24, 0.1, P.brass, { p: [s * 0.74, 1.66, 0.1], r: [0, 0, s * -0.42], f: METAL }, 18)
+      .ball(0.08, P.brass, { p: [s * 1.06, 2.72, 0.24], f: METAL }, 10);
+    t.around(7, (a) => t.cyl(0.03, 0.03, 0.16, P.brass, { p: [s * 0.8 + Math.sin(a) * 0.2, 1.56 - Math.sin(a) * s * 0.08, 0.1 + Math.cos(a) * 0.2], f: METAL }, 6));
+  }
+  for (const [i, ribbon] of [0xe0483c, 0x2f6fc4, 0x3f9b63].entries()) t.box(0.12, 0.16, 0.04, ribbon, { p: [-0.34 + i * 0.17, 1.42, 1.02 - Math.abs(i - 1.5) * 0.03], r: [-0.42, 0, 0], f: CLOTH }, 0.01).puck(0.075, 0.04, P.brass, { p: [-0.34 + i * 0.17, 1.29, 1.1 - Math.abs(i - 1.5) * 0.03], r: [Math.PI / 2 - 0.42, 0, 0], f: METAL }, 12);
+  face(t, 2.3, 0.88, 0.3, 0.2);
+  return { body: t.geometry(), key: windKey(2.1), keyAt: [0, 1.5, -1.1] };
+}
 /** Three great snowballs in a stolen top hat. */
 function snowman(): EnemyGeo {
   const t = new Toy()
@@ -243,4 +309,4 @@ function saucer(): EnemyGeo {
   return { body: t.geometry(), key: lamps.geometry(0), keyAt: [0, 0.86, 0], flat: true };
 }
 
-export const ENEMY_GEO: Record<EnemyKind, () => EnemyGeo> = { grunt, runner, tank, swarm, snowling, alien, boss, crab, snowman, saucer };
+export const ENEMY_GEO: Record<EnemyKind, () => EnemyGeo> = { grunt, runner, tank, swarm, snowling, alien, frog, duckling, boss, crab, snowman, saucer, duck };

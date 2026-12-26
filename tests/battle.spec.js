@@ -312,3 +312,110 @@ test('Rex turns enemies back and Cosmo gathers them', async ({ page, open }) => 
   });
   expect(cosmo).toEqual({ gathered: true, flying: true });
 });
+
+test('a water pump pushes enemies back and leaves them wet for a Tesla', async ({ page, open }) => {
+  await open();
+  await stage(page, 'garden');
+  const seen = await page.evaluate(() => {
+    const { enemies } = game;
+    const shoved = (kind) => {
+      const e = put(kind, 14);
+      const from = e.dist;
+      enemies.damage(e, 1, { shove: 1.5 });
+      run(0.3);
+      const dry = put(kind, 14);
+      const hit = (x) => { const { hp } = x; enemies.damage(x, 40, { pierce: true, shock: true }); return hp - x.hp; };
+      return { back: from - e.dist > 0.5, more: Math.round((hit(e) / hit(dry)) * 10) / 10 };
+    };
+    const [walker, heavy] = [shoved('tank'), shoved('boss')];
+    enemies.clear();
+    game.build(5, 'pump');
+    const t = game.towers.at(5);
+    const e = put('tank', 0);
+    for (let d = 1; d < game.map.path.length; d += 0.5) { e.dist = d; run(1 / 30); if (Math.hypot(e.x - t.x, e.z - t.z) < 3) break; }
+    run(2.5);
+    return { walker, heavy, hurt: e.hp < e.maxHp, wet: e.soakT > 0 };
+  });
+  expect(seen).toEqual({ walker: { back: true, more: 1.4 }, heavy: { back: false, more: 1.4 }, hurt: true, wet: true });
+});
+
+test('a tower goes for whom it is told to, and remembers', async ({ page, open }) => {
+  await open();
+  await play(page);
+  await stage(page, 'garden');
+  const picks = await page.evaluate(() => {
+    const [ahead, tough, behind] = [put('grunt', 16), put('tank', 15), put('grunt', 14)];
+    run(0.05);
+    const name = new Map([[ahead, 'ahead'], [tough, 'tough'], [behind, 'behind']]);
+    const picked = ['first', 'last', 'tough', 'near'].map((aim) => name.get(game.enemies.leader(behind, 9, undefined, aim)));
+    game.enemies.clear();
+    return picked;
+  });
+  expect(picks).toEqual(['ahead', 'behind', 'tough', 'behind']);
+  await page.evaluate(() => { game.build(5, 'crossbow'); game.frame(performance.now()); });
+  const { x, y } = await pad(page, 5);
+  await page.mouse.click(x, y);
+  const aim = page.locator('[data-aim]');
+  await expect(aim).toContainText('First in line');
+  await aim.click();
+  await aim.click();
+  await expect(aim).toContainText('Strongest');
+  expect(await page.evaluate(() => [game.towers.at(5).aim, game.save().towers[0].aim])).toEqual(['tough', 'tough']);
+});
+
+test('the duck hides in a bubble that a hero can burst', async ({ page, open }) => {
+  await open();
+  await stage(page, 'pool');
+  const seen = await page.evaluate(() => {
+    const { enemies } = game;
+    const duck = put('duck', 10);
+    duck.trickT = 0.05;
+    run(0.1);
+    const blown = duck.shield > 0;
+    enemies.damage(duck, 60, { pierce: true });
+    const safe = duck.hp === duck.maxHp && duck.shield > 0;
+    enemies.damage(duck, 30, { pierce: true, dig: true });
+    const poked = { gone: duck.shield === 0, hurt: duck.hp < duck.maxHp, dazed: duck.stunT > 0 };
+    duck.stunT = 0;
+    duck.trickT = 0.05;
+    run(0.1);
+    for (let i = 0; i < 20 && duck.shield > 0; i++) enemies.damage(duck, 60, { pierce: true });
+    return { blown, safe, poked, wornOut: duck.shield === 0 };
+  });
+  expect(seen).toEqual({ blown: true, safe: true, poked: { gone: true, hurt: true, dazed: true }, wornOut: true });
+});
+
+test('frogs sit, then leap', async ({ page, open }) => {
+  await open();
+  await stage(page, 'pool');
+  const steps = await page.evaluate(() => {
+    const frog = put('frog', 5);
+    const moved = [];
+    for (let i = 0; i < 90; i++) { const { dist } = frog; run(1 / 30); moved.push(frog.dist - dist); }
+    return { still: moved.filter((d) => d < 1e-6).length, total: moved.reduce((a, b) => a + b) };
+  });
+  expect(steps.still).toBeGreaterThan(20);
+  expect(steps.still).toBeLessThan(60);
+  expect(steps.total).toBeGreaterThan(4);
+});
+
+test('Pip is paid extra and calls in the guns', async ({ page, open }) => {
+  await open();
+  await stage(page, 'garden', 'pip');
+  const seen = await page.evaluate(() => {
+    const { enemies, hero } = game;
+    const pays = (loot) => { const { gold } = game; enemies.damage(put('tank', 14), 1e6, { pierce: true, loot }); return game.gold - gold; };
+    const [plain, extra] = [pays(false), pays(true)];
+    enemies.clear();
+    const line = [0, 1, 2, 3].map((i) => put('tank', 16 - i));
+    run(0.05);
+    Object.assign(hero, { x: line[1].x, z: line[1].z + 2.5, cool: 9 });
+    const full = line.map((e) => e.hp);
+    game.abilityE();
+    run(0.3);
+    const early = line.some((e, i) => e.hp < full[i]);
+    run(1.5);
+    return { more: extra > plain, early, hit: line.filter((e, i) => e.hp < full[i]).length >= 3 };
+  });
+  expect(seen).toEqual({ more: true, early: false, hit: true });
+});

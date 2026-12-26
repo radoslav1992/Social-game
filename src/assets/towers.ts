@@ -184,6 +184,42 @@ function top(s: Skin, tier: number): Geo {
   return { base: base.geometry(), head: head.geometry(), headY: y + 0.14, muzzle: 0.8 };
 }
 
+/** A hand pump off an old fire engine: a tank under pressure, a brass nozzle and a rocking handle. */
+function pump(s: Skin, tier: number): Geo {
+  const base = new Toy();
+  const y = plinth(base, s, tier, [s.c, s.trim, s.a]);
+  base.puck(0.72, 0.16, s.wood, { p: [0, y + 0.06, 0], f: s.timber }, 28);
+  const k = 1 + tier * 0.09;
+  const head = new Toy()
+    .turn([[0, 0], [0.46, 0], [0.46, 0.05], [0.4, 0.08], [0, 0.08]], s.metal, { f: METAL }, 26)
+    .turn([[0, 0.08], [0.36, 0.08], [0.41, 0.13], [0.41, 0.66 * k], [0.36, 0.78 * k], [0.2, 0.87 * k], [0, 0.9 * k]].map(([r, h]): [number, number] => [r * k, h]), s.a, { p: [0, 0, -0.12], f: GLOSS }, 28);
+  for (const h of [0.2, 0.58 * k]) head.turn([[0.4 * k, h], [0.435 * k, h + 0.01], [0.435 * k, h + 0.06], [0.4 * k, h + 0.07]], s.metal, { p: [0, 0, -0.12], f: METAL }, 28);
+  // The gauge faces out to the side, where the nozzle does not hide it.
+  head.puck(0.15, 0.08, s.metal, { p: [0.41 * k, 0.4, -0.08], r: [0, 0, Math.PI / 2], f: METAL }, 20).puck(0.115, 0.1, 0xfdf8ec, { p: [0.415 * k, 0.4, -0.08], r: [0, 0, Math.PI / 2], f: SATIN }, 20)
+    .box(0.02, 0.1, 0.02, 0xd23c36, { p: [0.415 * k + 0.055, 0.43, -0.05], r: [0.7, 0, 0], f: SATIN }, 0.006)
+    // Handle: a beam on a post, with a grip at the back.
+    .cyl(0.05, 0.06, 0.34, s.metal, { p: [0, 0.98 * k, -0.12], f: METAL }, 12)
+    .box(0.09, 0.08, 0.9, s.wood, { p: [0, 1.14 * k, -0.36], r: [-0.22, 0, 0], f: s.timber }, 0.025)
+    .cyl(0.045, 0.045, 0.5, s.b, { p: [0, 1.05 * k, -0.78], r: [0, 0, Math.PI / 2], f: GLOSS }, 12).ball(0.075, s.metal, { p: [0, 1.17 * k, -0.12], f: METAL }, 12);
+  const nozzles = tier === 2 ? [-0.2, 0.2] : [0];
+  for (const x of nozzles) {
+    head.cyl(0.13, 0.13, 0.26, s.metal, { p: [x, 0.5, 0.34], r: [Math.PI / 2 - 0.22, 0, 0], f: METAL }, 18)
+      .turn([[0, 0], [0.12, 0], [0.1, 0.12], [0.075, 0.5], [0.095, 0.52], [0.095, 0.58], [0.06, 0.6], [0.045, 0.56], [0, 0.56]], s.metal, { p: [x, 0.53, 0.44], r: [Math.PI / 2 - 0.22, 0, 0], f: METAL }, 20)
+      .turn([[0.106, 0.14], [0.13, 0.15], [0.12, 0.24], [0.094, 0.25]], s.b, { p: [x, 0.53, 0.44], r: [Math.PI / 2 - 0.22, 0, 0], f: GLOSS }, 20);
+  }
+  if (tier >= 1) {
+    // Glass tanks at the sides, full to the brim.
+    for (const d of [-1, 1]) {
+      const at: [number, number, number] = [d * 0.62, 0.02, -0.28];
+      head.turn([[0, 0.06], [0.17, 0.06], [0.18, 0.1], [0.18, 0.6], [0, 0.62]], 0x5cc6f0, { p: at, f: [0.06, 0, 0.3, 0] }, 20)
+        .turn([[0, 0], [0.2, 0], [0.2, 0.08], [0, 0.09]], s.metal, { p: at, f: METAL }, 20).turn([[0, 0.58], [0.2, 0.58], [0.2, 0.66], [0.08, 0.72], [0, 0.72]], s.metal, { p: at, f: METAL }, 20)
+        .cyl(0.035, 0.035, 0.3, s.metal, { p: [d * 0.5, 0.34, -0.2], r: [0, 0, Math.PI / 2], f: METAL }, 10);
+    }
+  }
+  if (tier >= 2) head.gear(0.24, 0.07, s.metal, { p: [0, 0.98 * k, 0.16], f: METAL }).ball(0.1, s.b, { p: [0, 1.32 * k, -0.12], f: GLOW }, 14);
+  return { base: base.geometry(), head: head.geometry(), headY: y + 0.14, muzzle: 1.02 };
+}
+
 /** An open music box. The dancer gets a carousel around them, then a canopy over it. */
 function music(s: Skin, tier: number): Geo {
   const base = new Toy();
@@ -234,7 +270,7 @@ function music(s: Skin, tier: number): Geo {
   return { base: base.geometry(), head: head.geometry(0), headY: y + 0.64, muzzle: 0 };
 }
 
-const BUILD: Record<TowerKind, (s: Skin, tier: number) => Geo> = { crossbow, cannon, freeze, tesla, top, music };
+const BUILD: Record<TowerKind, (s: Skin, tier: number) => Geo> = { crossbow, cannon, freeze, tesla, top, pump, music };
 const cache = new Map<string, Geo>();
 
 export function towerModel(kind: TowerKind, tier: number, skin: SkinId): TowerModel {

@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { CHROME, CLOTH, GLOSS, GLOW, MATTE, METAL, PAINT, SATIN, Toy } from './Toy';
+import { CHROME, CLOTH, GLOSS, GLOW, MATTE, METAL, PAINT, SATIN, Toy, WOOD } from './Toy';
 import { PALETTE as P, type HeroId } from '../game/config';
 
 /** How a hero attacks: swinging an arm, kicking back a gun, or lunging with the whole head. */
@@ -189,6 +189,101 @@ function rex(): HeroModel {
   return assemble(body, head, [0, 1.36, 0.12], 'bite', { toy: key, p: [0, 1.42, -0.5] });
 }
 
+/** A hat brim folded up on three sides, from a flat ring. Drawn on both faces. */
+function tricorn(inner: number, outer: number): THREE.BufferGeometry {
+  const [N, K] = [48, 4];
+  const at = (i: number, k: number): THREE.Vector3 => {
+    const a = (i / N) * Math.PI * 2;
+    // One corner points straight ahead.
+    const fold = 0.5 - 0.5 * Math.cos(a * 3);
+    const q = k / K;
+    const r = inner + (outer - inner) * q * (1 - fold * 0.5);
+    return new THREE.Vector3(Math.sin(a) * r, q * q * fold * 0.42 + q * 0.04, Math.cos(a) * r);
+  };
+  const pos: number[] = [];
+  for (let i = 0; i < N; i++) for (let k = 0; k < K; k++) {
+    const [a, b, c, d] = [at(i, k), at(i + 1, k), at(i, k + 1), at(i + 1, k + 1)];
+    for (const p of [a, c, b, b, c, d]) pos.push(p.x, p.y, p.z);
+    for (const p of [a, b, c, b, d, c]) pos.push(p.x, p.y - 0.035, p.z);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.computeVertexNormals();
+  return g;
+}
+/** A pirate with a peg leg, a hook and a blunderbuss, and a parrot who sees everything. */
+function pip(): HeroModel {
+  const [coat, felt, beard, skin, gold] = [0x7a2234, 0x33241f, 0xc65f22, 0xd9a06c, P.brass];
+  const body = new Toy()
+    // One boot, one peg.
+    .box(0.29, 0.08, 0.46, 0x2a1c14, { p: [0.2, 0.04, 0.06], f: MATTE }, 0.035).box(0.26, 0.17, 0.42, LEATHER, { p: [0.2, 0.15, 0.06], f: SATIN }, 0.08)
+    .turn([[0, 0], [0.13, 0], [0.17, 0.16], [0.19, 0.18], [0.18, 0.24], [0, 0.24]], LEATHER, { p: [0.2, 0.17, -0.02], f: SATIN }, 16)
+    .turn([[0, 0], [0.07, 0], [0.075, 0.04], [0.055, 0.08], [0.09, 0.26], [0.13, 0.3], [0.13, 0.36], [0, 0.36]], 0xb98b57, { p: [-0.2, 0, 0], f: PAINT }, 14)
+    .turn([[0, 0.24], [0.4, 0.24], [0.43, 0.3], [0.4, 0.42], [0, 0.44]], 0x2c3350, { f: CLOTH }, 26);
+  // Striped jersey.
+  for (let i = 0; i < 5; i++) {
+    const r = (h: number): number => 0.405 - Math.max(0, h - 0.62) * 0.34;
+    const [a, b] = [0.42 + i * 0.095, 0.42 + (i + 1) * 0.095];
+    body.turn([[0.2, a], [r(a), a], [r(b), b], [0.2, b]], i % 2 ? 0xf3ead8 : 0xc23d36, { f: CLOTH }, 26);
+  }
+  // The coat hangs open at the front, so it is most of a tube.
+  const tail = (r0: number, y0: number, r1: number, y1: number, gap: number, color: number): void => {
+    const g = new THREE.CylinderGeometry(r1, r0, y1 - y0, 28, 1, true, gap, Math.PI * 2 - gap * 2);
+    body.add(g, color, { p: [0, (y0 + y1) / 2, 0], f: CLOTH });
+  };
+  tail(0.56, 0.16, 0.455, 0.56, 0.85, coat);
+  tail(0.455, 0.56, 0.36, 0.92, 0.6, coat);
+  body.turn([[0.36, 0.4], [0.47, 0.4], [0.475, 0.43], [0.465, 0.5], [0.36, 0.5]], 0x2b1c14, { f: SATIN }, 26)
+    .box(0.22, 0.18, 0.05, gold, { p: [0, 0.45, 0.46], f: METAL }, 0.03).box(0.12, 0.09, 0.06, 0x2b1c14, { p: [0, 0.45, 0.47], f: SATIN }, 0.02)
+    .ball(0.52, skin, { p: [0, 1.28, 0.04], f: SATIN }, 24)
+    .ball(0.085, 0xc98552, { p: [0, 1.17, 0.56], f: SATIN }, 12)
+    // Eye patch, on the side away from the parrot, and its strap.
+    .ball(0.13, 0x1b1716, { p: [-0.19, 1.25, 0.49], s: [1, 1.1, 0.42], f: SATIN }, 14)
+    .ring(0.525, 0.017, 0x1b1716, { p: [0, 1.32, 0.03], r: [Math.PI / 2 - 0.12, 0.34, 0], f: SATIN }, 34)
+    .ball(0.085, 0x1d1b26, { p: [0.19, 1.24, 0.53], s: [1, 1.35, 0.6], f: GLOSS }, 14).ball(0.029, 0xffffff, { p: [0.215, 1.28, 0.575], f: GLOW }, 8)
+    .box(0.2, 0.045, 0.06, beard, { p: [0.2, 1.41, 0.52], r: [0, 0, -0.16], f: CLOTH }, 0.02)
+    // The hat: crown, folded brim, braid and badge.
+    .turn([[0.5, 0], [0.53, 0.02], [0.5, 0.2], [0.36, 0.42], [0.16, 0.5], [0, 0.51]], felt, { p: [0, 1.48, 0], f: CLOTH }, 28)
+    .turn([[0.525, 0.02], [0.55, 0.03], [0.54, 0.1], [0.515, 0.11]], gold, { p: [0, 1.48, 0], f: METAL }, 28)
+    .add(tricorn(0.5, 1.02), felt, { p: [0, 1.48, 0], f: CLOTH });
+  body.around(3, (a) => body.ball(0.055, gold, { p: [Math.sin(a) * 1.0, 1.51, Math.cos(a) * 1.0], f: METAL }, 10));
+  for (const s of [-1, 1]) {
+    // Skull and crossbones, on the fold each side of the front.
+    const [bx, bz] = [Math.sin(s * 1.047) * 0.74, Math.cos(s * 1.047) * 0.74];
+    body.ball(0.085, 0xf6efe0, { p: [bx, 1.8, bz], s: [1, 0.95, 0.7], r: [0, s * 1.047, 0], f: SATIN }, 12);
+    for (const d of [-1, 1]) body.cyl(0.018, 0.018, 0.26, 0xf6efe0, { p: [bx, 1.73, bz], r: [0, s * 1.047, d * 1.05], f: SATIN }, 6);
+  }
+  // Beard: a mass of curls and two braids.
+  for (let i = 0; i < 15; i++) {
+    const [u, row] = [((i % 5) - 2) / 2, Math.floor(i / 5)];
+    body.ball(0.135 - row * 0.012, i % 2 ? beard : 0xb4531b, { p: [u * (0.4 - row * 0.09), 1.07 - row * 0.12 + u * u * 0.12, 0.42 + row * 0.04 - u * u * 0.16], f: CLOTH }, 10);
+  }
+  for (const s of [-1, 1]) {
+    body.ball(0.12, 0xb4531b, { p: [s * 0.12, 1.12, 0.55], r: [0, 0, s * 0.4], s: [1.5, 0.62, 0.8], f: CLOTH }, 12);
+    for (let i = 0; i < 3; i++) body.ball(0.062 - i * 0.008, beard, { p: [s * 0.1, 0.76 - i * 0.075, 0.52], f: CLOTH }, 8);
+    body.ball(0.04, gold, { p: [s * 0.1, 0.55, 0.52], f: METAL }, 8)
+      .ball(0.17, coat, { p: [s * 0.4, 0.78, 0.02], f: CLOTH }, 14);
+    for (let i = 0; i < 3; i++) body.ball(0.034, gold, { p: [s * (0.27 + i * 0.045), 0.84 - i * 0.14, 0.31 + i * 0.03], f: METAL }, 8);
+  }
+  // Left arm, cuff and hook.
+  body.pill(0.1, 0.2, coat, { p: [0.53, 0.62, 0.1], r: [0.6, 0, 0.35], f: CLOTH }).cyl(0.13, 0.12, 0.12, gold, { p: [0.59, 0.5, 0.22], r: [1.0, 0, 0.2], f: METAL }, 16)
+    .add(new THREE.TorusGeometry(0.1, 0.028, 8, 16, 4.2), STEEL, { p: [0.61, 0.42, 0.38], r: [0, Math.PI / 2, 2.4], f: METAL });
+  // The parrot.
+  body.ball(0.13, 0x2f9e58, { p: [0.5, 1.06, -0.04], r: [-0.25, 0, 0], s: [0.9, 1.35, 1], f: SATIN }, 14)
+    .ball(0.1, 0xe0483c, { p: [0.5, 1.26, 0.02], f: SATIN }, 14).cone(0.045, 0.11, 0xf6c044, { p: [0.5, 1.25, 0.13], r: [1.9, 0, 0], f: GLOSS }, 8)
+    .box(0.09, 0.3, 0.04, 0x2f6fc4, { p: [0.5, 0.86, -0.17], r: [0.35, 0, 0], f: SATIN }, 0.02);
+  for (const s of [-1, 1]) body.ball(0.024, 0x1d1b26, { p: [0.5 + s * 0.07, 1.29, 0.08], f: GLOSS }, 8).ball(0.1, 0xf0b429, { p: [0.5 + s * 0.11, 1.05, -0.06], s: [0.3, 1.1, 0.8], f: SATIN }, 10);
+  const gun = new Toy()
+    .ball(0.14, skin, { f: SATIN }, 14)
+    .turn([[0.1, -0.2], [0.17, -0.18], [0.17, -0.08], [0.1, -0.05]], gold, { r: [0.5, 0, 0], f: METAL }, 14)
+    .box(0.13, 0.17, 0.56, 0x8a5631, { p: [0, 0.03, -0.02], r: [-0.14, 0, 0], f: WOOD }, 0.05)
+    .turn([[0, -0.05], [0.1, -0.05], [0.115, 0], [0.095, 0.05], [0.09, 0.4], [0.13, 0.56], [0.22, 0.68], [0.235, 0.7], [0.21, 0.72], [0.12, 0.6], [0.1, 0.52], [0, 0.5]], gold, { p: [0, 0.14, 0.08], r: [Math.PI / 2, 0, 0], f: METAL }, 24)
+    .turn([[0, 0.51], [0.1, 0.51], [0.11, 0.53], [0, 0.53]], 0x15131a, { p: [0, 0.14, 0.09], r: [Math.PI / 2, 0, 0], f: MATTE }, 18)
+    .ring(0.105, 0.02, STEEL, { p: [0, 0.14, 0.26], f: METAL }, 18).ring(0.105, 0.02, STEEL, { p: [0, 0.14, 0.42], f: METAL }, 18)
+    .box(0.04, 0.12, 0.06, STEEL, { p: [0.06, 0.25, 0.06], r: [-0.5, 0, 0], f: METAL }, 0.015);
+  return assemble(body, gun, [-0.56, 0.7, 0.18], 'recoil');
+}
+
 /** An astronaut in a launch suit, with a rocket pack and a ray gun off the cover of an old comic. */
 function cosmo(): HeroModel {
   const [suit, white, skin, teal] = [0xf0752b, 0xf3f1ea, 0x8f5a3a, 0x2fa8a0];
@@ -249,7 +344,7 @@ function assemble(body: Toy, weapon: Toy, at: [number, number, number], pose: Po
   return { group, body: b, weapon: w, spinner, pose, rest: w.position.clone() };
 }
 
-const BUILD: Record<HeroId, () => HeroModel> = { captain, snowbot, sparky, rex, cosmo };
+const BUILD: Record<HeroId, () => HeroModel> = { captain, snowbot, sparky, rex, pip, cosmo };
 const cache = new Map<HeroId, HeroModel>();
 export function heroModel(id: HeroId): HeroModel {
   let model = cache.get(id);

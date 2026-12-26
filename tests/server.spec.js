@@ -67,11 +67,14 @@ test('each board opens at its own wave and pays more than the last', async ({ pl
   const { user } = await a.post('runs', {});
   const reached = (wave) => sql(`UPDATE profiles SET highest_wave = ${wave} WHERE user_id = '${user.id}'`);
   await reached(4);
-  await locked('sandpit', 'snow', 'moon');
+  await locked('sandpit', 'snow', 'pool', 'moon');
   await reached(5);
-  await locked('snow', 'moon');
+  await locked('snow', 'pool', 'moon');
   expect(await win('sandpit'), 'with 100 for a first win').toBe(200);
   expect(await win('snow'), 'open now that wave 10 is cleared').toBe(140);
+  await locked('pool', 'moon');
+  await reached(12);
+  expect(await win('pool')).toBe(160);
   await locked('moon');
   await reached(15);
   expect(await win('moon')).toBe(190);

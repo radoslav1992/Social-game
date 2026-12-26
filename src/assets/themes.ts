@@ -2,7 +2,8 @@ import { PALETTE as P } from '../game/config';
 import type { BoardId } from '../game/boards';
 import { GLOSS, type Toy } from './Toy';
 import {
-  boardwalk, bucket, canes, crater, crystals, decking, dish, flowers, gift, icepath, igloo, lumps, OAK_RAIL, palm, paintedRail, paving, pine, rocket, sandcastle, shells, shrub, tree,
+  bathDuck, beachBall, BLOWN_RAIL, boardwalk, bucket, canes, crater, crystals, decking, dish, flamingo, flowers, gift, icepath, igloo, lilies, lumps, mats, OAK_RAIL, palm, paintedRail, paving,
+  pine, rocket, sailboat, sandcastle, shells, shrub, swimRing, tree,
   type Rail, type Row,
 } from './scenery';
 import type { Ground } from './textures';
@@ -23,8 +24,10 @@ export interface Theme {
   /** Whether the ground has the grain of cloth or of stone. */
   soft: boolean;
   rail: Rail;
-  /** Snow drifts down over the board. */
-  snowing?: boolean;
+  /** What drifts through the air. */
+  air?: 'snow' | 'bubbles';
+  /** The ground lies under shallow water, and the props float on it. */
+  water?: boolean;
 }
 
 const BRICKS = [P.red, P.yellow, P.blue, P.cream];
@@ -91,7 +94,27 @@ export const THEMES: Record<BoardId, Theme> = {
     },
     soft: true,
     rail: paintedRail(0x9a3430, 0x922f2c),
-    snowing: true,
+    air: 'snow',
+  },
+  pool: {
+    route: mats,
+    prop(t, s, i, rnd) {
+      const k = i % 6;
+      if (k === 0) { flamingo(t, s.x, s.z, 0.95 + rnd() * 0.15, rnd); return 0.85; }
+      if (k === 1) { beachBall(t, s.x, s.z, 0.95 + rnd() * 0.15, rnd); return 0.5; }
+      if (k === 3) { sailboat(t, s.x, s.z, 1.05 + rnd() * 0.15, [P.red, 0x2f7fd6, P.green][i % 3], rnd); return 0.6; }
+      if (k === 4) { bathDuck(t, s.x, s.z, 0.85 + rnd() * 0.25, rnd); return 0.5; }
+      swimRing(t, s.x, s.z, 0.9 + rnd() * 0.2, [P.red, P.green, 0x2f7fd6][i % 3], rnd);
+      return 0.78;
+    },
+    bits: { count: 34, apart: 0.75, draw: lilies },
+    grass: { count: 0, color: 0 },
+    pebbles: [0xffffff, 0xffffff],
+    ground: { low: [96, 190, 214], high: [146, 220, 232], dry: [0, 0, 0], edge: '30,110,160', bed: '24,96,150', dark: '10,60,110', tiles: { size: 0.67, grout: 'rgba(236,250,255,.75)' } },
+    soft: false,
+    rail: BLOWN_RAIL,
+    air: 'bubbles',
+    water: true,
   },
   moon: {
     route: decking,

@@ -1,11 +1,14 @@
 import * as THREE from 'three';
 import { towerModel, type TowerModel } from '../assets/towers';
 import { CELL } from '../assets/textures';
-import { SELL_RATE, TOWERS, type SkinId, type TowerKind, type TowerTier } from './config';
+import { SELL_RATE, TOWERS, type Aim, type SkinId, type TowerKind, type TowerTier } from './config';
 import type { Engine } from './Engine';
 import type { Enemy } from './Enemies';
 import { backOut, damp, dist2, rand, turn, type XZ } from './util';
 
+const JET = 0.34;
+/** How far around its target a jet still catches things. */
+const SPRAY = 0.9;
 const NOTES = [0xffd34d, 0xff8fb0, 0x7fd0ff];
 
 export class Tower implements XZ {
@@ -21,6 +24,10 @@ export class Tower implements XZ {
   hasteT = 0;
   /** How much a music box in range speeds this up. */
   tempo = 0;
+  /** Whom it goes for. The player can change this. */
+  aim: Aim = 'first';
+  /** The last jet of water, for as long as it can be seen. */
+  jet = { t: 0, x: 0, y: 0, z: 0 };
   model!: TowerModel;
   beams: Enemy[] = [];
   readonly pad: number;
@@ -75,7 +82,7 @@ export class Towers {
     this.game.particles.confetti(t.x, 0.8, t.z, 10, 0xfff8e7);
   }
   save() {
-    return this.list.map(({ pad, kind, tier, spent, stunT, hasteT }) => ({ pad, kind, tier, spent, stunT, hasteT }));
+    return this.list.map(({ pad, kind, tier, spent, stunT, hasteT, aim }) => ({ pad, kind, tier, spent, stunT, hasteT, aim }));
   }
   restore(saved: ReturnType<Towers['save']>): void {
     for (const s of saved) {
@@ -116,13 +123,14 @@ export class Towers {
       t.recoil = Math.max(0, t.recoil - dt * 5);
       t.hasteT = Math.max(0, t.hasteT - dt);
       t.beams.length = 0;
+      t.jet.t = Math.max(0, t.jet.t - dt);
       t.tempo = this.tempo(t);
       if (t.stunT > 0) { t.stunT -= dt; continue; }
       if (t.kind === 'music') { this.play(t, dt); continue; }
       const speed = (t.hasteT > 0 ? 1.6 : 1) * (1 + t.tempo);
       const s = t.stats;
       t.cool -= dt * speed;
-      const target = enemies.leader(t, s.range);
+      const target = enemies.leader(t, s.range, undefined, t.aim);
       if (!target) { t.yaw += dt * (t.kind === 'tesla' ? 1.2 : 0.15); continue; }
       t.yaw = turn(t.yaw, Math.atan2(target.x - t.x, target.z - t.z), damp(14, dt));
       if (t.kind === 'tesla') this.zap(t, target, s, speed);
@@ -146,7 +154,7 @@ export class Towers {
   get music(): boolean { return this.list.some((t) => t.kind === 'music'); }
 
   private shoot(t: Tower, target: Enemy, s: TowerTier): void {
-    const { projectiles, tops, particles, audio } = this.game;
+    const { enemies, map, projectiles, tops, particles, audio } = this.game;
     t.cool = 1 / s.rate;
     t.recoil = 1;
     const a = Math.atan2(target.x - t.x, target.z - t.z);
@@ -159,6 +167,12 @@ export class Towers {
       projectiles.fire('ball', mx, y + 0.2, mz, target, s.damage, s.splash);
       for (let i = 0; i < 3; i++) particles.emit(mx, y + 0.25, mz, Math.sin(a) * rand(1, 3), rand(0.2, 1.2), Math.cos(a) * rand(1, 3), 0.4, 0.5, CELL.puff, 0xffffff, 0, 0.6);
       audio.play('cannon');
+    } else if (t.kind === 'pump') {
+      for (const e of enemies.within(target, SPRAY)) if (!e.under) enemies.damage(e, s.damage, { shove: s.push, color: 0xbfe9ff });
+      t.jet = { t: JET, x: target.x, y: target.height * 0.5, z: target.z };
+      for (let i = 0; i < 12; i++) particles.emit(target.x, target.height * 0.5, target.z, Math.sin(a) * rand(0, 4) + rand(-2, 2), rand(1, 4), Math.cos(a) * rand(0, 4) + rand(-2, 2), rand(0.3, 0.55), rand(0.16, 0.32), CELL.drop, 0xcdeeff, 11);
+      map.stir(target, 1);
+      audio.play('squirt');
     } else if (t.kind === 'top') {
       tops.launch({ x: mx, z: mz }, y, target, s.run, s.damage);
       audio.play('whirl');
@@ -183,7 +197,7 @@ export class Towers {
     t.recoil = Math.max(t.recoil, 0.35);
     const tick = 0.1 * speed;
     let dmg = s.damage * tick;
-    for (const e of t.beams) { enemies.damage(e, dmg, { color: 0xcfa8ff, tick }); dmg *= 0.6; }
+    for (const e of t.beams) { enemies.damage(e, dmg, { color: 0xcfa8ff, tick, shock: true }); dmg *= 0.6; }
     audio.play('zap');
   }
 
@@ -202,6 +216,20 @@ export class Towers {
       head.scale.set(1 + k * 0.12, 1 - k * 0.12, 1 + k * 0.12);
       head.rotation.z = t.kind === 'tesla' ? Math.sin(time * 4 + t.x) * 0.09 : 0;
       const y = head.position.y + 0.6;
+      if (t.jet.t > 0) {
+        // The front of the jet runs ahead, and its tail follows once the pump has let go.
+        const q = 1 - t.jet.t / JET;
+        const [mx, my, mz] = [t.x + Math.sin(t.yaw) * t.model.muzzle, y + 0.12, t.z + Math.cos(t.yaw) * t.model.muzzle];
+        const [from, to] = [Math.max(0, q * 2.2 - 1.2), Math.min(1, q * 4)];
+        for (let i = 0; i < 26; i++) {
+          const u = i / 25;
+          if (u < from || u > to) continue;
+          const wide = 0.2 + u * 0.24 + t.tier * 0.04;
+          const [jx, jy, jz] = [mx + (t.jet.x - mx) * u, my + (t.jet.y - my) * u + Math.sin(u * Math.PI) * 0.4, mz + (t.jet.z - mz) * u];
+          particles.mark(jx, jy, jz, wide * 1.7, 0, CELL.soft, 0xeaf8ff, 0.9);
+          particles.mark(jx, jy + 0.03, jz, wide * 0.85, 0, CELL.soft, 0x4fb6ee, 0.95);
+        }
+      }
       this.from.set(t.x, y, t.z);
       for (const e of t.beams) if (e.alive) {
         this.to.set(e.x, e.height * 0.55, e.z);
