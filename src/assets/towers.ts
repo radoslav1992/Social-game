@@ -220,6 +220,46 @@ function pump(s: Skin, tier: number): Geo {
   return { base: base.geometry(), head: head.geometry(), headY: y + 0.14, muzzle: 1.02 };
 }
 
+/** A rack of paper fireworks on sticks, leaning at the sky. */
+function rocket(s: Skin, tier: number): Geo {
+  const base = new Toy();
+  const y = plinth(base, s, tier, [s.a, s.trim, s.c]);
+  base.puck(0.72, 0.16, s.wood, { p: [0, y + 0.06, 0], f: s.timber }, 28);
+  const head = new Toy().puck(0.5, 0.1, s.metal, { p: [0, 0.05, 0], f: METAL }, 26);
+  const lean = 0.72;
+  /** A point `h` along a rocket that leans over by `a` to the side, and `out` from its middle toward the front. */
+  const along = (x: number, a: number, h: number, out = 0): [number, number, number] => {
+    const [up, side] = [Math.cos(a) * h, -Math.sin(a) * h];
+    return [x + side, 0.34 + up * Math.cos(lean) - out * Math.sin(lean), -0.42 + up * Math.sin(lean) + out * Math.cos(lean)];
+  };
+  const one = (x: number, a: number, k: number, paint: number, band: number): void => {
+    const r: [number, number, number] = [lean, 0, a];
+    head.cyl(0.026, 0.026, 1.25 * k, s.wood, { p: along(x, a, 0.28 * k, -0.17 * k), r, f: WOOD }, 7)
+      .turn([[0, 0], [0.15, 0], [0.17, 0.02], [0.17, 0.72], [0, 0.72]].map(([q, h]): [number, number] => [q * k, h * k]), paint, { p: along(x, a, 0), r, f: s.fin }, 18)
+      .turn([[0.24, 0.7], [0.23, 0.74], [0.02, 1.14], [0, 1.15]].map(([q, h]): [number, number] => [q * k, h * k]), band, { p: along(x, a, 0), r, f: s.fin }, 18)
+      .puck(0.235 * k, 0.03, band, { p: along(x, a, 0.71 * k), r, f: s.fin }, 18);
+    for (const h of [0.14, 0.36, 0.58]) head.turn([[0.17, 0], [0.18, 0.01], [0.18, 0.07], [0.17, 0.08]].map(([q, g]): [number, number] => [q * k, (g + h) * k]), s.trim, { p: along(x, a, 0), r, f: s.fin }, 18);
+    head.cyl(0.014, 0.014, 0.2 * k, 0xefe3c8, { p: along(x, a, -0.08 * k), r: [lean + 0.5, 0, a], f: CORD }, 5).ball(0.036, 0xffa52e, { p: along(x, a, -0.18 * k, 0.05), f: GLOW }, 7);
+  };
+  const paints = [s.a, s.c, s.b];
+  const fan = [1, 3, 5][tier];
+  const k = [1.12, 0.98, 0.92][tier];
+  for (let i = 0; i < fan; i++) {
+    const o = i - (fan - 1) / 2;
+    one(o * 0.29, -o * 0.17, k * (1 - Math.abs(o) * 0.05), paints[(i + 1) % 3 === 0 ? 2 : i % 2], paints[(i + 2) % 3]);
+  }
+  const w = 0.44 + tier * 0.16;
+  for (const h of [0.1, 0.56]) head.box(w * 2 + 0.16, 0.09, 0.12, s.wood, { p: along(0, 0, h, -0.3), r: [lean, 0, 0], f: s.timber }, 0.03);
+  for (const d of [-1, 1]) {
+    head.box(0.11, 0.84, 0.1, s.wood, { p: along(d * w, 0, 0.3, -0.34), r: [lean, 0, 0], f: s.timber }, 0.03)
+      .box(0.1, 0.62, 0.1, s.wood, { p: [d * w, 0.36, 0.2], r: [-0.12, 0, 0], f: s.timber }, 0.03)
+      .ball(0.07, s.metal, { p: along(d * w, 0, 0.72, -0.34), f: METAL }, 10);
+  }
+  if (tier >= 1) head.box(w * 2 + 0.3, 0.16, 0.22, s.b, { p: [0, 0.17, -0.42], f: s.fin }, 0.04);
+  if (tier >= 2) head.gear(0.2, 0.07, s.metal, { p: [w + 0.12, 0.42, 0.18], r: [0, Math.PI / 2, 0], f: METAL }).gear(0.2, 0.07, s.metal, { p: [-w - 0.12, 0.42, 0.18], r: [0, Math.PI / 2, 0], f: METAL });
+  return { base: base.geometry(), head: head.geometry(), headY: y + 0.14, muzzle: 0.7 };
+}
+
 /** An open music box. The dancer gets a carousel around them, then a canopy over it. */
 function music(s: Skin, tier: number): Geo {
   const base = new Toy();
@@ -270,7 +310,7 @@ function music(s: Skin, tier: number): Geo {
   return { base: base.geometry(), head: head.geometry(0), headY: y + 0.64, muzzle: 0 };
 }
 
-const BUILD: Record<TowerKind, (s: Skin, tier: number) => Geo> = { crossbow, cannon, freeze, tesla, top, pump, music };
+const BUILD: Record<TowerKind, (s: Skin, tier: number) => Geo> = { crossbow, cannon, freeze, tesla, top, pump, rocket, music };
 const cache = new Map<string, Geo>();
 
 export function towerModel(kind: TowerKind, tier: number, skin: SkinId): TowerModel {

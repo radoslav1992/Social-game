@@ -52,7 +52,7 @@ export class Hero implements XZ {
   }
   get def(): HeroDef { return HEROES[this.id]; }
   /** Heroes grow with the waves so they stay useful late on. */
-  get power(): number { return 1 + Math.max(0, this.game.waves.wave - 1) * 0.12; }
+  get power(): number { return (1 + Math.max(0, this.game.waves.wave - 1) * 0.12) * this.game.twist.hero; }
 
   setModel(id: HeroId): void {
     if (this.model) this.group.remove(this.model.group);
@@ -77,7 +77,7 @@ export class Hero implements XZ {
     const { def } = this;
     this.cdQ = Math.max(0, this.cdQ - dt);
     this.cdE = Math.max(0, this.cdE - dt);
-    this.cool -= dt;
+    this.cool = Math.max(-dt, this.cool - dt);
     if (this.well) this.pull(this.well, dt);
     if (this.dashT > 0) {
       const { air, speed } = def.dash;
@@ -135,7 +135,7 @@ export class Hero implements XZ {
     const aim = Math.atan2(target.x - this.x, target.z - this.z);
     if (still) this.yaw = turn(this.yaw, aim, damp(16, dt));
     if (this.cool > 0) return;
-    this.cool = 1 / def.rate;
+    this.cool += 1 / def.rate;
     this.swing = 1;
     const dmg = def.damage * this.power;
     if (def.melee) {
@@ -170,7 +170,7 @@ export class Hero implements XZ {
     }
     const kind = this.id === 'snowbot' ? 'snow' : 'spark';
     const [ox, oz] = [this.x + Math.sin(aim) * 0.7, this.z + Math.cos(aim) * 0.7];
-    projectiles.fire(kind, ox, 0.95, oz, target, dmg, 0, { dig: true, ...(kind === 'snow' ? { slow: 0.3, slowTime: 1.2 } : {}) });
+    projectiles.fire(kind, ox, 0.95, oz, target, dmg, kind === 'snow' ? 0.9 : 0, { dig: true, ...(kind === 'snow' ? { slow: 0.35, slowTime: 1.4 } : {}) });
     if (kind === 'spark') {
       const second = enemies.nearest(this, def.range, target);
       if (second) projectiles.fire(kind, ox, 0.95, oz, second, dmg * 0.7, 0, { dig: true });

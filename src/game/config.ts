@@ -1,4 +1,4 @@
-export type TowerKind = 'crossbow' | 'cannon' | 'freeze' | 'tesla' | 'top' | 'pump' | 'music';
+export type TowerKind = 'crossbow' | 'cannon' | 'freeze' | 'tesla' | 'top' | 'pump' | 'rocket' | 'music';
 export type EnemyKind = 'grunt' | 'runner' | 'tank' | 'swarm' | 'snowling' | 'alien' | 'frog' | 'duckling' | 'boss' | 'crab' | 'snowman' | 'saucer' | 'duck';
 export type HeroId = 'captain' | 'snowbot' | 'sparky' | 'rex' | 'pip' | 'cosmo';
 export type SkinId = 'classic' | 'candy' | 'arcade' | 'trophy';
@@ -49,6 +49,8 @@ export interface TowerTier {
 export interface TowerDef {
   name: string;
   role: string;
+  /** Whom it goes for until the player says otherwise. */
+  aim?: Aim;
   tiers: [TowerTier, TowerTier, TowerTier];
 }
 const tier = (cost: number, damage: number, rate: number, range: number, extra: Partial<TowerTier> = {}): TowerTier =>
@@ -62,15 +64,17 @@ export const TOWERS: Record<TowerKind, TowerDef> = {
   freeze: { name: 'Slushie Dispenser', role: 'Slows enemies',
     tiers: [tier(80, 5, 1.0, 4.2, { splash: 1.4, slow: 0.35 }), tier(85, 10, 1.15, 4.6, { splash: 1.7, slow: 0.45 }), tier(150, 20, 1.3, 5.1, { splash: 2.1, slow: 0.55 })] },
   tesla: { name: 'Tesla Bobble', role: 'High-damage beam',
-    tiers: [tier(150, 36, 0, 3.9), tier(170, 70, 0, 4.3, { chains: 1 }), tier(290, 135, 0, 4.8, { chains: 2 })] },
+    tiers: [tier(150, 31, 0, 3.9), tier(170, 60, 0, 4.3, { chains: 1 }), tier(290, 116, 0, 4.8, { chains: 2 })] },
   top: { name: 'Top Spinner', role: 'Hits a whole line',
     tiers: [tier(120, 27, 0.5, 4.4, { run: 5 }), tier(130, 52, 0.56, 4.8, { run: 6.5 }), tier(230, 100, 0.62, 5.3, { run: 8 })] },
   pump: { name: 'Water Pump', role: 'Pushes enemies back',
     tiers: [tier(90, 9, 0.5, 4.4, { push: 1.1 }), tier(110, 18, 0.56, 4.8, { push: 1.5 }), tier(190, 36, 0.62, 5.3, { push: 2 })] },
+  rocket: { name: 'Firework Rack', role: 'Long range, ignores armor', aim: 'tough',
+    tiers: [tier(130, 48, 0.32, 7.5, { splash: 0.9 }), tier(140, 92, 0.36, 8.3, { splash: 1.1 }), tier(240, 175, 0.4, 9.2, { splash: 1.4 })] },
   music: { name: 'Music Box', role: 'Speeds up towers nearby',
     tiers: [tier(110, 0, 0, 6, { boost: 0.2 }), tier(120, 0, 0, 7, { boost: 0.3 }), tier(210, 0, 0, 8, { boost: 0.4 })] },
 };
-export const TOWER_ORDER: TowerKind[] = ['crossbow', 'cannon', 'freeze', 'tesla', 'top', 'pump', 'music'];
+export const TOWER_ORDER: TowerKind[] = ['crossbow', 'cannon', 'freeze', 'tesla', 'top', 'pump', 'rocket', 'music'];
 /** How long a jet leaves an enemy soaked, in seconds, and how much more electricity then hurts it. */
 export const SOAK = { time: 3, shock: 1.4 };
 
@@ -118,8 +122,8 @@ export const HEROES: Record<HeroId, HeroDef> = {
   captain: { name: 'Tin Captain', blurb: 'Wades in with a sword and a very large shield.',
     speed: 6.2, range: 2.5, damage: 15, rate: 1.7, melee: true,
     q: { name: 'Shield Dash', cooldown: 6 }, e: { name: 'Sword Nova', cooldown: 14 }, dash: { time: 0.28, speed: 22, air: 0 } },
-  snowbot: { name: 'Snowbot', blurb: 'Lobs snowballs that slow whatever they hit.',
-    speed: 5.6, range: 5.2, damage: 13, rate: 1.6, melee: false,
+  snowbot: { name: 'Snowbot', blurb: 'Lobs snowballs that burst and slow the crowd.',
+    speed: 5.6, range: 5.2, damage: 15, rate: 1.6, melee: false,
     q: { name: 'Ice Slide', cooldown: 7 }, e: { name: 'Blizzard Nova', cooldown: 15 }, dash: { time: 0.28, speed: 22, air: 0 } },
   sparky: { name: 'Sparky', blurb: 'Zaps two at once and overclocks nearby towers.',
     speed: 5.9, range: 4.2, damage: 18, rate: 1.5, melee: false,

@@ -32,6 +32,39 @@ test('a locked board can be looked at but not played', async ({ page, open }) =>
   expect(await page.evaluate(() => [game.mode, game.map.id])).toEqual(['battle', 'garden']);
 });
 
+test('the daily challenge can be found, played, left and continued', async ({ page, open }) => {
+  await open();
+  // Day 4 is Hero Time in the Paddling Pool, which this player has yet to open.
+  await page.evaluate(() => Object.defineProperty(session, 'today', { get: () => 4 }));
+  await page.click('[data-go=daily]');
+  await expect(page.locator('.menu-blurb')).toContainText('Hero Time');
+  expect(await page.evaluate(() => game.map.id)).toBe('pool');
+  await page.click('[data-id=snowbot]');
+  await expect(page.locator('.menu-blurb'), 'heroes can still be read about').toContainText('Snowbot');
+  await page.click('[data-id=captain]');
+  await page.click('[data-go=play]');
+  const now = () => page.evaluate(() => [game.map.id, game.twist.name, game.waves.endless, game.challenge]);
+  const battle = ['pool', 'Hero Time', true, 4];
+  expect(await now()).toEqual(battle);
+  await page.keyboard.press('Escape');
+  await expect(page.locator('dialog[open] [data-rules]')).toContainText('Hero Time');
+  await page.click('dialog[open] [data-a=resume]');
+  await page.evaluate(() => {
+    game.waves.callNext();
+    for (let i = 0; i < 90; i++) game.step(1 / 30);
+    dispatchEvent(new Event('pagehide'));
+  });
+  await page.reload();
+  await ready(page);
+  await expect(page.locator('[data-go=resume]')).toContainText('Daily challenge, wave 1');
+  await page.click('[data-go=resume]');
+  expect(await now()).toEqual(battle);
+  await page.evaluate(() => game.leak(99, false));
+  await expect(page.locator('dialog[open]')).toContainText('today\'s challenge');
+  await page.click('dialog[open] [data-a=menu]');
+  expect(await page.evaluate(() => [game.map.id, game.twist.name]), 'the board picked before').toEqual(['garden', '']);
+});
+
 test('a board opens on the title screen as soon as it is earned', async ({ page, open }) => {
   await open();
   await page.click('[data-board=snow]');
@@ -47,6 +80,8 @@ for (const [name, sizes] of [['upright', SIZES.filter(([w, h]) => h > w)], ['sid
     await open();
     // The fullest it gets: a long name, plenty of diamonds, a locked board or hero on show, or a battle to continue.
     await page.evaluate(() => {
+      game.renderer.render = () => {}; // only the layout matters here, and drawing makes every click wait
+      Object.defineProperty(session, 'today', { get: () => 5 }); // the twist that takes the most words
       Object.assign(session.profile, { highestWave: 8, diamonds: 12480, stars: { garden: 3, sandpit: 1 } });
       session.user = { ...session.user, name: 'Maximilian Longname' };
       localStorage.setItem('toybox.battle', JSON.stringify({ version: 1, user: session.user.id, run: { board: 'sandpit', id: null, cleared: 0, bosses: 0 }, game: { board: 'sandpit', waves: { wave: 15, endless: true } } }));
@@ -54,7 +89,7 @@ for (const [name, sizes] of [['upright', SIZES.filter(([w, h]) => h > w)], ['sid
     });
     for (const [width, height] of sizes) {
       await page.setViewportSize({ width, height });
-      for (const pick of ['[data-id=cosmo]', '[data-id=captain]', '[data-board=pool]', '[data-board=moon]', '[data-board=garden]']) {
+      for (const pick of ['[data-id=cosmo]', '[data-id=captain]', '[data-board=pool]', '[data-board=moon]', '[data-go=daily]', '[data-board=garden]']) {
         await page.click(pick);
         await expect.poll(() => page.evaluate(misfits), { message: `${width} by ${height} with ${pick}` }).toEqual([]);
       }
@@ -109,8 +144,10 @@ test('a browser without WebGL is told so', async ({ page }) => {
 test('the leaderboard can be joined, renamed and left', async ({ page, open }) => {
   await open();
   await page.click('[data-go=ranking]');
-  const board = page.getByRole('dialog', { name: 'Best this week' });
+  const board = page.getByRole('dialog', { name: 'Leaderboard' });
   await expect(board).toContainText('A new week starts in');
+  await board.getByRole('tab', { name: 'Daily' }).click();
+  await expect(board).toContainText('A new challenge starts in');
   await board.getByRole('tab', { name: 'Sandpit' }).click();
   await expect(board.getByRole('tab', { name: 'Sandpit' })).toHaveAttribute('aria-selected', 'true');
   await board.getByRole('button', { name: 'Pick a name' }).click();

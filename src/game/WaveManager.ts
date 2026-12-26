@@ -54,7 +54,7 @@ export class WaveManager {
     this.wave++;
     this.clock = 0;
     this.countdown = NEXT_WAIT;
-    for (const g of waveGroups(this.game.map.id, this.wave)) {
+    for (const g of waveGroups(this.game.map.id, this.wave, this.game.twist.count)) {
       for (let i = 0; i < g.count; i++) this.queue.push({ t: g.delay + i * g.gap, kind: g.kind, wave: this.wave });
     }
     this.queue.sort((a, b) => b.t - a.t);

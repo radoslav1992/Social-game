@@ -1,13 +1,13 @@
 export type Sfx = 'crossbow' | 'cannon' | 'boom' | 'slush' | 'shatter' | 'zap' | 'sword' | 'snowball' | 'spark' | 'coin' | 'pop'
   | 'dash' | 'slam' | 'nova' | 'blizzard' | 'overclock' | 'meteorFall' | 'meteor' | 'freezeAll' | 'click' | 'deny' | 'build' | 'upgrade'
   | 'sell' | 'leak' | 'wave' | 'win' | 'lose' | 'buy' | 'whirl' | 'tune' | 'bite' | 'roar' | 'ray' | 'jet' | 'well' | 'charge' | 'warp'
-  | 'squirt' | 'bubble' | 'burst' | 'blast' | 'broadside';
+  | 'squirt' | 'bubble' | 'burst' | 'blast' | 'broadside' | 'rocket' | 'firework';
 
 interface Tone { type?: OscillatorType; f0: number; f1?: number; dur: number; gain?: number; at?: number }
 interface Noise { type?: BiquadFilterType; f0: number; f1?: number; q?: number; dur: number; gain?: number; at?: number }
 
 /** Shortest gap between two plays of one sound, so ten towers do not turn into static. */
-const MIN_GAP: Partial<Record<Sfx, number>> = { crossbow: 0.06, zap: 0.16, coin: 0.06, pop: 0.04, slush: 0.08, boom: 0.07, cannon: 0.07, sword: 0.08, whirl: 0.1, squirt: 0.12, blast: 0.1 };
+const MIN_GAP: Partial<Record<Sfx, number>> = { crossbow: 0.06, zap: 0.16, coin: 0.06, pop: 0.04, slush: 0.08, boom: 0.07, cannon: 0.07, sword: 0.08, whirl: 0.1, squirt: 0.12, blast: 0.1, rocket: 0.12, firework: 0.09 };
 
 export class AudioEngine {
   private ctx: AudioContext | null = null;
@@ -134,6 +134,8 @@ export class AudioEngine {
       case 'bubble': this.tone({ f0: 160, f1: 560, dur: 0.5, gain: 0.22 }); for (let i = 0; i < 6; i++) this.tone({ f0: 420 + i * 120, f1: 820 + i * 160, dur: 0.07, gain: 0.08, at: 0.1 + i * 0.07 }); break;
       case 'burst': this.tone({ f0: 900, f1: 180, dur: 0.09, gain: 0.3 }); this.noise({ type: 'highpass', f0: 2400, dur: 0.1, gain: 0.26 }); this.noise({ type: 'lowpass', f0: 1600, f1: 300, dur: 0.4, gain: 0.22, at: 0.05 }); break;
       case 'blast': this.tone({ f0: 190 * v, f1: 52, dur: 0.18, gain: 0.34 }); this.noise({ type: 'lowpass', f0: 3400, f1: 260, dur: 0.2, gain: 0.3 }); break;
+      case 'rocket': this.tone({ f0: 700 * v, f1: 2300, dur: 0.46, gain: 0.05 }); this.noise({ f0: 1200 * v, f1: 4200, q: 0.8, dur: 0.4, gain: 0.16 }); break;
+      case 'firework': this.tone({ f0: 150 * v, f1: 40, dur: 0.26, gain: 0.34 }); this.noise({ type: 'lowpass', f0: 2600, f1: 220, dur: 0.24, gain: 0.22 }); for (let i = 0; i < 7; i++) this.noise({ type: 'highpass', f0: 4200 + Math.random() * 3000, dur: 0.03, gain: 0.1, at: 0.12 + i * 0.045 + Math.random() * 0.03 }); break;
       case 'broadside': for (let i = 0; i < 4; i++) { this.tone({ f0: 150 - i * 8, f1: 38, dur: 0.24, gain: 0.32, at: 0.08 + i * 0.09 }); this.noise({ type: 'lowpass', f0: 1500, f1: 180, dur: 0.16, gain: 0.18, at: 0.08 + i * 0.09 }); } break;
       case 'buy': this.arp([988, 1318, 1568, 2093], 0.07, 0.22, 'sine', 0.17); break;
     }

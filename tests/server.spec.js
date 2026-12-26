@@ -1,4 +1,6 @@
 import { readFileSync } from 'node:fs';
+import { BOARDS } from '../src/game/boards';
+import { daily } from '../src/game/daily';
 import { age, expect, mailTo, newAddress, newEmail, sql, test } from './helpers.js';
 import { ROOT } from './state.js';
 
@@ -125,6 +127,35 @@ test('the leaderboard lists only players who picked a name', async ({ player }) 
   expect((await a.get('leaderboard/garden')).top.some((r) => r.name === theirs)).toBe(false);
   expect((await a.get('leaderboard/castle')).status).toBe(400);
   expect((await a.get('leaderboard/moon')).top).toEqual(expect.any(Array));
+});
+
+test('the daily challenge is for today only and pays its prize once a day', async ({ player }) => {
+  test.skip(Date.now() % 86_400_000 < 900_000, 'just after midnight UTC, no battle of today can have come far');
+  const a = await player();
+  const today = Math.floor(Date.now() / 86_400_000);
+  const { board } = daily(today);
+  const { pay } = BOARDS[board];
+  expect((await a.post('runs', { board, day: today - 1 })).status, 'yesterday is over').toBe(409);
+  expect((await a.post('runs', { board: 'daily' })).status, 'must name the day').toBe(400);
+  const clear = async (cleared) => {
+    const { runId } = await a.post('runs', { board, day: today });
+    await sql(`UPDATE runs SET started_at = MAX(started_at - 9000000, ${today * 86_400_000}) WHERE id = '${runId}'`);
+    const report = () => a.post(`runs/${runId}`, { cleared, bosses: 0, lives: 20 });
+    const done = await report();
+    expect((await report()).profile.diamonds, 'reported twice').toBe(done.profile.diamonds);
+    return done;
+  };
+  expect((await clear(4)).earned).toBe(4 * pay.wave + 40);
+  expect((await clear(9)).earned, 'five more waves').toBe(9 * pay.wave + 50);
+  const { earned, user } = await clear(9);
+  expect(earned, 'the prize is gone').toBe(9 * pay.wave);
+  expect((await clear(12)).profile.stars).toEqual({});
+  const list = await a.get('leaderboard/daily');
+  expect(list.you.wave).toBe(12);
+  expect(list.ends).toBe((today + 1) * 86_400_000);
+  expect((await a.get(`leaderboard/${board}`)).you, 'kept apart from the board').toBe(null);
+  await sql(`UPDATE scores SET week = week - 1 WHERE board = 'daily' AND user_id = '${user.id}'`);
+  expect((await a.get('leaderboard/daily')).you, 'a new day').toBe(null);
 });
 
 test('last week does not count this week', async ({ player }) => {

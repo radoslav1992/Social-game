@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { towerModel, type TowerModel } from '../assets/towers';
 import { CELL } from '../assets/textures';
 import { SELL_RATE, TOWERS, type Aim, type SkinId, type TowerKind, type TowerTier } from './config';
+import type { Twist } from './daily';
 import type { Engine } from './Engine';
 import type { Enemy } from './Enemies';
 import { backOut, damp, dist2, rand, turn, type XZ } from './util';
@@ -9,6 +10,16 @@ import { backOut, damp, dist2, rand, turn, type XZ } from './util';
 const JET = 0.34;
 /** How far around its target a jet still catches things. */
 const SPRAY = 0.9;
+/** What a tier comes to under the day's twist, worked out once. */
+const tunedBy = new Map<Twist, Map<TowerTier, TowerTier>>();
+export function tuned(t: TowerTier, twist: Twist): TowerTier {
+  if (twist.tower === 1 && twist.range === 1) return t;
+  let known = tunedBy.get(twist);
+  if (!known) tunedBy.set(twist, (known = new Map()));
+  let out = known.get(t);
+  if (!out) known.set(t, (out = { ...t, damage: Math.round(t.damage * twist.tower), range: Math.round(t.range * twist.range * 10) / 10 }));
+  return out;
+}
 const NOTES = [0xffd34d, 0xff8fb0, 0x7fd0ff];
 
 export class Tower implements XZ {
@@ -25,23 +36,26 @@ export class Tower implements XZ {
   /** How much a music box in range speeds this up. */
   tempo = 0;
   /** Whom it goes for. The player can change this. */
-  aim: Aim = 'first';
+  aim: Aim;
   /** The last jet of water, for as long as it can be seen. */
   jet = { t: 0, x: 0, y: 0, z: 0 };
   model!: TowerModel;
   beams: Enemy[] = [];
   readonly pad: number;
   readonly kind: TowerKind;
+  private twist: Twist;
 
-  constructor(pad: number, at: XZ, kind: TowerKind) {
+  constructor(pad: number, at: XZ, kind: TowerKind, twist: Twist) {
+    this.twist = twist;
     this.pad = pad;
     this.kind = kind;
     this.x = at.x;
     this.z = at.z;
     this.spent = TOWERS[kind].tiers[0].cost;
+    this.aim = TOWERS[kind].aim ?? 'first';
   }
-  get stats(): TowerTier { return TOWERS[this.kind].tiers[this.tier]; }
-  get next(): TowerTier | null { return TOWERS[this.kind].tiers[this.tier + 1] ?? null; }
+  get stats(): TowerTier { return tuned(TOWERS[this.kind].tiers[this.tier], this.twist); }
+  get next(): TowerTier | null { const t = TOWERS[this.kind].tiers[this.tier + 1]; return t ? tuned(t, this.twist) : null; }
   get sellValue(): number { return Math.floor(this.spent * SELL_RATE); }
 }
 
@@ -58,7 +72,7 @@ export class Towers {
   at(pad: number): Tower | undefined { return this.list.find((t) => t.pad === pad); }
 
   build(pad: number, kind: TowerKind): Tower {
-    const t = new Tower(pad, this.game.map.pads[pad], kind);
+    const t = new Tower(pad, this.game.map.pads[pad], kind, this.game.twist);
     this.mount(t);
     this.list.push(t);
     this.game.map.setOccupied(pad, true);
@@ -86,7 +100,7 @@ export class Towers {
   }
   restore(saved: ReturnType<Towers['save']>): void {
     for (const s of saved) {
-      const t = Object.assign(new Tower(s.pad, this.game.map.pads[s.pad], s.kind), s);
+      const t = Object.assign(new Tower(s.pad, this.game.map.pads[s.pad], s.kind, this.game.twist), s);
       this.mount(t);
       this.list.push(t);
       this.game.map.setOccupied(s.pad, true);
@@ -129,7 +143,8 @@ export class Towers {
       if (t.kind === 'music') { this.play(t, dt); continue; }
       const speed = (t.hasteT > 0 ? 1.6 : 1) * (1 + t.tempo);
       const s = t.stats;
-      t.cool -= dt * speed;
+      // At most one step is carried over, so that the rate of fire does not depend on how fast the screen refreshes.
+      t.cool = Math.max(-dt * speed, t.cool - dt * speed);
       const target = enemies.leader(t, s.range, undefined, t.aim);
       if (!target) { t.yaw += dt * (t.kind === 'tesla' ? 1.2 : 0.15); continue; }
       t.yaw = turn(t.yaw, Math.atan2(target.x - t.x, target.z - t.z), damp(14, dt));
@@ -155,7 +170,7 @@ export class Towers {
 
   private shoot(t: Tower, target: Enemy, s: TowerTier): void {
     const { enemies, map, projectiles, tops, particles, audio } = this.game;
-    t.cool = 1 / s.rate;
+    t.cool += 1 / s.rate;
     t.recoil = 1;
     const a = Math.atan2(target.x - t.x, target.z - t.z);
     const y = 0.18 + t.model.head.position.y + 0.55;
@@ -167,6 +182,10 @@ export class Towers {
       projectiles.fire('ball', mx, y + 0.2, mz, target, s.damage, s.splash);
       for (let i = 0; i < 3; i++) particles.emit(mx, y + 0.25, mz, Math.sin(a) * rand(1, 3), rand(0.2, 1.2), Math.cos(a) * rand(1, 3), 0.4, 0.5, CELL.puff, 0xffffff, 0, 0.6);
       audio.play('cannon');
+    } else if (t.kind === 'rocket') {
+      projectiles.fire('rocket', mx, y + 0.5, mz, target, s.damage, s.splash, { pierce: true, color: 0xffd34d });
+      for (let i = 0; i < 8; i++) particles.emit(t.x, y - 0.2, t.z, Math.sin(a) * -rand(0.5, 3) + rand(-1, 1), rand(-0.4, 0.8), Math.cos(a) * -rand(0.5, 3) + rand(-1, 1), rand(0.35, 0.7), rand(0.4, 0.7), i % 3 ? CELL.puff : CELL.spark, i % 3 ? 0xf4ece0 : 0xffb347, 0, 0.7);
+      audio.play('rocket');
     } else if (t.kind === 'pump') {
       for (const e of enemies.within(target, SPRAY)) if (!e.under) enemies.damage(e, s.damage, { shove: s.push, color: 0xbfe9ff });
       t.jet = { t: JET, x: target.x, y: target.height * 0.5, z: target.z };
@@ -193,9 +212,9 @@ export class Towers {
     }
     t.beams.push(...hit);
     if (t.cool > 0) return;
-    t.cool = 0.1 * speed;
-    t.recoil = Math.max(t.recoil, 0.35);
     const tick = 0.1 * speed;
+    t.cool += tick;
+    t.recoil = Math.max(t.recoil, 0.35);
     let dmg = s.damage * tick;
     for (const e of t.beams) { enemies.damage(e, dmg, { color: 0xcfa8ff, tick, shock: true }); dmg *= 0.6; }
     audio.play('zap');

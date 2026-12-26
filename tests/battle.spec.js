@@ -155,7 +155,7 @@ test('a win pays, gives stars and leads to Endless', async ({ page, open }) => {
   await page.evaluate(() => { game.waves.callNext(); game.leak(99, false); });
   await expect(result, 'stars belong to the win, not to Endless').not.toContainText('stars');
   await result.locator('[data-a=ranking]').click();
-  await expect(page.getByRole('dialog', { name: 'Best this week' })).toContainText('You cleared 10 waves');
+  await expect(page.getByRole('dialog', { name: 'Leaderboard' })).toContainText('You cleared 10 waves');
   await page.keyboard.press('Escape');
   await result.locator('[data-a=menu]').click();
   await expect(page.locator('[data-board=garden]').getByRole('img', { name: '2 of 3 stars' })).toBeVisible();
@@ -246,6 +246,83 @@ test('a spinning top hits everyone in line once, and a music box speeds towers u
     return { early, lost, near, itself, gone: game.towers.at(5).tempo };
   });
   expect(seen).toEqual({ early: [0, 0, 0, 0], lost: [25, 25, 25, 25], near: 0.2, itself: 0, gone: 0 });
+});
+
+test('towers are as strong on a slow screen as on a fast one', async ({ page, open }) => {
+  await open();
+  await stage(page, 'garden');
+  const ratios = await page.evaluate(() => {
+    const { enemies, map, towers } = game;
+    const dealt = (kind, fps) => {
+      towers.clear();
+      enemies.clear();
+      game.build(5, kind);
+      const spot = { x: 0, z: 0 };
+      let dist = 0;
+      while (map.path.at(dist, spot) && Math.hypot(spot.x - map.pads[5].x, spot.z - map.pads[5].z) > 3) dist += 0.25;
+      const e = Object.assign(put('tank', dist), { hp: 1e7, maxHp: 1e7, stunT: 1e9 });
+      for (let i = 0; i < fps * 12; i++) game.step(1 / fps);
+      return 1e7 - e.hp;
+    };
+    return ['crossbow', 'cannon', 'tesla'].map((kind) => dealt(kind, 144) / dealt(kind, 30));
+  });
+  for (const ratio of ratios) expect(Math.abs(ratio - 1)).toBeLessThan(0.1);
+});
+
+test('a firework goes for the strongest enemy in reach, armor or not', async ({ page, open }) => {
+  await open();
+  await stage(page, 'garden');
+  const seen = await page.evaluate(() => {
+    game.hero.stunT = 1e9; // or a sword may land first
+    game.build(5, 'rocket');
+    const t = game.towers.at(5);
+    const near = (e) => Math.hypot(e.x - t.x, e.z - t.z);
+    const line = [];
+    for (let d = 1; d < game.map.path.length; d += 1.5) line.push(put('grunt', d));
+    run(0.1);
+    // A heavy one right at the edge, behind everyone who is nearer.
+    const { dist } = line.filter((e) => near(e) < t.stats.range - 0.5).sort((a, b) => near(b) - near(a))[0];
+    const tank = put('tank', dist);
+    for (const e of game.enemies.list) e.stunT = 9;
+    const { hp } = tank;
+    for (let i = 0; i < 400 && tank.hp === hp; i++) game.step(1 / 60);
+    return { aim: t.aim, lost: hp - tank.hp, damage: t.stats.damage };
+  });
+  expect(seen).toEqual({ aim: 'tough', lost: seen.damage, damage: seen.damage });
+});
+
+test('the twist of the day changes that battle and none after it', async ({ page, open }) => {
+  await open();
+  const [plain, crowd, dark, glass, after] = await page.evaluate(() => {
+    game.renderer.setAnimationLoop(null);
+    const look = (day) => {
+      game.toMenu();
+      game.setBoard('garden');
+      game.startBattle('captain', 'classic', day !== null, day);
+      const { lives } = game;
+      game.gold = 1e4;
+      game.build(5, 'cannon');
+      const { damage, range } = game.towers.at(5).stats;
+      game.towers.clear();
+      game.hero.stunT = 1e9;
+      game.waves.callNext();
+      const seen = new Set();
+      for (let i = 0; i < 900; i++) {
+        game.lives = 99;
+        game.step(1 / 30);
+        for (const e of game.enemies.list) if (e.wave === 1) seen.add(e.uid);
+      }
+      game.enemies.spawn('tank', 1);
+      return { lives, damage, range, seen: seen.size, hp: game.enemies.list.at(-1).hp };
+    };
+    // The Garden's days of Double Trouble, Lights Out and Cracked Crystal.
+    return [null, 5, 10, 30, null].map(look);
+  });
+  expect(crowd).toMatchObject({ seen: plain.seen * 2, hp: Math.round(plain.hp / 2), lives: 20 });
+  expect(dark.damage).toBeGreaterThan(plain.damage);
+  expect(dark.range).toBeLessThan(plain.range);
+  expect(glass.lives).toBe(5);
+  expect(after).toEqual(plain);
 });
 
 test('the snowman breaks up as it is hurt', async ({ page, open }) => {

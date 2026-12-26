@@ -21,14 +21,16 @@ export interface Profile {
   nickname: string | null;
 }
 /** What this deployment has switched on: selling diamond packs, and resetting passwords by email. */
-export interface Site { packs: boolean; resets: boolean }
+export interface Site { packs: boolean; resets: boolean;
+  /** The server's clock, in milliseconds. It decides which daily challenge is on. */
+  now: number }
 export interface PlayerState { user: User; profile: Profile; site: Site }
 
 export interface Leaderboard {
   top: { name: string; wave: number; you: boolean }[];
   /** Where this player stands, or would stand if they joined. */
   you: { rank: number; wave: number } | null;
-  /** When the week ends, in milliseconds. */
+  /** When the week ends, or the day for the daily challenge, in milliseconds. */
   ends: number;
 }
 

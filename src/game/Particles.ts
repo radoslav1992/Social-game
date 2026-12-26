@@ -77,6 +77,8 @@ interface Txt { x: number; y: number; z: number; dx: number; life: number; max: 
 interface Ring { mesh: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>; life: number; max: number; to: number }
 
 const CONFETTI = [0xff6b6b, 0xffd93d, 0x4d96ff, 0xfff8e7, 0x7ed4ad];
+/** The two colours a firework bursts into. */
+const SHOW: [number, number][] = [[0xff3d62, 0xffd34d], [0x2f9dff, 0xf4fbff], [0xff4fc4, 0xffe27a], [0x35d873, 0xffd34d], [0x9a5bff, 0x7ff0ff]];
 
 export class Particles {
   readonly group = new THREE.Group();
@@ -146,6 +148,22 @@ export class Particles {
     this.spray(7, radius * 1.7, 2.4, (vx, vy, vz, i) => this.emit(x, 0.4, z, vx, vy, vz, rand(0.35, 0.6), rand(0.5, 0.9), CELL.puff, i % 3 ? 0xfff8e7 : 0xffb25e, 2, -0.6));
     this.confetti(x, 0.4, z, 6, 0xff9a3d, radius * 2.4);
     this.ring(x, z, radius, 0xffd93d, 0.32);
+  }
+  /** Stars flying out in a ball, in two colours, no two rockets quite alike. */
+  firework(x: number, y: number, z: number, radius: number): void {
+    const [a, b] = SHOW[Math.floor(Math.random() * SHOW.length)];
+    this.flash(x, y + 0.8, z, a, 30 + radius * 20);
+    this.emit(x, y, z, 0, 0, 0, 0.14, radius * 1.4, CELL.soft, 0xffffff, 0, radius * 6);
+    this.emit(x, y, z, 0, 0, 0, 0.42, radius * 2.2, CELL.soft, a, 0, radius * 2.4);
+    const n = Math.round(26 + radius * 12);
+    for (let i = 0; i < n; i++) {
+      const up = 1 - (1.6 * (i + 0.5)) / n;
+      const [h, turn] = [Math.sqrt(Math.max(0, 1 - up * up)), i * 2.39996];
+      const inner = i % 3 === 0;
+      const v = (0.7 + radius) * (inner ? 2.6 : 4.4) * rand(0.88, 1.08);
+      this.emit(x, y, z, Math.cos(turn) * h * v, up * v * 0.9 + 1.2, Math.sin(turn) * h * v, rand(0.5, 0.9), inner ? rand(0.42, 0.6) : rand(0.5, 0.8), inner ? CELL.star : CELL.spark, inner ? b : a, 4, -0.35);
+    }
+    this.ring(x, z, radius, a, 0.35);
   }
   frost(x: number, z: number, radius: number, n = 6): void {
     this.ring(x, z, radius, 0xbdeeff, 0.45);

@@ -13,6 +13,7 @@ const TABS: [ShopTab, string][] = [['powerups', 'Powerups'], ['towers', 'Towers'
 const PITCH: Partial<Record<TowerKind, string>> = {
   top: 'Drops a top onto the path. It rolls back along the line and hits everyone it meets, so it is best where they queue up.',
   pump: 'A jet of water pushes enemies back down the path and leaves them wet. Wet enemies take much more from a Tesla.',
+  rocket: 'Rockets reach right across the board and go for the strongest enemy first. Armor does not stop them.',
   music: 'Never fires. Every tower in range shoots faster while it plays, and two boxes do not add up, so spread them out.',
 };
 

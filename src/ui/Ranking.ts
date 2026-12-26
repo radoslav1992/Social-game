@@ -4,21 +4,17 @@ import type { Session } from '../services/Session';
 import type { Leaderboard } from '../services/types';
 import { $, esc, html, Modal } from './dom';
 import { icon } from './icons';
+import { left } from './time';
 
 const waves = (n: number): string => `${n} ${n === 1 ? 'wave' : 'waves'}`;
 
-/** How long the week has left, rounded up so it never says zero while there is time. */
-function left(ends: number): string {
-  const hours = Math.ceil((ends - Date.now()) / 3_600_000);
-  if (hours <= 1) return 'less than an hour';
-  return hours < 48 ? `${hours} hours` : `${Math.ceil(hours / 24)} days`;
-}
+type List = BoardId | 'daily';
 
-/** This week's leaderboard. Anyone can read it; only players who pick a name are on it. */
+/** This week's leaderboard for each board, and today's for the daily challenge. Anyone can read it; only players who pick a name are on it. */
 export class Ranking {
-  readonly modal = new Modal('Best this week');
+  readonly modal = new Modal('Leaderboard');
   private session: Session;
-  private board: BoardId = 'garden';
+  private board: List = 'garden';
   private data: Leaderboard | null = null;
   private problem = '';
   /** The name on offer, while the player is choosing one. */
@@ -32,18 +28,19 @@ export class Ranking {
     this.session = session;
     this.modal.el.style.width = 'min(94vw, 460px)';
     this.modal.body.append(
-      html(`<div class="mb-3 grid grid-cols-2 gap-2" role="tablist">${BOARD_ORDER.map((id) => `<button role="tab" class="btn !justify-start !px-2.5 last:odd:col-span-2" data-tab="${id}">${icon[id]}<span class="pt-0.5">${BOARDS[id].name}</span></button>`).join('')}</div>`),
+      html(`<div class="mb-3 grid grid-cols-2 gap-2" role="tablist">${BOARD_ORDER.map((id) => `<button role="tab" class="btn !justify-start !px-2.5" data-tab="${id}">${icon[id]}<span class="pt-0.5">${BOARDS[id].name}</span></button>`).join('')}
+        <button role="tab" class="btn !justify-start !px-2.5" data-tab="daily">${icon.daily}<span class="pt-0.5">Daily</span></button></div>`),
       this.pane,
     );
     this.modal.body.addEventListener('click', (e) => this.click(e));
   }
-  open(board: BoardId): void {
+  open(board: List): void {
     this.offer = null;
     this.load(board);
     this.modal.open();
   }
 
-  private load(board: BoardId): void {
+  private load(board: List): void {
     const turn = ++this.asked;
     if (board !== this.board) this.data = null;
     this.board = board;
@@ -55,7 +52,7 @@ export class Ranking {
   private click(e: MouseEvent): void {
     const b = (e.target as Element).closest<HTMLElement>('[data-tab],[data-do]');
     if (!b || this.busy) return;
-    if (b.dataset.tab) { this.load(b.dataset.tab as BoardId); return; }
+    if (b.dataset.tab) { this.load(b.dataset.tab as List); return; }
     switch (b.dataset.do) {
       case 'again': this.load(this.board); break;
       case 'offer': this.offer = randomNickname(); this.problem = ''; this.render(); this.modal.body.scrollTop = 0; $(this.pane, '[data-do=join]').focus({ preventScroll: true }); break;
@@ -87,12 +84,12 @@ export class Ranking {
     }
     const { data } = this;
     this.pane.innerHTML = `
-      <p class="mb-3 text-sm leading-snug">Ranked by waves cleared in one battle.${data ? ` A new week starts in ${left(data.ends)}.` : ''}</p>
+      <p class="mb-3 text-sm leading-snug">${this.board === 'daily' ? 'Today\'s best, by waves cleared.' : 'This week\'s best, by waves cleared in one battle.'}${data ? ` A new ${this.board === 'daily' ? 'challenge' : 'week'} starts in ${left(data.ends)}.` : ''}</p>
       ${this.problem ? `<p role="alert" class="mb-3 text-sm font-extrabold text-[#b3261e]">${esc(this.problem)}</p>` : ''}
       ${data ? this.me(data) + this.list(data) : this.problem ? '<button class="btn w-full" data-do="again">Try again</button>' : '<p class="card p-4 text-center">Loading…</p>'}`;
   }
   private list({ top, you }: Leaderboard): string {
-    if (!top.length) return '<p class="card p-4 text-center leading-snug">Nobody is on this board yet this week.</p>';
+    if (!top.length) return `<p class="card p-4 text-center leading-snug">Nobody is on this list yet ${this.board === 'daily' ? 'today' : 'this week'}.</p>`;
     const row = (rank: number, name: string, wave: number, mine: boolean): string =>
       `<li class="flex items-center gap-3 rounded-xl px-3 pt-2 pb-1.5 ${mine ? 'bg-sun font-extrabold' : ''}"><span class="w-7 text-right font-extrabold tabular-nums">${rank}</span>
         <span class="min-w-0 flex-1 truncate">${esc(name)}${mine ? ' (you)' : ''}</span><span class="tabular-nums">${waves(wave)}</span></li>`;
@@ -110,7 +107,7 @@ export class Ranking {
         <button class="btn col-span-2" data-do="cancel" ${off}>Cancel</button></div></div>`;
     }
     if (nickname) {
-      return `<p class="mb-2 leading-snug">${you ? `You are number ${you.rank} with ${waves(you.wave)}.` : `You are ${nickname}. Clear a wave on this board to get on the list.`}</p>
+      return `<p class="mb-2 leading-snug">${you ? `You are number ${you.rank} with ${waves(you.wave)}.` : `You are ${nickname}. Clear a wave ${this.board === 'daily' ? 'in the challenge' : 'on this board'} to get on the list.`}</p>
         <div class="mb-3 grid grid-cols-2 gap-2"><button class="btn !px-2" data-do="offer" ${off}>Change name</button><button class="btn !px-2" data-do="leave" ${off}>Leave the list</button></div>`;
     }
     return `<div class="mb-3 card p-3"><p class="mb-3 text-sm leading-snug">${you ? `You cleared ${waves(you.wave)}, which would put you at number ${you.rank}.` : 'You are not on the list.'} Pick a made-up name to join. Your player name and email are never shown.</p>
