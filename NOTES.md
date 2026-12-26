@@ -127,6 +127,6 @@ The board is meant to look like a real toy set on a walnut table by a window.
 
 ## Before launch
 
-- **Payments** are built and wait for Stripe's keys. See "Selling boxes" in the README. Before real sales the game still needs pages for its terms, privacy and refunds, with the seller's legal name, and links to them in the store. Ask Stripe which product tax code to use: `TAX_CODE` in `worker/checkout.ts` is the general one.
+- **Payments** are built and wait for Stripe's keys. See "Selling boxes" in the README. Before real sales the game still needs pages for its terms, privacy and refunds, with the seller's legal name, and links to them in the store. `TAX_CODE` in `worker/checkout.ts` is Stripe's general one for digital services.
 - **Email verification** does not exist. Someone who registers with a mistyped email cannot reset their password.
 - **Account deletion** has no button yet. Deleting a `users` row removes everything linked to it, except the record of payments, which loses its link to the player.

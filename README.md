@@ -29,7 +29,7 @@ One Worker serves both the game and its API, with the `toybox-bastion` D1 databa
 | Build command | `npm run build` |
 | Deploy command | `npx wrangler deploy` |
 
-Migrations `0001` to `0005` are already applied to the live database. `0006` is not yet, and is needed before boxes go on sale. After adding a migration, apply it with `npx wrangler d1 migrations apply DB --remote` before the code that needs it goes live. To have every build do that, change the deploy command to `npm run migrate && npx wrangler deploy` and give the build's API token the D1 Edit permission, which the automatic token lacks.
+Migrations `0001` to `0006` are already applied to the live database. After adding a migration, apply it with `npx wrangler d1 migrations apply DB --remote` before the code that needs it goes live. To have every build do that, change the deploy command to `npm run migrate && npx wrangler deploy` and give the build's API token the D1 Edit permission, which the automatic token lacks.
 
 Without a build command, Wrangler builds the game itself, as `wrangler.jsonc` tells it to. Cloudflare has separate build settings for `main` and for other branches, so one of them is easily left empty.
 
@@ -43,10 +43,9 @@ The store has boxes that are paid for with money, through Stripe Checkout with [
 
 Try it with test cards first:
 
-1. Apply migration `0006`.
-2. In Stripe, activate Managed Payments (Settings, Managed Payments). Stripe reviews the account first.
-3. Still in Stripe, in test mode, add a webhook endpoint for `https://toyboxbastion.com/api/stripe/webhook` with the events `checkout.session.completed`, `checkout.session.async_payment_succeeded` and `charge.refunded`.
-4. In Cloudflare, under the Worker's Settings, Variables and Secrets, add these as type **Secret**. Never put them in the repository.
+1. In Stripe, use an account that has Managed Payments active (Settings, Managed Payments), or activate it. Stripe reviews an account first.
+2. Still in Stripe, in test mode, add a webhook endpoint for `https://toyboxbastion.com/api/stripe/webhook` with the events `checkout.session.completed`, `checkout.session.async_payment_succeeded` and `charge.refunded`.
+3. In Cloudflare, under the Worker's Settings, Variables and Secrets, add these as type **Secret**. Never put them in the repository.
 
 | Secret | Value |
 | --- | --- |
@@ -54,7 +53,7 @@ Try it with test cards first:
 | `STRIPE_WEBHOOK_SECRET` | The endpoint's signing secret, `whsec_…` |
 | `SHOP_TESTERS` | The email of your account in the game. With a test key, only the accounts listed here see the boxes. Separate several with commas. |
 
-5. Sign in to the game with that account, buy a box with the card `4242 4242 4242 4242`, then refund it in Stripe and check that the box is gone.
+4. Sign in to the game with that account, buy a box with the card `4242 4242 4242 4242`, then refund it in Stripe and check that the box is gone.
 
 To sell for real, make the webhook endpoint again in live mode and replace the first two secrets with the live ones. Keep `SHOP_TESTERS` for one real purchase of your own, then delete it: the boxes are then on sale to everyone. Deleting `STRIPE_SECRET_KEY` takes them off sale again.
 
