@@ -71,6 +71,7 @@ test('making an account, signing in and resetting the password', async ({ page, 
     await dialog.locator('[type=submit]').click();
   };
   await page.click('[data-go=account]');
+  await expect(dialog.locator('a[href^="mailto:support@"]')).toBeVisible();
   await fill({ name: '<b>Rex</b>', email, password: 'short' });
   await expect(dialog.locator('[data-error]')).toContainText('8 characters');
   await fill({ password: 'first-password' });
@@ -84,6 +85,7 @@ test('making an account, signing in and resetting the password', async ({ page, 
   await dialog.locator('[data-view=forgot]').click();
   await fill({ email });
   await expect(dialog).toContainText('on its way');
+  await expect(dialog, 'for when no email comes').toContainText('support@');
   await expect.poll(() => mailTo(email).length).toBe(1);
   const link = /http\S+/.exec(mailTo(email)[0])[0];
   await page.goto('about:blank');
