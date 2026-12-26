@@ -1,6 +1,7 @@
 import { GUEST, newProfile, type PlayerState, type Profile, type Site, type User } from '../src/services/types';
 import { ApiError, text, type Ctx, type Env } from './http';
 import { canMail, sendReset } from './mail';
+import { onSale } from './stripe';
 
 const MONTH = 60 * 60 * 24 * 30;
 /** Guest progress lives under its own cookie, so it is still there after signing out. */
@@ -26,7 +27,7 @@ interface Row {
   heroes: string; hero: Profile['hero']; skins: string; skin: Profile['skin']; towers: string; meteor: number; freeze: number;
   stars: string; nickname: string | null; streak: string | null;
 }
-const site = (env: Env): Site => ({ packs: env.TEST_CHECKOUT === 'true', resets: canMail(env), now: Date.now() });
+const site = (env: Env, email: string | null): Site => ({ boxes: onSale(env, email), resets: canMail(env), now: Date.now() });
 const toState = (r: Row): Omit<PlayerState, 'site'> => ({
   user: { id: r.id, name: r.name, email: r.email, isGuest: r.email === null },
   profile: {
@@ -62,7 +63,7 @@ const STREAK = `SELECT json_object('days', COUNT(*), 'last', MAX(day)) FROM (
 
 export async function state(ctx: Ctx, user: User | null): Promise<PlayerState> {
   const row = user && await ctx.env.DB.prepare(`SELECT u.id, u.name, u.email, p.*, (${STREAK}) AS streak FROM users u JOIN profiles p ON p.user_id = u.id WHERE u.id = ?1`).bind(user.id).first<Row>();
-  return { ...(row ? toState(row) : { user: GUEST, profile: newProfile() }), site: site(ctx.env) };
+  return { ...(row ? toState(row) : { user: GUEST, profile: newProfile() }), site: site(ctx.env, row?.email ?? null) };
 }
 
 async function newSession(ctx: Ctx, kind: keyof typeof COOKIE): Promise<{ insert: (userId: string) => D1PreparedStatement; send: () => void }> {

@@ -13,7 +13,7 @@ import { savedBattle } from './services/SavedBattle';
 import { Session } from './services/Session';
 import { POWERUPS, SKIN_ORDER } from './services/catalog';
 import { storage } from './services/storage';
-import { SimulatedPayments, StoreService } from './services/StoreService';
+import { StoreService } from './services/StoreService';
 import { Account } from './ui/Account';
 import { dailyResult, streakLine } from './ui/daily';
 import { $, clickSounds, html, Modal } from './ui/dom';
@@ -36,7 +36,7 @@ async function boot(): Promise<void> {
   const loader = new Loader(2 + HERO_ORDER.length + SKIN_ORDER.length + TOWER_ORDER.length);
 
   const session = new Session(new AuthService(), new SaveService());
-  const store = new StoreService(session, new SimulatedPayments());
+  const store = new StoreService(session);
   // Loads alongside everything else. A slow server must not hold up the menu; its reply is shown when it comes.
   const started = session.start();
   const waited = Promise.race([started, new Promise((done) => setTimeout(done, 1500))]);
@@ -100,8 +100,8 @@ async function boot(): Promise<void> {
     setTimeout(() => t.remove(), 2100);
   };
 
-  const shop = new Shop(session, store, audio, { heroes: heroArt, skins: skinArt, towers: () => towerThumbs(skin) });
   const account = new Account(session);
+  const shop = new Shop(session, store, audio, { heroes: heroArt, skins: skinArt, towers: () => towerThumbs(skin) }, (why) => account.open(why));
   const ranking = new Ranking(session);
   const towerMenu = new TowerMenu(engine, towerThumbs(skin), () => session.profile.towers);
   const joystick = new TouchControls(engine);
@@ -384,6 +384,12 @@ async function boot(): Promise<void> {
     history.replaceState(null, '', '/');
     account.openReset(reset[1]);
   }
+  const paid = new URLSearchParams(location.search).get('box');
+  if (paid || location.hash === '#boxes') { // back from Stripe, with or without having paid
+    history.replaceState(null, '', '/');
+    void started.then(() => { if (paid) void shop.opened(paid); else shop.open('boxes'); });
+  }
+  addEventListener('pageshow', () => shop.back());
   if (location.hash === '#daily') { // from a shared result
     history.replaceState(null, '', '/');
     menu.showDaily();

@@ -23,8 +23,8 @@ export interface Profile {
   /** Their latest run of days in the daily challenge, which may be over. */
   streak: Streak;
 }
-/** What this deployment has switched on: selling diamond packs, and resetting passwords by email. */
-export interface Site { packs: boolean; resets: boolean;
+/** What is switched on for this player: buying boxes, and resetting passwords by email. */
+export interface Site { boxes: boolean; resets: boolean;
   /** The server's clock, in milliseconds. It decides which daily challenge is on. */
   now: number }
 export interface PlayerState { user: User; profile: Profile; site: Site }

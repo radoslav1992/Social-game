@@ -1,15 +1,127 @@
+import { createHmac } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { BOARDS } from '../src/game/boards';
 import { daily } from '../src/game/daily';
 import { age, expect, mailTo, newAddress, newEmail, sql, test } from './helpers.js';
-import { ROOT } from './state.js';
+import { BOXES, BOX_ORDER, HERO_PRICES, SKINS, TOWER_PRICES } from '../src/services/catalog';
+import { onSale } from '../worker/stripe';
+import { ROOT, SITE, WEBHOOK_SECRET } from './state.js';
 
 const [KEY, KEY2, KEY3] = ['a', 'b', 'c'].map((c) => c.repeat(64));
 const all = (n, fn) => Promise.all(Array.from({ length: n }, (_, i) => fn(i)));
 const statuses = (replies) => replies.map((r) => r.status).sort();
 
-test('free diamond packs stay off on the live site', () => {
-  expect(readFileSync(`${ROOT}wrangler.jsonc`, 'utf8')).toMatch(/"TEST_CHECKOUT": "false"/);
+test('nothing is for sale before Stripe is set up, and test cards buy nothing on the live site', () => {
+  expect(readFileSync(`${ROOT}wrangler.jsonc`, 'utf8')).not.toMatch(/STRIPE|SHOP_TESTERS/);
+  const keys = (key, more) => ({ STRIPE_SECRET_KEY: key, STRIPE_WEBHOOK_SECRET: 'whsec_x', ...more });
+  expect(onSale({}, 'a@example.com')).toBe(false);
+  expect(onSale({ STRIPE_SECRET_KEY: 'sk_live_x' }, 'a@example.com'), 'no way to hear of payments').toBe(false);
+  expect(onSale(keys('sk_test_x'), 'a@example.com')).toBe(false);
+  const testing = keys('sk_test_x', { SHOP_TESTERS: 'Me@example.com, you@example.com' });
+  expect([null, 'a@example.com', 'me@example.com', 'you@example.com'].map((email) => onSale(testing, email))).toEqual([false, false, true, true]);
+  expect(onSale(keys('rk_live_x'), null)).toBe(true);
+});
+
+test('everything in a box can also be earned, and costs less together', () => {
+  const diamonds = { heroes: HERO_PRICES, towers: TOWER_PRICES, skins: Object.fromEntries(Object.entries(SKINS).map(([id, s]) => [id, s.price])) };
+  for (const id of BOX_ORDER) for (const list of ['heroes', 'towers', 'skins']) for (const item of BOXES[id][list]) expect(diamonds[list][item], `${item} in ${id}`).toBeGreaterThan(0);
+  expect(BOXES.all.price).toBeLessThan(BOXES.heroes.price + BOXES.towers.price + BOXES.skins.price);
+});
+
+const account = async (player) => {
+  const a = await player();
+  expect(await a.post('register', { name: 'Robin', email: newEmail(), key: KEY })).toMatchObject({ status: 200 });
+  return a;
+};
+/** Opens a payment page, pays on it when asked to, and returns Stripe's id for it. */
+async function checkout(a, box, pay = true) {
+  const { url, error } = await a.post('checkout', { box });
+  expect(error).toBeUndefined();
+  if (pay) await fetch(url, { redirect: 'manual' });
+  return url.split('/').at(-1);
+}
+const session = async (id) => (await fetch(`${SITE}/api/test/stripe/v1/checkout/sessions/${id}`)).json();
+/** A message in Stripe's name. */
+async function stripe(type, object, { secret = WEBHOOK_SECRET, late = 0 } = {}) {
+  const body = JSON.stringify({ type, data: { object } });
+  const t = Math.floor(Date.now() / 1000) - late;
+  const signature = `t=${t},v1=${createHmac('sha256', secret).update(`${t}.${body}`).digest('hex')}`;
+  return (await fetch(`${SITE}/api/stripe/webhook`, { method: 'POST', body, headers: { 'stripe-signature': signature } })).status;
+}
+const refund = (id, options) => stripe('charge.refunded', { refunded: true, payment_intent: `pi_${id}`, metadata: { game: 'toybox-bastion' } }, options);
+
+test('a box is paid for with Stripe and opened once', async ({ player }) => {
+  const guest = await player();
+  expect((await guest.get('me')).site.boxes).toBe(true);
+  expect((await guest.post('checkout', { box: 'circus' })).status, 'guests could lose it').toBe(401);
+  const [a, b] = [await account(player), await account(player)];
+  expect((await a.post('checkout', { box: '__proto__' })).status).toBe(400);
+
+  const id = await checkout(a, 'circus', false);
+  const { form, metadata } = await session(id);
+  expect(form).toMatchObject({ mode: 'payment', 'managed_payments[enabled]': 'true', 'line_items[0][price_data][unit_amount]': '499', 'line_items[0][price_data][currency]': 'eur', 'line_items[0][price_data][tax_behavior]': 'inclusive', success_url: `${SITE}/?box={CHECKOUT_SESSION_ID}` });
+  expect(metadata).toMatchObject({ game: 'toybox-bastion', box: 'circus' });
+  expect(await a.post('checkout/confirm', { session: id }), 'not paid yet').toMatchObject({ status: 200, paid: false, profile: { heroes: ['captain'] } });
+  await fetch((await session(id)).url, { redirect: 'manual' });
+  expect((await b.post('checkout/confirm', { session: id })).status, 'someone else’s').toBe(404);
+  expect((await a.post('checkout/confirm', { session: 'cs_test_madeupmadeup' })).status).toBe(404);
+
+  // The player and Stripe report it at the same moment, more than once.
+  await Promise.all([a.post('checkout/confirm', { session: id }), stripe('checkout.session.completed', await session(id)), a.post('checkout/confirm', { session: id }), stripe('checkout.session.completed', await session(id))]);
+  const { profile } = await a.get('me');
+  expect(profile).toMatchObject({ diamonds: 60, heroes: ['captain', 'presto'], skins: ['classic', 'circus'], hero: 'captain' });
+  expect(profile.towers.filter((t) => t === 'music')).toHaveLength(1);
+  expect(await sql(`SELECT box, amount, currency, refunded_at FROM purchases WHERE id = '${id}'`)).toEqual([{ box: 'circus', amount: 499, currency: 'eur', refunded_at: null }]);
+  expect((await a.post('equip', { kind: 'hero', id: 'presto' })).profile.hero).toBe('presto');
+  expect((await a.post('checkout', { box: 'circus' })).status, 'nothing new in it').toBe(409);
+});
+
+test('only Stripe can say that something was paid for', async ({ player }) => {
+  const a = await account(player);
+  const id = await checkout(a, 'space');
+  const paid = await session(id);
+  expect(await stripe('checkout.session.completed', paid, { secret: 'whsec_wrong' })).toBe(400);
+  expect(await stripe('checkout.session.completed', paid, { late: 900 }), 'an old message sent again').toBe(400);
+  expect(await stripe('checkout.session.completed', { ...paid, payment_status: 'unpaid' })).toBe(200);
+  expect(await stripe('checkout.session.completed', { ...paid, metadata: { ...paid.metadata, game: 'another-game' } }), 'other games share the account').toBe(200);
+  expect(await stripe('charge.refunded', { refunded: true, payment_intent: 'pi_of_another_game', metadata: {} })).toBe(200);
+  expect((await a.get('me')).profile.heroes).toEqual(['captain']);
+  expect(await refund(id), 'heard of before the payment, so it has to come again').toBe(409);
+  expect(await stripe('checkout.session.async_payment_succeeded', paid)).toBe(200);
+  expect((await a.get('me')).profile.heroes).toEqual(['captain', 'cosmo']);
+});
+
+test('a refund takes back what the box added, and nothing else', async ({ player }) => {
+  const a = await account(player);
+  const { user } = await a.get('me');
+  await sql(`UPDATE profiles SET diamonds = 5000 WHERE user_id = '${user.id}'`);
+  const has = async () => { const { profile: p } = await a.get('me'); return [p.heroes, p.towers.slice(4), p.skins].map((l) => l.toSorted().join(' ')); };
+  await a.post('buy', { kind: 'hero', id: 'rex' }); // earned, so it stays whatever happens
+  const buy = async (box) => { const id = await checkout(a, box); await a.post('checkout/confirm', { session: id }); return id; };
+  const [jungle, heroes] = [await buy('jungle'), await buy('heroes')];
+  expect(await has()).toEqual(['captain cosmo pip presto rex snowbot sparky', 'top', 'classic jungle']);
+  await a.post('equip', { kind: 'hero', id: 'pip' });
+  await a.post('equip', { kind: 'skin', id: 'jungle' });
+  expect(await stripe('charge.refunded', { refunded: false, payment_intent: `pi_${heroes}`, metadata: {} }), 'only part of it').toBe(200);
+  expect((await has())[0]).toContain('cosmo');
+  await refund(heroes);
+  expect(await has()).toEqual(['captain rex', 'top', 'classic jungle']);
+  expect((await a.get('me')).profile).toMatchObject({ hero: 'captain', skin: 'jungle' });
+
+  // The Pirate Box was in the Whole Toybox as well, so it takes both refunds to lose what was in it.
+  const [pirate, all] = [await buy('pirate'), await buy('all')];
+  await refund(pirate);
+  expect((await has())[0]).toBe('captain cosmo pip presto rex snowbot sparky');
+  await refund(all);
+  expect(await has()).toEqual(['captain rex', 'top', 'classic jungle']);
+  await refund(jungle);
+  expect(await has()).toEqual(['captain rex', '', 'classic']);
+  expect((await a.get('me')).profile.skin).toBe('classic');
+
+  // What they earn afterwards is theirs, even if Stripe repeats itself.
+  await a.post('buy', { kind: 'tower', id: 'top' });
+  await Promise.all([refund(jungle), refund(all)]);
+  expect((await has())[1]).toBe('top');
 });
 
 test('buying is charged once and never overspends', async ({ player }) => {
@@ -23,8 +135,7 @@ test('buying is charged once and never overspends', async ({ player }) => {
   expect((await a.post('equip', { kind: 'hero', id: 'sparky' })).status, 'not owned').toBe(403);
   expect((await a.post('buy', meteor, { origin: 'https://evil.example' })).status, 'from another site').toBe(403);
 
-  const { orderId } = await a.post('orders', { packId: 'pack_starter' });
-  expect(statuses(await all(3, () => a.post(`orders/${orderId}/confirm`, {})))).toEqual([200, 409, 409]);
+  await sql(`UPDATE profiles SET diamonds = 235 WHERE user_id = '${(await a.get('me')).user.id}'`);
   await all(4, () => a.post('buy', { kind: 'skin', id: 'candy' }));
   expect((await a.get('me')).profile, 'four presses at once').toMatchObject({ diamonds: 235 - 150, skins: ['classic', 'candy'] });
 });
@@ -36,8 +147,7 @@ test('towers are bought once and kept', async ({ player }) => {
   expect((await a.post('buy', { kind: 'tower', id: 'top' })).status, 'too expensive').toBe(402);
   expect((await a.post('buy', { kind: 'tower', id: 'castle' })).status).toBe(400);
   expect((await a.post('buy', { kind: 'tower', id: 'crossbow' })).profile.diamonds, 'already theirs').toBe(60);
-  const { orderId } = await a.post('orders', { packId: 'pack_value' });
-  await a.post(`orders/${orderId}/confirm`, {});
+  await sql(`UPDATE profiles SET diamonds = 660 WHERE user_id = '${(await a.get('me')).user.id}'`);
   await all(4, () => a.post('buy', { kind: 'tower', id: 'top' }));
   expect((await a.post('buy', { kind: 'tower', id: 'music' })).profile).toMatchObject({ diamonds: 660 - 180 - 260, towers: [...starters, 'top', 'music'] });
 });

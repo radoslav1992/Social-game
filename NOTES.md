@@ -47,7 +47,14 @@
 - **Best wave** is shared between boards. The chosen board is remembered on the device only.
 - **Guide.** New players get it in their first battle, once per device, and the first wave waits for them. Anyone can replay it from the pause menu. Leaving the battle early does not count as having seen it.
 - **Continuing a battle.** One battle is kept per device. It is saved every three seconds, when the page is hidden or closed, and with "Save and leave". Starting a new battle replaces it, and winning or losing clears it. Shots in the air are not saved. It continues with whichever hero and skin are equipped at the time.
-- **Diamond packs** are hidden while `TEST_CHECKOUT` is `"false"`, and the Diamonds tab lists how to earn them instead. Diamonds already given away were left alone.
+- **Boxes** are what can be bought with money. Four are themed (a hero, a tower and a tower skin each) and four are packs of everything of one kind, or of everything. Rules they follow, and should keep:
+  - The store shows everything in a box before it is paid for. Paid random contents count as gambling in some countries, and the EU's proposed Digital Fairness Act would ban them for minors.
+  - Diamonds cannot be bought. Packs of them existed only as a test, and no money was ever taken for them. The same proposal would switch off bought game currency for minors by default.
+  - Everything in a box can also be earned with diamonds, and powerups are not sold for money.
+  - Only accounts can buy, because a guest who clears their cookies would lose what they paid for.
+  - A full refund takes back what the box added, unless another paid box also holds it. Partial refunds and disputes change nothing in the game.
+  - Someone who already owns part of a box is told so, and pays the full price. A box with nothing new in it cannot be bought.
+- **Four tower skins** came with the themed boxes: Big Top, Space Station, Treasure Ship and Jungle. They cost 180 to 250 diamonds.
 
 - **Pages for search engines.** `public/` has four pages written by hand, each about something a player might look for: how to play, 3D tower defense in a browser, games like Thronefall, and playing on a phone. They hold their text themselves, because a search engine cannot read much from a 3D game. The page about Thronefall says that we make this game, says when Thronefall is the better choice, and names other games. Prices on the how to play page are checked against the game by a test.
 - **Addresses that do not exist** used to open the game and claim to be fine. They now show `public/404.html` with a real "not found" answer.
@@ -120,6 +127,6 @@ The board is meant to look like a real toy set on a walnut table by a window.
 
 ## Before launch
 
-- **Payments.** Create a Stripe Checkout or Lemon Squeezy session in `createOrder` (`worker/player.ts`), add a webhook route that verifies the provider's signature and marks the order paid, and replace `SimulatedPayments` in the client.
+- **Payments** are built and wait for Stripe's keys. See "Selling boxes" in the README. Before real sales the game still needs pages for its terms, privacy and refunds, with the seller's legal name, and links to them in the store. `TAX_CODE` in `worker/checkout.ts` is Stripe's general one for digital services.
 - **Email verification** does not exist. Someone who registers with a mistyped email cannot reset their password.
-- **Account deletion** has no button yet. Deleting a `users` row removes everything linked to it.
+- **Account deletion** has no button yet. Deleting a `users` row removes everything linked to it, except the record of payments, which loses its link to the player.

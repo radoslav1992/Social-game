@@ -76,6 +76,36 @@
   .card { @apply rounded-2xl; }
   dialog .card { background-color: #fffcf4; box-shadow: inset 0 0 0 1.5px rgb(120 80 40 / 0.22), 0 1px 2px rgb(24 10 2 / 0.12); }
   .panel { @apply rounded-[20px] pointer-events-auto; }
+
+  .tabs { @apply grid grid-cols-6 gap-2 sm:flex; }
+  .tabs .btn { @apply col-span-2 sm:flex-1; }
+  /* Five tabs, while there are no boxes: three above two. */
+  .tabs .btn[hidden] { display: none; }
+  .tabs .btn[hidden] ~ .btn:nth-last-child(-n + 2) { grid-column: span 3; }
+
+  /* A cardboard toy box with a printed lid. Its contents lie in it, each on its own card. */
+  .box {
+    @apply flex flex-col overflow-hidden rounded-2xl p-2.5 pt-0 text-center;
+    background: linear-gradient(rgb(70 35 10 / 0.16), transparent 74px), repeating-linear-gradient(90deg, transparent 0 7px, rgb(110 66 28 / 0.05) 8px 9px), #dcb987;
+    box-shadow: inset 0 0 0 1.5px rgb(110 66 28 / 0.5), 0 2px 4px rgb(24 10 2 / 0.25);
+  }
+  .box h3 {
+    @apply -mx-2.5 mb-2.5 px-3 pt-2.5 pb-1.5 text-xl font-black leading-tight text-cream;
+    text-shadow: 0 1.5px 0 rgb(20 8 0 / 0.45);
+    background: linear-gradient(rgb(255 255 255 / 0.22), transparent 45%, rgb(0 0 0 / 0.16)) var(--box);
+    box-shadow: 0 3px 5px rgb(40 18 4 / 0.4);
+  }
+  .box-in { --n: 3; --gap: 8px; display: flex; flex-wrap: wrap; justify-content: center; gap: var(--gap); }
+  .box-some { --n: 4; }
+  .box-many { --n: 6; --gap: 6px; }
+  .box li { @apply relative rounded-xl p-1 text-xs font-extrabold leading-tight; width: calc((100% - (var(--n) - 1) * var(--gap)) / var(--n)); background: #fffcf4; box-shadow: 0 1.5px 3px rgb(24 10 2 / 0.3); }
+  .box li img { @apply mb-1 aspect-square w-full rounded-lg; }
+  .box-many li span { @apply sr-only; }
+  .box-many li img { @apply mb-0; }
+  .box li i { @apply absolute -top-1 -right-1 size-6 rounded-full; background: #fffcf4; }
+  .box li[data-mine] img { opacity: 0.55; }
+  .box p { @apply my-2.5 flex-1 text-sm leading-snug; }
+  .box .btn { @apply w-full; }
   .field {
     @apply w-full rounded-xl bg-white px-3 pt-2.5 pb-2 text-base font-semibold;
     box-shadow: inset 0 0 0 1.5px rgb(90 58 36 / 0.65), inset 0 3px 4px rgb(60 20 0 / 0.12);

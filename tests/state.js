@@ -6,3 +6,5 @@ export const STATE = `${ROOT}.wrangler/test`;
 export const LOG = `${STATE}/server.log`;
 export const PORT = 5196;
 export const SITE = `http://localhost:${PORT}`;
+/** Signs the messages the tests send in Stripe's name. */
+export const WEBHOOK_SECRET = 'whsec_only_for_tests';

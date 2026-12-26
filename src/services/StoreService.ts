@@ -1,41 +1,21 @@
 import type { HeroId, PowerupId, SkinId, TowerKind } from '../game/config';
 import { api, RequestError } from './api';
-import { HERO_PRICES, POWERUPS, SKINS, TOWER_PRICES, type DiamondPack } from './catalog';
+import { HERO_PRICES, POWERUPS, SKINS, TOWER_PRICES, type BoxId } from './catalog';
 import type { Session } from './Session';
 import type { PlayerState } from './types';
 
-export interface CheckoutSession { id: string; pack: DiamondPack }
-
-/**
- * The payment seam. With Stripe or Lemon Squeezy, `create` returns a hosted checkout URL to
- * redirect to and `confirm` reloads the profile once the provider's webhook has paid out.
- */
-export interface PaymentProvider {
-  readonly simulated: boolean;
-  create(pack: DiamondPack): Promise<PlayerState & { orderId: string }>;
-  confirm(checkoutId: string): Promise<PlayerState>;
-}
-
-export class SimulatedPayments implements PaymentProvider {
-  readonly simulated = true;
-  create(pack: DiamondPack): Promise<PlayerState & { orderId: string }> { return api('orders', { packId: pack.id }); }
-  confirm(orderId: string): Promise<PlayerState> { return api(`orders/${orderId}/confirm`, {}); }
-}
-
 export class StoreService {
-  readonly payments: PaymentProvider;
   private session: Session;
-  constructor(session: Session, payments: PaymentProvider) {
-    this.session = session;
-    this.payments = payments;
-  }
+  constructor(session: Session) { this.session = session; }
 
-  async startCheckout(pack: DiamondPack): Promise<CheckoutSession> {
-    const { orderId } = await this.session.run(() => this.payments.create(pack));
-    return { id: orderId, pack };
+  /** Leaves for Stripe's payment page. */
+  async checkout(box: BoxId): Promise<void> {
+    const { url } = await api<{ url: string }>('checkout', { box });
+    location.assign(url);
   }
-  async finishCheckout(checkout: CheckoutSession): Promise<void> {
-    await this.session.run(() => this.payments.confirm(checkout.id));
+  /** Back from it. `paid` is false for ways of paying that take a while, whose box opens when the money arrives. */
+  confirm(checkout: string): Promise<PlayerState & { box: BoxId; paid: boolean }> {
+    return this.session.run(() => api('checkout/confirm', { session: checkout }));
   }
 
   /** Each buy resolves to false when the player cannot afford it, and throws if the server fails. */

@@ -27,7 +27,7 @@ export interface Battle { board: BoardId; id: string | null; cleared: number; bo
 export class Session {
   user: User = GUEST;
   profile: Profile = newProfile();
-  site: Site = { packs: false, resets: false, now: Date.now() };
+  site: Site = { boxes: false, resets: false, now: Date.now() };
   /** How far this device's clock is behind the server's. */
   private behind = 0;
   /** Diamonds the server has paid for the current battle. */

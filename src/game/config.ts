@@ -1,7 +1,7 @@
 export type TowerKind = 'crossbow' | 'cannon' | 'freeze' | 'tesla' | 'top' | 'pump' | 'rocket' | 'music';
 export type EnemyKind = 'grunt' | 'runner' | 'tank' | 'swarm' | 'snowling' | 'alien' | 'frog' | 'duckling' | 'boss' | 'crab' | 'snowman' | 'saucer' | 'duck';
 export type HeroId = 'captain' | 'snowbot' | 'sparky' | 'rex' | 'pip' | 'cosmo' | 'presto';
-export type SkinId = 'classic' | 'candy' | 'arcade' | 'trophy';
+export type SkinId = 'classic' | 'candy' | 'arcade' | 'trophy' | 'circus' | 'space' | 'pirate' | 'jungle';
 export type PowerupId = 'meteor' | 'freeze';
 /** Whom a tower goes for among those in range: the one closest to the crystal, the one furthest from it, the one with the most health, or the nearest. */
 export type Aim = 'first' | 'last' | 'tough' | 'near';
