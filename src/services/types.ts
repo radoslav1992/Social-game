@@ -1,4 +1,5 @@
 import type { BoardId } from '../game/boards';
+import type { Streak } from '../game/daily';
 import type { HeroId, PowerupId, SkinId, TowerKind } from '../game/config';
 
 /** The shapes the Worker returns and the client displays. */
@@ -19,6 +20,8 @@ export interface Profile {
   stars: Partial<Record<BoardId, number>>;
   /** The name shown on the leaderboard, or null for players who have not joined it. */
   nickname: string | null;
+  /** Their latest run of days in the daily challenge, which may be over. */
+  streak: Streak;
 }
 /** What this deployment has switched on: selling diamond packs, and resetting passwords by email. */
 export interface Site { packs: boolean; resets: boolean;
@@ -47,4 +50,5 @@ export const newProfile = (): Profile => ({
   powerups: { meteor: 1, freeze: 1 },
   stars: {},
   nickname: null,
+  streak: { days: 0, last: 0 },
 });

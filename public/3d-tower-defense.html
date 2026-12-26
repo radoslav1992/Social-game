@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#5B3A24" />
+    <title>3D tower defense in your browser, free and no download</title>
+    <meta name="description" content="Toybox Bastion is a free 3D tower defense game that runs in a browser tab. Five toy boards, eight towers, six heroes you steer yourself, and nothing to install." />
+    <link rel="canonical" href="https://toyboxbastion.com/3d-tower-defense" />
+    <meta property="og:type" content="article" />
+    <meta property="og:site_name" content="Toybox Bastion" />
+    <meta property="og:title" content="3D tower defense in your browser, free and no download" />
+    <meta property="og:description" content="Toybox Bastion is a free 3D tower defense game that runs in a browser tab. Five toy boards, eight towers, six heroes you steer yourself, and nothing to install." />
+    <meta property="og:url" content="https://toyboxbastion.com/3d-tower-defense" />
+    <meta property="og:image" content="https://toyboxbastion.com/share.jpg" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link rel="icon" href="/icon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="/icon-apple.png" />
+    <link rel="preload" href="/pages/grandstander.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="stylesheet" href="/pages/pages.css" />
+  </head>
+  <body>
+    <a class="logo" href="/" aria-label="Toybox Bastion, play the game"><span aria-hidden="true"><i style="--c:#e2513f;--r:-4deg">T</i><i style="--c:#f4b52e;--r:-3deg">o</i><i style="--c:#3b7fd6;--r:-2deg">y</i><i style="--c:#58a85c;--r:-1deg">b</i><i style="--c:#e2513f;--r:0deg">o</i><i style="--c:#f4b52e;--r:1deg">x</i> <i style="--c:#3b7fd6;--r:-2deg">B</i><i style="--c:#58a85c;--r:-1deg">a</i><i style="--c:#e2513f;--r:0deg">s</i><i style="--c:#f4b52e;--r:1deg">t</i><i style="--c:#3b7fd6;--r:2deg">i</i><i style="--c:#58a85c;--r:3deg">o</i><i style="--c:#e2513f;--r:4deg">n</i></span></a>
+    <main>
+      <h1>3D tower defense that runs in a browser tab</h1>
+      <p class="lead">Toybox Bastion is a tower defense game played on a toy set, on a wooden table by a window. It is properly 3D, it is free, and there is nothing to install. The whole game is a smaller download than most photos on your phone.</p>
+      <a class="play" href="/">Play free in your browser</a>
+      <figure class="wide">
+        <video src="/pages/hero-loop.mp4" poster="/pages/hero-loop.webp" width="1280" height="720" muted loop playsinline controls preload="none" aria-label="Tin Captain dashes through a crowd of wind-up toys, Pirate Pip bursts the duck's bubble, Sparky digs out the crab and Cosmo stops the saucer"></video>
+        <figcaption>Six heroes, five bosses. This is the game itself, filmed up close.</figcaption>
+      </figure>
+      <script>
+        // Plays by itself, unless this visitor has asked for less movement or less data.
+        if (!matchMedia('(prefers-reduced-motion: reduce)').matches && !navigator.connection?.saveData) { const v = document.querySelector('video'); v.controls = false; v.autoplay = true; }
+      </script>
+      <h2>What is different about it</h2>
+      <p>In most tower defense games you place towers and watch. Here you also run around on the board. Your hero fights on their own feet, dashes through crowds, and can do things that towers cannot: dig a crab out of the sand, burst a boss’s bubble, or stop a flying saucer just before it jumps past your defenses.</p>
+      <p>You still have to build well. But when we let a script play with the starter towers and leave the hero standing still, it lost on every board.</p>
+
+      <h2>Five boards</h2>
+      <p>Each has its own path, its own enemies and its own boss. As the waves go by, the light moves from morning to evening, and the lamps come on for the last few.</p>
+      <figure class="wide">
+        <img src="/pages/snow.webp" width="1200" height="675" alt="A tall wind-up snowman and knitted-hat snowlings walk an icy path while Clockwork Rex roars at them" loading="lazy" />
+        <figcaption>Snow Day. The snowman breaks into snowlings as it takes damage.</figcaption>
+      </figure>
+      <figure class="wide">
+        <img src="/pages/pool.webp" width="1200" height="675" alt="A giant rubber duck in a swim ring sits inside a bubble while Pirate Pip aims his blunderbuss" loading="lazy" />
+        <figcaption>The Paddling Pool. The bubble keeps towers out, but not Pip.</figcaption>
+      </figure>
+
+      <h2>How long a game takes</h2>
+      <p>A battle is ten waves, with bosses on the fifth and tenth. After that you can stop, or carry on in Endless Mode until the crystal breaks. If you close the tab in the middle of a battle, the game offers to continue it when you come back.</p>
+
+      <h2>Will it run on my computer?</h2>
+      <p>If it can play video smoothly, probably. The game needs a browser with WebGL 2, which means any current version of Chrome, Edge, Firefox or Safari. If your computer cannot keep up, the game notices and turns down its own picture quality until it runs smoothly. Nothing needs to be set by hand.</p>
+      <ul>
+        <li>No download page, launcher or plug-in.</li>
+        <li>No account needed. Your progress is kept in that browser as a guest.</li>
+        <li>Make an account if you want the same progress on another computer or phone.</li>
+      </ul>
+      <p>New to the game? <a href="/how-to-play">How to play</a> covers every tower, hero and boss.</p>
+      <a class="play" href="/">Play free in your browser</a>
+    </main>
+    <footer>
+      <ul>
+        <li><a href="/">Play Toybox Bastion</a></li>
+        <li><a href="/how-to-play">How to play</a></li>
+        <li><a href="/games-like-thronefall">Games like Thronefall</a></li>
+        <li><a href="/tower-defense-on-your-phone">Tower defense on your phone</a></li>
+      </ul>
+      <p>Questions? Write to <a href="mailto:support@toyboxbastion.com">support@toyboxbastion.com</a>.</p>
+    </footer>
+  </body>
+</html>

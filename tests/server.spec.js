@@ -158,6 +158,35 @@ test('the daily challenge is for today only and pays its prize once a day', asyn
   expect((await a.get('leaderboard/daily')).you, 'a new day').toBe(null);
 });
 
+test('days in a row are counted, and every seventh pays', async ({ player }) => {
+  const a = await player();
+  const today = Math.floor(Date.now() / 86_400_000);
+  const { user } = await a.post('runs', { board: 'garden' });
+  expect((await a.get('me')).profile.streak).toEqual({ days: 0, last: 0 });
+  const played = async (...days) => {
+    await sql(`DELETE FROM scores WHERE user_id = '${user.id}'`);
+    for (const d of days) await sql(`INSERT INTO scores (board, week, user_id, wave, reached_at) VALUES ('daily', ${today - d}, '${user.id}', 3, 0)`);
+    return (await a.get('me')).profile.streak;
+  };
+  expect(await played(1, 2, 4, 5, 6)).toEqual({ days: 2, last: today - 1 });
+  expect(await played(3, 4, 5), 'over, but still known').toEqual({ days: 3, last: today - 3 });
+  /** Diamonds paid for one more wave of today's challenge on top of what its board and the day's prize pay. */
+  const extra = async () => {
+    const { runId } = await a.post('runs', { board: 'daily', day: today });
+    await sql(`UPDATE runs SET started_at = MAX(started_at - 9000, ${today * 86_400_000}) WHERE id = '${runId}'`);
+    const { earned } = await a.post(`runs/${runId}`, { cleared: 1, bosses: 0 });
+    return earned - BOARDS[daily(today).board].pay.wave;
+  };
+  await played(1, 2, 3, 4, 5);
+  expect(await extra(), 'day six').toBe(10);
+  await played(1, 2, 3, 4, 5, 6);
+  expect(await extra(), 'day seven').toBe(110);
+  expect((await a.get('me')).profile.streak).toEqual({ days: 7, last: today });
+  expect(await extra(), 'day seven, played again').toBe(0);
+  await played(2, 3, 4, 5, 6, 7);
+  expect(await extra(), 'after a day off').toBe(10);
+});
+
 test('last week does not count this week', async ({ player }) => {
   const a = await player();
   const { runId } = await a.post('runs', { board: 'garden' });

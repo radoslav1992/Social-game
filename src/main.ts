@@ -15,6 +15,7 @@ import { POWERUPS, SKIN_ORDER } from './services/catalog';
 import { storage } from './services/storage';
 import { SimulatedPayments, StoreService } from './services/StoreService';
 import { Account } from './ui/Account';
+import { dailyResult, streakLine } from './ui/daily';
 import { $, clickSounds, html, Modal } from './ui/dom';
 import { Guide } from './ui/Guide';
 import { HUD } from './ui/HUD';
@@ -107,6 +108,7 @@ async function boot(): Promise<void> {
 
   const usePower = (id: PowerupId): void => {
     if (engine.mode !== 'battle' || engine.paused) return;
+    if (engine.challenge !== null) { toast('Everyone plays the daily challenge without powerups.'); return; }
     if (session.profile.powerups[id] < 1) {
       openShop('powerups', `You are out of ${POWERUPS[id].name}. The battle is paused while you shop.`);
       return;
@@ -248,15 +250,20 @@ async function boot(): Promise<void> {
     if (paid) paid.textContent = String(session.earned);
     const unlocked = result.body.querySelector('[data-unlocked]');
     if (unlocked) unlocked.textContent = session.profile.endlessUnlocked ? ' Endless Mode is unlocked.' : '';
+    const streak = result.body.querySelector('[data-streak]');
+    if (streak) streak.textContent = streakLine(session.profile.streak, engine.challenge);
   };
   /** Opens the phone's own share sheet, or copies the link where there is none. */
   const share = async (): Promise<void> => {
     const wave = engine.waves.cleared;
-    const text = engine.mode === 'won' ? 'I saved the crystal in Toybox Bastion. Can you?' : `I cleared ${wave} ${wave === 1 ? 'wave' : 'waves'} in ${engine.challenge === null ? '' : 'today\'s challenge in '}Toybox Bastion. Can you beat that?`;
-    const url = `${location.origin}/share${wave ? `?wave=${wave}` : ''}`;
+    const day = engine.challenge;
+    const text = day !== null ? `${dailyResult(day, wave, session.profile.streak)}\n`
+      : engine.mode === 'won' ? 'I saved the crystal in Toybox Bastion. Can you?' : `I cleared ${wave} ${wave === 1 ? 'wave' : 'waves'} in Toybox Bastion. Can you beat that?`;
+    const query = [...(day === null ? [] : ['daily']), ...(wave ? [`wave=${wave}`] : [])].join('&');
+    const url = `${location.origin}/share${query && `?${query}`}`;
     if (navigator.share) { await navigator.share({ text, url }).catch(() => {}); return; } // closing the sheet counts as an error
     const label = $(result.body, '[data-share]');
-    label.textContent = await navigator.clipboard.writeText(`${text} ${url}`).then(() => 'Link copied', () => 'Could not copy');
+    label.textContent = await navigator.clipboard.writeText(`${text}${day === null ? ' ' : ''}${url}`).then(() => 'Link copied', () => 'Could not copy');
   };
   const showResult = (won: boolean): void => {
     savedBattle.clear();
@@ -268,7 +275,7 @@ async function boot(): Promise<void> {
     const next = STAR_LIVES[starsFor(lives)];
     result.body.innerHTML = `
       ${won ? `<div class="mb-2 text-center">${stars(starsFor(lives), 'size-14')}</div>` : ''}
-      <p class="mb-3 leading-snug">${won ? `You cleared all ten waves with ${lives} ${lives === 1 ? 'life' : 'lives'} left.${next ? ` Keep ${next} for ${next === STAR_LIVES[2] ? 'all three stars' : 'a second star'}.` : ''}<span data-unlocked></span>` : engine.challenge === null ? `You held out until wave ${engine.waves.wave}. Try more slowing towers near the bends.` : `You held out until wave ${engine.waves.wave} of today's challenge. Try again as often as you like: your best one counts.`}${opened.length ? ` You opened ${opened.length > 1 ? 'new boards' : 'a new board'}: ${opened.join(' and ')}.` : ''}</p>
+      <p class="mb-3 leading-snug">${won ? `You cleared all ten waves with ${lives} ${lives === 1 ? 'life' : 'lives'} left.${next ? ` Keep ${next} for ${next === STAR_LIVES[2] ? 'all three stars' : 'a second star'}.` : ''}<span data-unlocked></span>` : engine.challenge === null ? `You held out until wave ${engine.waves.wave}. Try more slowing towers near the bends.` : `You held out until wave ${engine.waves.wave} of today's challenge. Try again as often as you like: your best one counts.<span data-streak></span>`}${opened.length ? ` You opened ${opened.length > 1 ? 'new boards' : 'a new board'}: ${opened.join(' and ')}.` : ''}</p>
       <dl class="mb-4 grid grid-cols-[1fr_auto] items-center gap-y-1 card p-3">
         <dt>Waves cleared</dt><dd class="text-right font-extrabold">${engine.waves.cleared}</dd>
         <dt>Diamonds earned</dt><dd class="flex items-center justify-end gap-1 font-extrabold"><i class="size-5">${icon.diamond}</i><span data-earned>${session.earned}</span></dd></dl>
@@ -376,6 +383,10 @@ async function boot(): Promise<void> {
   if (reset) {
     history.replaceState(null, '', '/');
     account.openReset(reset[1]);
+  }
+  if (location.hash === '#daily') { // from a shared result
+    history.replaceState(null, '', '/');
+    menu.showDaily();
   }
   void started.then((online) => { if (!online) toast('The server could not be reached. You can play, but progress will not be saved.'); });
   if (import.meta.env.DEV) Object.assign(window, { game: engine, session });

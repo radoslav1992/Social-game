@@ -3,7 +3,7 @@
 ## Assumptions
 
 - **Name.** The brief did not give one, so the game is called "Toybox Bastion".
-- **Font.** Grandstander (SIL Open Font License) is installed from npm and bundled. It is the only asset not generated in code; models, textures, icons, effects and audio all are.
+- **Font.** Grandstander (SIL Open Font License) is installed from npm and bundled. It is the only asset in the game not generated in code; models, textures, icons, effects and audio all are. The pages around the game also have pictures and a film of it, and a copy of the font.
 - **Hero.** The hero has no health bar. Boss slams knock the hero back and disable nearby towers for 2 seconds. Hero damage grows 12% per wave.
 - **Waves.** The next wave can be called once the current one has finished spawning. The bonus is 1.5 gold per second skipped. Waves start by themselves when the timer ends.
 - **Endless Mode** unlocks by clearing wave 10. It can continue from that win or start fresh from the menu, with a boss every 5 waves.
@@ -30,6 +30,9 @@
   - It pays what the board pays, plus 10 diamonds for each of the first ten waves, once a day. The server works out what is left of that from the player's best battle of the day.
   - It has its own leaderboard, which starts over at midnight UTC. A battle counts for the day it began on.
   - It gives no stars, but its waves count toward the best wave and so toward opening boards.
+  - Powerups are off, free ones included, so that nobody can buy a place on its leaderboard. Bought heroes and towers are allowed: they do about as well as the free ones.
+  - Days in a row count once a wave has been cleared that day, and a streak ends when a whole day goes by without one. Every seventh day pays 100 diamonds. The server works the streak out from the player's saved results, so deleting old daily results would shorten it.
+  - A shared result has a blue brick for each wave and a red one for each boss wave. Its link opens the daily challenge.
   - Scripted players with the starter towers and Tin Captain get to between wave 12 and 21 on all 35.
 - **Aiming.** Each tower goes for the first in line unless the player picks last, strongest or nearest on its card. The choice is saved with the battle. Strongest means most full health, so towers do not swing between two of a kind.
 - **Bought heroes** cost 500 to 650 diamonds. In scripted battles they do about as well as Tin Captain, who is free.
@@ -44,6 +47,9 @@
 - **Guide.** New players get it in their first battle, once per device, and the first wave waits for them. Anyone can replay it from the pause menu. Leaving the battle early does not count as having seen it.
 - **Continuing a battle.** One battle is kept per device. It is saved every three seconds, when the page is hidden or closed, and with "Save and leave". Starting a new battle replaces it, and winning or losing clears it. Shots in the air are not saved. It continues with whichever hero and skin are equipped at the time.
 - **Diamond packs** are hidden while `TEST_CHECKOUT` is `"false"`, and the Diamonds tab lists how to earn them instead. Diamonds already given away were left alone.
+
+- **Pages for search engines.** `public/` has four pages written by hand, each about something a player might look for: how to play, 3D tower defense in a browser, games like Thronefall, and playing on a phone. They hold their text themselves, because a search engine cannot read much from a 3D game. The page about Thronefall says that we make this game, says when Thronefall is the better choice, and names other games. Prices on the how to play page are checked against the game by a test.
+- **Addresses that do not exist** used to open the game and claim to be fine. They now show `public/404.html` with a real "not found" answer.
 
 ## Structure
 
@@ -73,6 +79,11 @@ The board is meant to look like a real toy set on a walnut table by a window.
 - **Bangs** light up what is around them for a moment, using two lamps that are always there.
 - **Phones** skip the camera effects, the surface relief, enemy shadows and the lamps for bangs, and get fewer leaves.
 - **Interface.** Anything you press is moulded plastic, anything you read is card, and title bars are stained wood. A button's shine and edge are worked out from its one `--c` colour.
+
+## Pages around the game
+
+- `public/*.html` and `public/pages/pages.css` are served as they are, without a build step. A new page also needs a line in `public/sitemap.xml` and links in the other pages' footers.
+- `scripts/video` films the game for videos, and `scripts/pages` takes the pictures for the pages. Both are explained in `scripts/video/README.md`.
 
 ## Tests
 

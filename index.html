@@ -4,16 +4,22 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
     <meta name="theme-color" content="#5B3A24" />
-    <meta name="description" content="Defend a tabletop toy set with towers and a hero you steer yourself." />
+    <meta name="description" content="A free 3D tower defense game in your browser. Build towers on a tabletop toy set, then join the fight as a hero you steer yourself. Nothing to install." />
+    <link rel="canonical" href="https://toyboxbastion.com/" />
     <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Toybox Bastion" />
     <meta property="og:title" content="Toybox Bastion" />
-    <meta property="og:description" content="Defend a tabletop toy set with towers and a hero you steer yourself." />
-    <meta property="og:image" content="/share.jpg" />
+    <meta property="og:description" content="A free 3D tower defense game in your browser. Build towers on a tabletop toy set, then join the fight as a hero you steer yourself. Nothing to install." />
+    <meta property="og:url" content="https://toyboxbastion.com/" />
+    <meta property="og:image" content="https://toyboxbastion.com/share.jpg" />
     <meta name="twitter:card" content="summary_large_image" />
+    <script type="application/ld+json">
+      { "@context": "https://schema.org", "@type": "VideoGame", "name": "Toybox Bastion", "url": "https://toyboxbastion.com/", "description": "A free 3D tower defense game in your browser. Build towers on a tabletop toy set, then join the fight as a hero you steer yourself. Nothing to install.", "image": "https://toyboxbastion.com/share.jpg", "genre": "Tower defense", "gamePlatform": "Web browser", "operatingSystem": "Any", "applicationCategory": "GameApplication", "playMode": "SinglePlayer", "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" } }
+    </script>
     <link rel="icon" href="./icon.svg" type="image/svg+xml" />
     <link rel="apple-touch-icon" href="/icon-apple.png" />
     <link rel="manifest" href="/manifest.webmanifest" />
-    <title>Toybox Bastion</title>
+    <title>Toybox Bastion: free 3D tower defense in your browser</title>
     <!-- Kept in the page itself so the loading screen shows while the game's code is still downloading. -->
     <style>
       #loader { position: fixed; inset: 0; z-index: 50; display: grid; place-content: center; justify-items: center; gap: 26px; padding: 24px; background: radial-gradient(ellipse at 40% 30%, #8a5a38, #5b3a24 55%, #37210f); color: #fbf4e4; font: 800 1.15rem/1.3 'Grandstander Variable', ui-rounded, 'Arial Rounded MT Bold', system-ui, sans-serif; text-align: center; transition: opacity 260ms; }
@@ -38,6 +44,12 @@
   <body>
     <canvas id="game" aria-label="Toybox Bastion battlefield"></canvas>
     <div id="ui"></div>
+    <noscript>
+      <div style="position: fixed; inset: 0; z-index: 60; overflow: auto; padding: 12vh 24px; background: #5b3a24; color: #fbf4e4; font: 1.1rem/1.5 system-ui, sans-serif; text-align: center">
+        <p>Toybox Bastion is a 3D game, so it needs JavaScript. Turn it on for this page and reload.</p>
+        <p><a href="/how-to-play" style="color: inherit">How to play</a></p>
+      </div>
+    </noscript>
     <div id="loader">
       <div class="bastion" role="progressbar" aria-label="Loading Toybox Bastion" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
         <i style="--x: 0; --y: 0; --w: 2; --c: #3b7fd6"></i>

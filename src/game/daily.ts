@@ -38,3 +38,11 @@ export const daily = (day: number): { board: BoardId; twist: Twist } => ({ board
 
 /** Diamonds on top of what the board pays: this much for each of the first waves cleared that day. */
 export const DAILY_PRIZE = { wave: 10, waves: 10 };
+
+/** Days in a row with at least one wave cleared. Every seventh pays extra, as soon as its first wave is cleared. */
+export interface Streak { days: number;
+  /** The last of those days. */
+  last: number }
+export const STREAK_PRIZE = { every: 7, diamonds: 100 };
+/** How many days in a row still stand: a streak lasts until a whole day has gone by without a battle. */
+export const standing = ({ days, last }: Streak, today: number): number => (last >= today - 1 ? days : 0);

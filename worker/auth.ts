@@ -24,7 +24,7 @@ interface Row {
   id: string; name: string; email: string | null;
   diamonds: number; highest_wave: number; endless_unlocked: number;
   heroes: string; hero: Profile['hero']; skins: string; skin: Profile['skin']; towers: string; meteor: number; freeze: number;
-  stars: string; nickname: string | null;
+  stars: string; nickname: string | null; streak: string | null;
 }
 const site = (env: Env): Site => ({ packs: env.TEST_CHECKOUT === 'true', resets: canMail(env), now: Date.now() });
 const toState = (r: Row): Omit<PlayerState, 'site'> => ({
@@ -36,6 +36,7 @@ const toState = (r: Row): Omit<PlayerState, 'site'> => ({
     towers: JSON.parse(r.towers) as Profile['towers'],
     powerups: { meteor: r.meteor, freeze: r.freeze },
     stars: JSON.parse(r.stars) as Profile['stars'], nickname: r.nickname,
+    streak: JSON.parse(r.streak ?? '{"days":0,"last":0}') as Profile['streak'],
   },
 });
 
@@ -51,8 +52,16 @@ async function byToken(ctx: Ctx, token: string | null): Promise<User | null> {
 export const currentUser = async (ctx: Ctx): Promise<User | null> =>
   (await byToken(ctx, ctx.cookie(COOKIE.account))) ?? (await byToken(ctx, ctx.cookie(COOKIE.guest)));
 
+/**
+ * A player's latest run of days in the daily challenge, read from their scores. Counting days down
+ * from the last one, a day plus its place in that count stays the same until a day is missing.
+ */
+const STREAK = `SELECT json_object('days', COUNT(*), 'last', MAX(day)) FROM (
+  SELECT week AS day, week + ROW_NUMBER() OVER (ORDER BY week DESC) AS run, MAX(week) OVER () + 1 AS latest FROM scores WHERE user_id = ?1 AND board = 'daily'
+) WHERE run = latest HAVING COUNT(*) > 0`;
+
 export async function state(ctx: Ctx, user: User | null): Promise<PlayerState> {
-  const row = user && await ctx.env.DB.prepare('SELECT u.id, u.name, u.email, p.* FROM users u JOIN profiles p ON p.user_id = u.id WHERE u.id = ?').bind(user.id).first<Row>();
+  const row = user && await ctx.env.DB.prepare(`SELECT u.id, u.name, u.email, p.*, (${STREAK}) AS streak FROM users u JOIN profiles p ON p.user_id = u.id WHERE u.id = ?1`).bind(user.id).first<Row>();
   return { ...(row ? toState(row) : { user: GUEST, profile: newProfile() }), site: site(ctx.env) };
 }
 

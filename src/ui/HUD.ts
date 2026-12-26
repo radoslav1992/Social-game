@@ -41,8 +41,8 @@ export class HUD {
           <button class="btn btn-square !h-[42px] !min-h-[42px]" data-act="pause" aria-label="Pause">${icon.pause}</button>
         </div>
         <div class="hud-actions">
-          ${round('meteor', '#f7efde', 'small', '1', 'meteor')}
-          ${round('freeze', '#f7efde', 'small', '2', 'freeze')}
+          <div class="contents" data-powers>${round('meteor', '#f7efde', 'small', '1', 'meteor')}
+          ${round('freeze', '#f7efde', 'small', '2', 'freeze')}</div>
           ${round('q', 'var(--color-toy)', 'big', 'Q')}
           ${round('e', 'var(--color-coral)', 'big', 'E')}
         </div>
@@ -94,6 +94,7 @@ export class HUD {
     b.setAttribute('aria-label', muted ? 'Turn sound on' : 'Turn sound off');
   }
   syncPowerups(): void {
+    $(this.el, '[data-powers]').hidden = this.engine.challenge !== null; // everyone plays the daily challenge without them
     for (const id of ['meteor', 'freeze'] as const) {
       const n = this.session.profile.powerups[id];
       setText($(this.el, `[data-count=${id}]`), String(n));

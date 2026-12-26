@@ -5,7 +5,7 @@ import { HEROES, TOWERS } from '../game/config';
 import type { Session } from '../services/Session';
 import { $, esc, Modal } from './dom';
 
-const HELP = `<p class="mt-4 text-center text-sm">Need help? Write to <a class="font-extrabold underline select-text" href="mailto:${SUPPORT_EMAIL}">${SUPPORT_EMAIL}</a></p>`;
+const HELP = `<p class="mt-4 text-center text-sm">Need help? Read <a class="font-extrabold underline" href="/how-to-play">how to play</a>, or write to <a class="font-extrabold underline select-text" href="mailto:${SUPPORT_EMAIL}">${SUPPORT_EMAIL}</a></p>`;
 
 export class Account {
   readonly modal = new Modal('Account');

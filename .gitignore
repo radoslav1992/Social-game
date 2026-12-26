@@ -4,3 +4,7 @@ dist
 .DS_Store
 .wrangler
 .dev.vars*
+
+# Videos are made, not kept: see scripts/video
+scripts/video/.work/
+scripts/video/out/

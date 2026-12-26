@@ -46,6 +46,9 @@ test('the daily challenge can be found, played, left and continued', async ({ pa
   const now = () => page.evaluate(() => [game.map.id, game.twist.name, game.waves.endless, game.challenge]);
   const battle = ['pool', 'Hero Time', true, 4];
   expect(await now()).toEqual(battle);
+  await expect(page.locator('[data-act=meteor]'), 'the same battle for everyone').toBeHidden();
+  await page.keyboard.press('Digit1');
+  await expect(page.locator('#ui')).toContainText('without powerups');
   await page.keyboard.press('Escape');
   await expect(page.locator('dialog[open] [data-rules]')).toContainText('Hero Time');
   await page.click('dialog[open] [data-a=resume]');
@@ -61,8 +64,26 @@ test('the daily challenge can be found, played, left and continued', async ({ pa
   expect(await now()).toEqual(battle);
   await page.evaluate(() => game.leak(99, false));
   await expect(page.locator('dialog[open]')).toContainText('today\'s challenge');
+  await page.evaluate(() => {
+    game.waves.cleared = 12;
+    session.profile.streak = { days: 3, last: 4 };
+    session.notify();
+    navigator.share = (sent) => { window.sent = sent; return Promise.resolve(); };
+  });
+  await expect(page.locator('[data-streak]')).toHaveText(' That is 3 days in a row. Day 7 pays 100 diamonds.');
+  await page.click('dialog[open] [data-a=share]');
+  expect(await page.evaluate(() => [sent.text, sent.url.replace(location.origin, '')])).toEqual(
+    ['Toybox Bastion daily, 5 January\nHero Time, Paddling Pool: 12 waves\n🟦🟦🟦🟦🟥🟦🟦🟦🟦🟥\n🟦🟦\n3 days in a row\n', '/share?daily&wave=12']);
   await page.click('dialog[open] [data-a=menu]');
   expect(await page.evaluate(() => [game.map.id, game.twist.name]), 'the board picked before').toEqual(['garden', '']);
+});
+
+test('a shared daily result opens the daily challenge', async ({ page }) => {
+  await page.goto('/share?daily&wave=12');
+  await ready(page);
+  await expect(page.locator('[data-go=daily]')).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('[data-go=play]')).toBeVisible();
+  expect(await page.evaluate(() => location.hash)).toBe('');
 });
 
 test('a board opens on the title screen as soon as it is earned', async ({ page, open }) => {
