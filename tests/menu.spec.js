@@ -80,6 +80,7 @@ for (const [name, sizes] of [['upright', SIZES.filter(([w, h]) => h > w)], ['sid
     await open();
     // The fullest it gets: a long name, plenty of diamonds, a locked board or hero on show, or a battle to continue.
     await page.evaluate(() => {
+      game.renderer.render = () => {}; // only the layout matters here, and drawing makes every click wait
       Object.defineProperty(session, 'today', { get: () => 5 }); // the twist that takes the most words
       Object.assign(session.profile, { highestWave: 8, diamonds: 12480, stars: { garden: 3, sandpit: 1 } });
       session.user = { ...session.user, name: 'Maximilian Longname' };
