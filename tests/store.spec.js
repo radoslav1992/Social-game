@@ -1,12 +1,15 @@
-import { expect, mailTo, newEmail, ready, test } from './helpers.js';
+import { expect, mailTo, newEmail, ready, sql, test } from './helpers.js';
 
-test('buying packs, heroes, skins and towers', async ({ page, open }) => {
+test('buying heroes, skins and towers', async ({ page, open }) => {
   await open();
   await page.click('[data-id=snowbot]');
-  await page.click('[data-go=unlock]'); // too few diamonds, so this opens the packs
-  await page.click('[data-id=pack_mega]');
-  await page.click('[data-do=pay]');
-  await page.waitForFunction(() => session.profile.diamonds === 1560);
+  await page.click('[data-go=unlock]'); // too few diamonds, so this says how to earn them
+  await expect(page.locator('dialog[open]')).toContainText('Each boss you beat');
+  await page.click('[data-tab=powerups]');
+  await page.click('[data-do=power][data-id=meteor]'); // a guest exists on the server from the first purchase on
+  await page.waitForFunction(() => session.profile.diamonds === 35 && !session.waiting);
+  await sql(`UPDATE profiles SET diamonds = 1560 WHERE user_id = '${await page.evaluate(() => session.user.id)}'`);
+  await page.evaluate(() => session.start());
   await page.click('[data-tab=heroes]');
   await page.click('[data-do=hero][data-id=sparky]');
   await page.waitForFunction(() => session.profile.diamonds === 1160 && game.hero.id === 'sparky');
@@ -46,17 +49,41 @@ test('buying packs, heroes, skins and towers', async ({ page, open }) => {
   await page.waitForFunction(() => game.towers.at(6).tempo > 0);
 });
 
-test('with packs off, the store explains how to earn diamonds', async ({ page, open }) => {
+test('buying a box', async ({ page, open }) => {
+  await open();
+  await page.click('[data-go=shop]');
+  const [store, account] = ['Store', 'Account'].map((name) => page.locator(`dialog[open][aria-label=${name}]`));
+  await page.click('[data-tab=boxes]');
+  const box = page.locator('.box', { hasText: 'Pirate Box' });
+  for (const inside of ['Pirate Pip', 'Water Pump', 'Treasure Ship skin', '€4.99']) await expect(box).toContainText(inside);
+  await box.locator('button').click();
+  await expect(account, 'a guest could lose it').toContainText('Make a free account first');
+  for (const [name, value] of Object.entries({ name: 'Robin', email: newEmail(), password: 'long-enough' })) await account.locator(`[name=${name}]`).fill(value);
+  await account.locator('[type=submit]').click();
+  await expect(account.locator('[data-out]')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await box.locator('button').click(); // to the payment page, which here pays at once and sends them back
+  await page.waitForURL('**/');
+  await ready(page);
+  await expect(store).toContainText('Pirate Box is yours');
+  await expect(page.locator('.box', { hasText: 'Pirate Box' })).toContainText('All yours');
+  await expect(page.locator('.box', { hasText: 'Hero Pack' })).toContainText('You already have 1 of these 6');
+  await page.click('[data-tab=heroes]');
+  await page.click('[data-do=use-hero][data-id=pip]');
+  await page.waitForFunction(() => game.hero.id === 'pip');
+});
+
+test('while nothing is for sale, the store only explains how to earn diamonds', async ({ page, open }) => {
   await page.route('**/api/me', async (route) => {
     const response = await route.fetch();
     const json = await response.json();
-    json.site.packs = false;
+    json.site.boxes = false;
     await route.fulfill({ response, json });
   });
   await open();
   await page.click('[data-go=diamonds]');
   await expect(page.locator('dialog[open]')).toContainText('Each boss you beat');
-  await expect(page.locator('[data-do=pack]')).toHaveCount(0);
+  await expect(page.locator('[data-tab=boxes]')).toBeHidden();
   await page.click('[data-tab=heroes]');
   await page.click('[data-do=hero][data-id=snowbot]');
   await expect(page.locator('dialog[open]')).toContainText('Here is how to earn them');

@@ -21,9 +21,6 @@
     { "name": "WRITE_LIMIT", "namespace_id": "7302", "simple": { "limit": 120, "period": 60 } }
   ],
   "vars": {
-    // "true" shows the diamond packs and gives them away through the test checkout. To try it on
-    // your own machine, put TEST_CHECKOUT=true in a file named .dev.vars instead of changing this.
-    "TEST_CHECKOUT": "false",
     // Password reset emails come from this address. Without it, or without "send_email", they are off.
     "MAIL_FROM": "noreply@toyboxbastion.com"
   },

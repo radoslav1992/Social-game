@@ -1,14 +1,14 @@
 import { BOARDS, BOARD_ORDER } from '../game/boards';
 import { DIAMONDS_FIRST_WIN, HEROES, HERO_ORDER, TOWERS, TOWER_ORDER, type HeroId, type PowerupId, type SkinId, type TowerKind } from '../game/config';
 import type { Session } from '../services/Session';
-import { DIAMOND_PACKS, HERO_PRICES, POWERUPS, SKINS, SKIN_ORDER, TOWER_PRICES } from '../services/catalog';
-import type { CheckoutSession, StoreService } from '../services/StoreService';
+import { BOXES, BOX_ORDER, HERO_PRICES, POWERUPS, SKINS, SKIN_ORDER, TOWER_PRICES, euros, missing, type BoxId } from '../services/catalog';
+import type { StoreService } from '../services/StoreService';
 import type { AudioEngine } from '../audio/AudioEngine';
 import { $, html, Modal, setText } from './dom';
 import { icon } from './icons';
 
-export type ShopTab = 'powerups' | 'towers' | 'heroes' | 'skins' | 'diamonds';
-const TABS: [ShopTab, string][] = [['powerups', 'Powerups'], ['towers', 'Towers'], ['heroes', 'Heroes'], ['skins', 'Tower skins'], ['diamonds', 'Diamonds']];
+export type ShopTab = 'boxes' | 'powerups' | 'towers' | 'heroes' | 'skins' | 'diamonds';
+const TABS: [ShopTab, string][] = [['boxes', 'Boxes'], ['powerups', 'Powerups'], ['towers', 'Towers'], ['heroes', 'Heroes'], ['skins', 'Tower skins'], ['diamonds', 'Diamonds']];
 /** Longer than the line in the build menu, for someone deciding whether to buy. */
 const PITCH: Partial<Record<TowerKind, string>> = {
   top: 'Drops a top onto the path. It rolls back along the line and hits everyone it meets, so it is best where they queue up.',
@@ -23,21 +23,25 @@ export class Shop {
   readonly modal = new Modal('Store', `<div class="chip" aria-label="Diamonds">${icon.diamond}<span data-balance></span></div>`);
   private tab: ShopTab = 'powerups';
   private pane: HTMLElement;
-  private checkout: CheckoutSession | null = null;
+  /** The box whose payment page is being opened. */
+  private leaving: BoxId | null = null;
   private busy = false;
   private notice = '';
   private session: Session;
   private store: StoreService;
   private audio: AudioEngine;
   private art: Art;
+  /** Opens the form for a new account, with a line on why. */
+  private register: (why: string) => void;
 
-  constructor(session: Session, store: StoreService, audio: AudioEngine, art: Art) {
+  constructor(session: Session, store: StoreService, audio: AudioEngine, art: Art, register: (why: string) => void) {
     this.session = session;
     this.store = store;
     this.audio = audio;
     this.art = art;
+    this.register = register;
     this.modal.body.append(
-      html(`<div class="mb-4 grid grid-cols-6 gap-2 sm:grid-cols-5" role="tablist">${TABS.map(([id, name], i) => `<button role="tab" class="btn !px-1.5 text-sm sm:col-span-1 ${i < 3 ? 'col-span-2' : 'col-span-3'}" data-tab="${id}">${name}</button>`).join('')}</div>`),
+      html(`<div class="mb-4 tabs" role="tablist">${TABS.map(([id, name]) => `<button role="tab" class="btn !px-1.5 text-sm" data-tab="${id}">${name}</button>`).join('')}</div>`),
       (this.pane = html('<div role="tabpanel"></div>')),
     );
     this.modal.body.addEventListener('click', (e) => this.click(e));
@@ -46,12 +50,11 @@ export class Shop {
 
   /** Sends the player to the diamonds tab, with a line on what they were short for. */
   short(what: string): void {
-    this.open('diamonds', `You need more diamonds for ${what}. ${this.session.site.packs ? 'Earn them by clearing waves, or pick up a pack.' : 'Here is how to earn them.'}`);
+    this.open('diamonds', `You need more diamonds for ${what}. Here is how to earn them.`);
   }
   open(tab: ShopTab = this.tab, notice = ''): void {
     this.tab = tab;
     this.notice = notice;
-    if (!this.busy) this.checkout = null;
     this.render();
     this.modal.open();
   }
@@ -62,7 +65,6 @@ export class Shop {
     this.notice = '';
     if (b.dataset.tab) {
       this.tab = b.dataset.tab as ShopTab;
-      this.checkout = null;
       this.render();
       return;
     }
@@ -74,9 +76,7 @@ export class Shop {
       case 'power': void this.bought(this.store.buyPowerup(id as PowerupId)); break;
       case 'use-hero': this.session.equip({ kind: 'hero', id: id as HeroId }); break;
       case 'use-skin': this.session.equip({ kind: 'skin', id: id as SkinId }); break;
-      case 'pack': void this.startCheckout(id); break;
-      case 'pay': void this.pay(); break;
-      case 'cancel': this.checkout = null; this.render(); break;
+      case 'box': void this.checkout(id as BoxId); break;
     }
   }
   /** One request at a time, so a double tap cannot buy twice. */
@@ -97,41 +97,47 @@ export class Shop {
     this.audio.play('deny');
     this.render();
   }
-  private async startCheckout(id: string): Promise<void> {
-    const pack = DIAMOND_PACKS.find((p) => p.id === id);
-    if (!pack) return;
+  /** Goes to Stripe's payment page. The button stays pressed until the browser has left. */
+  private async checkout(id: BoxId): Promise<void> {
+    if (this.session.user.isGuest) { this.register('Make a free account first, so that your box is never lost.'); return; }
     this.busy = true;
-    try {
-      this.checkout = await this.store.startCheckout(pack);
-      this.busy = false;
-      this.render();
-    } catch (e) { this.fail(e as Error); }
-  }
-  private async pay(): Promise<void> {
-    if (!this.checkout) return;
-    const { pack } = this.checkout;
-    this.busy = true;
+    this.leaving = id;
     this.render();
-    let problem: Error | null = null;
-    await this.store.finishCheckout(this.checkout).catch((e: Error) => { problem = e; });
+    try { await this.store.checkout(id); } catch (e) {
+      this.leaving = null;
+      this.fail(e as Error);
+    }
+  }
+  /** The browser can bring this page back exactly as it was left. */
+  back(): void {
+    if (!this.leaving) return;
+    this.leaving = null;
     this.busy = false;
-    this.checkout = null;
-    if (problem) { this.fail(problem); return; }
-    this.notice = `${pack.diamonds} diamonds added.`;
-    this.audio.play('buy');
+    this.render();
+  }
+  /** Back from Stripe with a payment to show for it. */
+  async opened(checkout: string): Promise<void> {
+    this.open('boxes', 'One moment, your box is being opened.');
+    try {
+      const { box, paid } = await this.store.confirm(checkout);
+      this.notice = paid ? `${BOXES[box].name} is yours. Have fun!` : `Your payment is on its way. ${BOXES[box].name} opens as soon as it arrives.`;
+      this.audio.play('buy');
+    } catch (e) { this.notice = (e as Error).message; }
     this.render();
   }
 
   private render(): void {
-    const p = this.session.profile;
+    const { profile: p, site } = this.session;
+    if (this.tab === 'boxes' && !site.boxes) this.tab = 'powerups';
     setText($(this.modal.el, '[data-balance]'), String(p.diamonds));
     for (const b of this.modal.body.querySelectorAll<HTMLElement>('[data-tab]')) {
       const on = b.dataset.tab === this.tab;
+      b.hidden = b.dataset.tab === 'boxes' && !site.boxes;
       b.setAttribute('aria-selected', String(on));
       b.classList.toggle('c-toy', on);
     }
     const note = this.notice ? `<p role="status" class="mb-3 card px-3 pt-2 pb-1.5 text-sm">${this.notice}</p>` : '';
-    this.pane.innerHTML = note + (this.checkout ? this.viewCheckout(this.checkout) : this.views[this.tab]());
+    this.pane.innerHTML = note + this.views[this.tab]();
   }
 
   private price = (n: number): string => `<i class="size-5">${icon.diamond}</i><span class="pt-0.5">${n}</span>`;
@@ -173,15 +179,30 @@ export class Shop {
         ${p.skins.includes(id) ? this.owned('skin', id, p.skin === id) : `<button class="btn w-full c-sun !px-2" data-quiet data-do="skin" data-id="${id}" aria-label="Unlock ${s.name} for ${s.price} diamonds">${this.price(s.price)}</button>`}
       </div>`;
     }).join('')}</div>`,
-    diamonds: () => (this.session.site.packs ? this.packs() : this.earning()),
+    diamonds: () => this.earning(),
+    boxes: () => this.boxes(),
   };
-  private packs = (): string => `<div class="grid gap-3 sm:grid-cols-3">${DIAMOND_PACKS.map((k, i) => `
-      <div class="flex items-center gap-3 card p-3 sm:flex-col sm:text-center">
-        <div class="flex shrink-0 items-end justify-center sm:h-20">${Array.from({ length: i + 1 }, (_, n) => `<i class="-mx-2" style="width:${34 + i * 8 + (n === 1 ? 10 : 0)}px">${icon.diamond}</i>`).join('')}</div>
-        <div class="flex-1 pl-2 sm:pl-0"><div class="text-xl font-black leading-tight tabular-nums">${k.diamonds}</div><div class="text-sm leading-snug">${k.name} pack. ${k.note}.</div></div>
-        <button class="btn c-sun sm:w-full" data-do="pack" data-id="${k.id}" aria-label="Buy ${k.diamonds} diamonds for ${k.price}">${k.price}</button>
-      </div>`).join('')}</div>`;
-  /** Shown while packs are not for sale. */
+  private boxes = (): string => {
+    const p = this.session.profile;
+    const has = { heroes: p.heroes as string[], towers: p.towers as string[], skins: p.skins as string[] };
+    const card = (id: BoxId): string => {
+      const box = BOXES[id];
+      const inside = [
+        ...box.heroes.map((k) => [HEROES[k].name, this.art.heroes[k], has.heroes.includes(k)] as const),
+        ...box.towers.map((k) => [TOWERS[k].name, this.art.towers()[k], has.towers.includes(k)] as const),
+        ...box.skins.map((k) => [`${SKINS[k].name} skin`, this.art.skins[k], has.skins.includes(k)] as const),
+      ];
+      const [left, all] = [missing(box, p), inside.length];
+      return `<article class="box" style="--box:${box.color}">
+        <h3>${box.name}</h3>
+        <ul class="box-in ${all > 7 ? 'box-many' : all === 4 || all === 7 ? 'box-some' : ''}">${inside.map(([name, src, mine]) => `<li ${mine ? 'data-mine' : ''}><img src="${src}" alt="" />${mine ? `<i>${icon.check}</i>` : ''}<span>${name}</span></li>`).join('')}</ul>
+        <p>${box.blurb}${left && left < all ? ` <b>You already have ${all - left} of these ${all}.</b>` : ''}</p>
+        ${left ? `<button class="btn c-sun" data-do="box" data-id="${id}" ${this.leaving ? 'disabled' : ''} aria-label="Buy ${box.name} for ${euros(box.price)}">${this.leaving === id ? 'Opening the payment page…' : euros(box.price)}</button>`
+        : `<div class="flex min-h-11 items-center justify-center gap-1 font-extrabold"><i class="size-6">${icon.check}</i>All yours</div>`}</article>`;
+    };
+    return `<p class="mb-3 text-sm leading-snug">What you see is what you get, for one payment with tax included. Everything here can also be earned by playing.</p>
+      <div class="grid gap-3 sm:grid-cols-2">${BOX_ORDER.map(card).join('')}</div>`;
+  };
   private earning = (): string => {
     const row = (what: string, n: number): string => `<dt>${what}</dt><dd class="flex items-center justify-end gap-1 font-extrabold tabular-nums"><i class="size-5">${icon.diamond}</i><span class="pt-0.5">${n}</span></dd>`;
     return `<div class="grid gap-3 sm:grid-cols-2">${BOARD_ORDER.map((id) => {
@@ -191,12 +212,4 @@ export class Shop {
         ${this.session.profile.highestWave < unlock ? `<p class="mt-2 text-sm">Opens when you clear wave ${unlock}.</p>` : ''}</div>`;
     }).join('')}<dl class="card grid grid-cols-[1fr_auto] items-center p-3">${row('Your first win, on any board', DIAMONDS_FIRST_WIN)}</dl></div>`;
   };
-  private viewCheckout({ pack }: CheckoutSession): string {
-    return `<div class="mx-auto max-w-sm card p-4">
-      <h3 class="mb-3 text-xl font-black">Check out</h3>
-      <div class="flex items-center gap-2 border-b-2 border-dashed border-ink/30 pb-3"><i class="size-8">${icon.diamond}</i><span class="flex-1">${pack.name} pack, ${pack.diamonds} diamonds</span><b>${pack.price}</b></div>
-      ${this.store.payments.simulated ? '<p class="my-3 text-sm leading-snug">This is a test checkout. No card is needed and nothing is charged.</p>' : ''}
-      <div class="flex gap-2"><button class="btn" data-do="cancel" ${this.busy ? 'disabled' : ''}>Back</button>
-      <button class="btn flex-1 c-mint" data-do="pay" ${this.busy ? 'disabled' : ''}>${this.busy ? 'Processing…' : `Pay ${pack.price}`}</button></div></div>`;
-  }
 }

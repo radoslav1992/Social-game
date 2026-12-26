@@ -12,13 +12,16 @@ export class Account {
   private view: 'register' | 'signin' | 'forgot' | 'reset' = 'register';
   /** From an emailed link, while its new password is being chosen. */
   private token = '';
+  /** What an account is needed for, when something asked for one. */
+  private why = '';
   private session: Session;
 
   constructor(session: Session) {
     this.session = session;
     this.modal.el.style.width = 'min(94vw, 440px)';
   }
-  open(): void {
+  open(why = ''): void {
+    this.why = why;
     this.render();
     this.modal.open();
   }
@@ -50,7 +53,7 @@ export class Account {
       <div class="mb-3 grid grid-cols-2 gap-2">
         <button class="btn ${reg ? 'c-toy' : ''}" data-view="register" aria-pressed="${reg}">Register</button>
         <button class="btn ${reg ? '' : 'c-toy'}" data-view="signin" aria-pressed="${!reg}">Sign in</button></div>
-      <p class="mb-3 text-sm leading-snug">${reg ? 'You are playing as a guest. Registering keeps your diamonds, heroes and best wave, and lets you play on any device.' : 'Signing in switches to that account. Your guest progress stays on this device.'}</p>
+      ${this.why ? `<p class="mb-3 card px-3 pt-2 pb-1.5 text-sm">${this.why}</p>` : ''}<p class="mb-3 text-sm leading-snug">${reg ? 'You are playing as a guest. Registering keeps your diamonds, heroes and best wave, and lets you play on any device.' : 'Signing in switches to that account. Your guest progress stays on this device.'}</p>
       <form class="grid gap-3" novalidate>
         ${reg ? '<label class="text-sm font-extrabold">Player name<input class="field" name="name" autocomplete="nickname" maxlength="20" /></label>' : ''}
         <label class="text-sm font-extrabold">Email<input class="field" name="email" type="email" autocomplete="email" /></label>

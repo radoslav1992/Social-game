@@ -2,7 +2,8 @@ import { currentUser, forgot, register, resetPassword, signIn, signOut, state } 
 import { ApiError, Ctx, type Env } from './http';
 import { leaderboard, setNickname } from './leaderboard';
 import { sharePage } from './share';
-import { buy, confirmOrder, createOrder, equip, reportRun, startRun, usePowerup } from './player';
+import { confirmCheckout, startCheckout, stripeEvent } from './checkout';
+import { buy, equip, reportRun, startRun, usePowerup } from './player';
 
 const ROUTES: [method: string, path: RegExp, handler: (ctx: Ctx, id: string) => Promise<unknown>][] = [
   ['GET', /^\/api\/me$/, async (ctx) => state(ctx, await currentUser(ctx))],
@@ -18,8 +19,9 @@ const ROUTES: [method: string, path: RegExp, handler: (ctx: Ctx, id: string) => 
   ['POST', /^\/api\/runs\/([\w-]{36})$/, reportRun],
   ['GET', /^\/api\/leaderboard\/(\w+)$/, leaderboard],
   ['POST', /^\/api\/nickname$/, setNickname],
-  ['POST', /^\/api\/orders$/, createOrder],
-  ['POST', /^\/api\/orders\/([\w-]{36})\/confirm$/, confirmOrder],
+  ['POST', /^\/api\/checkout$/, startCheckout],
+  ['POST', /^\/api\/checkout\/confirm$/, confirmCheckout],
+  ['POST', /^\/api\/stripe\/webhook$/, stripeEvent],
 ];
 
 export default {

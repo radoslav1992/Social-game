@@ -11,7 +11,13 @@ export interface Env {
   DB: D1Database;
   AUTH_LIMIT: RateLimit;
   WRITE_LIMIT: RateLimit;
-  TEST_CHECKOUT: string;
+  /** Secrets, set in Cloudflare and never in the repository. Without both, nothing is for sale. See "Selling boxes" in README.md. */
+  STRIPE_SECRET_KEY?: string;
+  STRIPE_WEBHOOK_SECRET?: string;
+  /** Emails of the accounts that see the boxes before everyone else does. */
+  SHOP_TESTERS?: string;
+  /** Only in the tests: the address of a stand-in for Stripe. */
+  STRIPE_API?: string;
   /** Both are missing until a sending domain is set up. See "Password reset emails" in README.md. */
   EMAIL?: SendEmail;
   MAIL_FROM?: string;

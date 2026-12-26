@@ -1,10 +1,10 @@
 import { BOARDS, waveGroups, type BoardId } from '../src/game/boards';
 import { daily, dayOf, DAILY_PRIZE, STREAK_PRIZE } from '../src/game/daily';
 import { CAMPAIGN_WAVES, DIAMONDS_FIRST_WIN, START_LIVES, isBoss, starsFor } from '../src/game/config';
-import { DIAMOND_PACKS, HERO_PRICES, POWERUPS, SKINS, TOWER_PRICES } from '../src/services/catalog';
+import { HERO_PRICES, POWERUPS, SKINS, TOWER_PRICES } from '../src/services/catalog';
 import type { PlayerState } from '../src/services/types';
 import { ensureUser, state } from './auth';
-import { ApiError, oneOf, text, type Ctx } from './http';
+import { ApiError, oneOf, type Ctx } from './http';
 import { saveScore, type List } from './leaderboard';
 
 const changed = (r: D1Result): boolean => r.meta.changes > 0;
@@ -158,35 +158,4 @@ export async function reportRun(ctx: Ctx, runId: string): Promise<PlayerState & 
   }
   const earned = await DB.prepare('SELECT earned FROM runs WHERE user_id = ? AND id = ?').bind(user.id, runId).first<number>('earned');
   return { ...(await state(ctx, user)), earned: earned ?? run.earned };
-}
-
-// ---- diamond packs ----
-
-/**
- * With a real provider, create its hosted checkout here and return the URL, then mark the order
- * paid from the provider's signed webhook. Only the test path below grants on the player's say-so.
- */
-export async function createOrder(ctx: Ctx): Promise<PlayerState & { orderId: string }> {
-  const packId = text((await ctx.body()).packId);
-  const pack = DIAMOND_PACKS.find((p) => p.id === packId);
-  if (!pack) throw new ApiError(400, 'Unknown pack.');
-  if (ctx.env.TEST_CHECKOUT !== 'true') throw new ApiError(503, 'Diamond packs are not on sale yet.');
-  const user = await ensureUser(ctx);
-  const id = crypto.randomUUID();
-  await ctx.env.DB.prepare("INSERT INTO orders (id, user_id, pack_id, diamonds, provider, status, created_at) VALUES (?, ?, ?, ?, 'test', 'pending', ?)")
-    .bind(id, user.id, pack.id, pack.diamonds, Date.now()).run();
-  return { ...(await state(ctx, user)), orderId: id };
-}
-
-export async function confirmOrder(ctx: Ctx, orderId: string): Promise<PlayerState> {
-  await ctx.body();
-  if (ctx.env.TEST_CHECKOUT !== 'true') throw new ApiError(503, 'Diamond packs are not on sale yet.');
-  const user = await ensureUser(ctx);
-  const { DB } = ctx.env;
-  const [paid] = await DB.batch([
-    DB.prepare("UPDATE orders SET status = 'paid' WHERE id = ? AND user_id = ? AND status = 'pending' AND provider = 'test'").bind(orderId, user.id),
-    DB.prepare('UPDATE profiles SET diamonds = diamonds + (SELECT diamonds FROM orders WHERE id = ?1) WHERE user_id = ?2 AND changes() > 0').bind(orderId, user.id),
-  ]);
-  if (!changed(paid)) throw new ApiError(409, 'That order is already finished.');
-  return state(ctx, user);
 }

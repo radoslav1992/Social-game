@@ -1,7 +1,7 @@
 import { cloudflare } from '@cloudflare/vite-plugin';
 import tailwindcss from '@tailwindcss/vite';
 import { defineConfig } from 'vite';
-import { ROOT, STATE } from './state.js';
+import { ROOT, SITE, STATE, WEBHOOK_SECRET } from './state.js';
 
 /** Reflections and shadows are most of the work when there is no graphics card, so tests do without. */
 const CHEAPER = [
@@ -20,14 +20,14 @@ const cheapLight = {
   },
 };
 
-// The real Worker and settings, plus a throwaway database, packs on sale and simulated email.
+// The real Worker and settings, plus a throwaway database, a stand-in for Stripe and simulated email.
 export default defineConfig({
   cacheDir: `${STATE}/vite`,
   plugins: [cheapLight, tailwindcss(), cloudflare({
     persistState: { path: STATE },
     config: (worker) => {
       worker.main = `${ROOT}tests/worker.js`;
-      Object.assign(worker.vars, { TEST_CHECKOUT: 'true', MAIL_FROM: 'noreply@example.com' });
+      Object.assign(worker.vars, { STRIPE_API: `${SITE}/api/test/stripe`, STRIPE_SECRET_KEY: 'sk_test_none', STRIPE_WEBHOOK_SECRET: WEBHOOK_SECRET, MAIL_FROM: 'noreply@example.com' });
       worker.send_email = [{ name: 'EMAIL' }];
     },
   })],

@@ -8,6 +8,10 @@ const SKINS: Record<SkinId, Skin> = {
   candy: { a: 0xff7db8, b: 0x8fe8d0, c: 0xffa6d0, trim: 0xffffff, wood: 0xffd3e6, metal: 0xf2a3bd, ice: 0xb8fbe9, bolt: 0xf486d6, fin: GLOSS, timber: GLOSS },
   arcade: { a: 0x6a48f0, b: 0x1fd3d8, c: 0xf52f9d, trim: 0x2de2e6, wood: 0x2b2760, metal: 0x8f86e6, ice: 0x2de2e6, bolt: 0xf52f9d, fin: GLOSS, timber: SATIN },
   trophy: { a: 0xf0bd3c, b: 0xfff0bd, c: 0xc98d2b, trim: 0xffe39a, wood: 0x6b2f22, metal: 0xffcf57, ice: 0xfff3c4, bolt: 0xffe066, fin: METAL, timber: WOOD },
+  circus: { a: 0xd62f3c, b: 0xfff3dc, c: 0x7b3fa6, trim: 0xf6c343, wood: 0x8c3040, metal: 0xf0b838, ice: 0xbfe6f7, bolt: 0xff9fd0, fin: GLOSS, timber: PAINT },
+  space: { a: 0xf2f4f7, b: 0xf57c2e, c: 0x3e566f, trim: 0x45d1c5, wood: 0xaab6c4, metal: 0xdfe6ee, ice: 0x9ff0ff, bolt: 0x5ff0d8, fin: GLOSS, timber: SATIN },
+  pirate: { a: 0x2c3e57, b: 0xc8402f, c: 0xefe0bd, trim: 0xe9b653, wood: 0x6d4326, metal: 0xdba23a, ice: 0x7fd9d6, bolt: 0xffd15c, fin: PAINT, timber: WOOD },
+  jungle: { a: 0x4f9e3f, b: 0xf2a33c, c: 0x2c7a62, trim: 0xf4eccb, wood: 0x9a6a3c, metal: 0xc98b4a, ice: 0xb6f0d2, bolt: 0xc8f060, fin: PAINT, timber: WOOD },
 };
 
 export interface TowerModel { group: THREE.Group; base: THREE.Mesh; head: THREE.Mesh; muzzle: number }
