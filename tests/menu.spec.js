@@ -3,7 +3,7 @@ import { expect, ready, test } from './helpers.js';
 test('a locked hero can be looked at and put back', async ({ page, open }) => {
   await open();
   const shown = () => page.evaluate(() => [document.querySelector('[data-go=hero][aria-pressed=true]').dataset.id, game.hero.id, session.profile.hero]);
-  for (const id of ['snowbot', 'sparky', 'rex', 'pip', 'cosmo']) {
+  for (const id of ['snowbot', 'sparky', 'rex', 'pip', 'cosmo', 'presto']) {
     await page.click(`[data-id=${id}]`);
     expect(await shown()).toEqual([id, id, 'captain']);
     await expect(page.locator('[data-go=play]')).toHaveCount(0);
@@ -46,6 +46,10 @@ test('the daily challenge can be found, played, left and continued', async ({ pa
   const now = () => page.evaluate(() => [game.map.id, game.twist.name, game.waves.endless, game.challenge]);
   const battle = ['pool', 'Hero Time', true, 4];
   expect(await now()).toEqual(battle);
+  await expect(page.locator('[data-act=meteor]'), 'the same battle for everyone').toBeHidden();
+  // The message only stays for a moment, so it is read in the same breath.
+  const said = await page.evaluate(() => { window.dispatchEvent(new KeyboardEvent('keydown', { code: 'Digit1', key: '1', bubbles: true })); return document.querySelector('#ui').textContent; });
+  expect(said).toContain('without powerups');
   await page.keyboard.press('Escape');
   await expect(page.locator('dialog[open] [data-rules]')).toContainText('Hero Time');
   await page.click('dialog[open] [data-a=resume]');
@@ -61,8 +65,26 @@ test('the daily challenge can be found, played, left and continued', async ({ pa
   expect(await now()).toEqual(battle);
   await page.evaluate(() => game.leak(99, false));
   await expect(page.locator('dialog[open]')).toContainText('today\'s challenge');
+  await page.evaluate(() => {
+    game.waves.cleared = 12;
+    session.profile.streak = { days: 3, last: 4 };
+    session.notify();
+    navigator.share = (sent) => { window.sent = sent; return Promise.resolve(); };
+  });
+  await expect(page.locator('[data-streak]')).toHaveText(' That is 3 days in a row. Day 7 pays 100 diamonds.');
+  await page.click('dialog[open] [data-a=share]');
+  expect(await page.evaluate(() => [sent.text, sent.url.replace(location.origin, '')])).toEqual(
+    ['Toybox Bastion daily, 5 January\nHero Time, Paddling Pool: 12 waves\n🟦🟦🟦🟦🟥🟦🟦🟦🟦🟥\n🟦🟦\n3 days in a row\n', '/share?daily&wave=12']);
   await page.click('dialog[open] [data-a=menu]');
   expect(await page.evaluate(() => [game.map.id, game.twist.name]), 'the board picked before').toEqual(['garden', '']);
+});
+
+test('a shared daily result opens the daily challenge', async ({ page }) => {
+  await page.goto('/share?daily&wave=12');
+  await ready(page);
+  await expect(page.locator('[data-go=daily]')).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('[data-go=play]')).toBeVisible();
+  expect(await page.evaluate(() => location.hash)).toBe('');
 });
 
 test('a board opens on the title screen as soon as it is earned', async ({ page, open }) => {
@@ -78,18 +100,20 @@ const SIZES = [[320, 568], [360, 640], [375, 667], [390, 664], [412, 802], [430,
 for (const [name, sizes] of [['upright', SIZES.filter(([w, h]) => h > w)], ['sideways', SIZES.filter(([w, h]) => w > h)]]) {
   test(`the title screen fits every ${name} screen`, async ({ page, open }) => {
     await open();
+    // The streak hangs over the corner of its button on purpose, which measures the same as words that do not fit.
+    await page.addStyleTag({ content: '.daily-streak { display: none }' });
     // The fullest it gets: a long name, plenty of diamonds, a locked board or hero on show, or a battle to continue.
     await page.evaluate(() => {
       game.renderer.render = () => {}; // only the layout matters here, and drawing makes every click wait
       Object.defineProperty(session, 'today', { get: () => 5 }); // the twist that takes the most words
-      Object.assign(session.profile, { highestWave: 8, diamonds: 12480, stars: { garden: 3, sandpit: 1 } });
+      Object.assign(session.profile, { highestWave: 8, diamonds: 12480, stars: { garden: 3, sandpit: 1 }, streak: { days: 12, last: 5 } });
       session.user = { ...session.user, name: 'Maximilian Longname' };
       localStorage.setItem('toybox.battle', JSON.stringify({ version: 1, user: session.user.id, run: { board: 'sandpit', id: null, cleared: 0, bosses: 0 }, game: { board: 'sandpit', waves: { wave: 15, endless: true } } }));
       session.notify();
     });
     for (const [width, height] of sizes) {
       await page.setViewportSize({ width, height });
-      for (const pick of ['[data-id=cosmo]', '[data-id=captain]', '[data-board=pool]', '[data-board=moon]', '[data-go=daily]', '[data-board=garden]']) {
+      for (const pick of ['[data-id=presto]', '[data-id=captain]', '[data-board=pool]', '[data-board=moon]', '[data-go=daily]', '[data-board=garden]']) {
         await page.click(pick);
         await expect.poll(() => page.evaluate(misfits), { message: `${width} by ${height} with ${pick}` }).toEqual([]);
       }
@@ -115,7 +139,8 @@ function misfits() {
     // A padlock hangs over the corner of its button on purpose.
     'a button does not hold its words': buttons.some((e) => !e.querySelector('.absolute') && e.scrollWidth > e.clientWidth + 1),
     'a button leaves the card': buttons.some((e) => box(e).left < card.left || box(e).right > card.right + 1),
-    'a button is too small for a thumb': buttons.some((e) => box(e).width < 44 || box(e).height < 39),
+    // On the narrowest phones, seven faces in a row leave 39 pixels for each.
+    'a button is too small for a thumb': buttons.some((e) => box(e).width < (innerWidth < 340 ? 39 : 44) || box(e).height < 39),
   };
   if (innerHeight > innerWidth) {
     Object.assign(problems, { 'card covers the hero': foot > card.top + 4, 'title covers the hero': head < title.bottom - 22, 'top row covers the title': title.top < top.bottom - 14 });

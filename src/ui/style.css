@@ -154,7 +154,9 @@
   .title i::after {
     content: attr(data-l);
     position: absolute;
-    inset: 0;
+    /* Tall letters stand out of their line box, so the shine has to reach past it. */
+    inset: -0.2em 0 -0.3em;
+    padding: 0.2em 0 0.3em;
     background: linear-gradient(174deg, rgb(255 255 255 / 0.34) 10%, rgb(255 255 255 / 0.04) 44%, rgb(70 20 0 / 0.2) 90%);
     background-clip: text;
     -webkit-background-clip: text;
@@ -227,10 +229,10 @@
 .menu-top { padding-top: max(12px, env(safe-area-inset-top)); }
 .menu-main { position: absolute; inset: 0; pointer-events: none; display: flex; flex-direction: column; justify-content: center; gap: clamp(10px, 3.4vh, 34px); padding: 24px 24px 24px clamp(24px, 7vw, 110px); }
 .menu-main .title { font-size: clamp(3rem, min(8.6vw, 19vh), 8.2rem); }
-.menu-card { container-type: inline-size; width: min(476px, 48vw); display: grid; grid-template-columns: minmax(0, 1fr); gap: clamp(8px, 1.8vh, 14px); padding: clamp(10px, 2.2vh, 18px); }
-/* Six faces share the width of the card, but never grow past what the height allows. */
+.menu-card { container-type: inline-size; width: min(476px, max(48vw, 346px)); display: grid; grid-template-columns: minmax(0, 1fr); gap: clamp(8px, 1.8vh, 14px); padding: clamp(10px, 2.2vh, 18px); }
+/* Seven faces share the width of the card, but never grow past what the height allows. */
 .menu-heroes { --gap: 8px; display: flex; gap: var(--gap); }
-.menu-face { --face: min(clamp(46px, 11vh, 84px), calc((100cqw - 5 * var(--gap)) / 6 - 8px)); width: var(--face); height: var(--face); }
+.menu-face { --face: min(clamp(46px, 11vh, 84px), calc((100cqw - 6 * var(--gap)) / 7 - 8px)); width: var(--face); height: var(--face); }
 .menu-blurb { line-height: 1.3; text-wrap: pretty; }
 /* The board on show has its name; the others are just their pictures. */
 .menu-go { display: flex; gap: 12px; }
@@ -241,6 +243,8 @@
 /* What the daily challenge is worth, next to its name. */
 .daily-prize { display: inline-flex; align-items: center; gap: 3px; margin-left: 6px; padding: 3px 8px 1px 5px; border-radius: 999px; background: rgb(46 31 22 / 0.1); font-size: 0.95rem; line-height: 1.2; vertical-align: -3px; }
 .daily-prize svg { width: 18px; height: 18px; margin-top: -2px; }
+/* Days in a row, on the corner of its button like the lock on a board. */
+.daily-streak { position: absolute; right: -7px; top: -8px; min-width: 22px; height: 22px; padding: 4px 5px 0; border-radius: 999px; background: linear-gradient(#ffd876, var(--color-sun)); box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.7), 0 2px 4px rgb(24 10 2 / 0.45); color: var(--color-ink); font-size: 0.8rem; font-weight: 900; font-style: normal; line-height: 1; text-align: center; }
 .daily-tag { font-size: 0.72rem; line-height: 1; }
 .daily-name, .menu-boards .btn[aria-pressed='true'] .daily-tag { display: none; }
 .menu-boards .btn[aria-pressed='true'] .daily-name { display: block; text-align: left; line-height: 1.25; }
@@ -251,6 +255,7 @@
 /* On a phone the board's name moves to the Play button, and the pictures share the row evenly. */
 .play-board { display: none; }
 @container (max-width: 429px) {
+  .menu-heroes { --gap: 4px; }
   .menu-boards .btn, .menu-boards .btn[aria-pressed='true'] { flex: 1; flex-direction: column; gap: 1px; padding-inline: 0; }
   .menu-boards .btn .board-name { display: none; }
   .menu-boards .btn[aria-pressed='true'] > span, .menu-boards .btn[aria-pressed='true'] > span .text-sm { font-size: 0.72rem; }
@@ -262,18 +267,18 @@
 }
 /* Two buttons side by side need tighter text once the card is this narrow. */
 @container (max-width: 326px) {
-  .menu-heroes { --gap: 5px; }
+  /* The faces reach a little past the text, so that each is still wide enough for a thumb. */
+  .menu-heroes { --gap: 2px; margin-inline: -9px; }
+  .menu-heroes .btn { flex: 1; }
   .menu-boards { gap: 6px; }
   .menu-go { gap: 8px; }
   .menu-go .btn { gap: 5px; padding-inline: 9px; font-size: 1.05rem; }
   .menu-go .btn[disabled] span { font-size: 0.8rem; }
 }
 @container (max-width: 280px) {
-  /* Faces and boards reach a little past the text, so that each is still wide enough for a thumb. */
-  .menu-heroes { --gap: 3px; margin-inline: -7px; }
+  /* So do the boards. */
   .menu-boards { gap: 3px; margin-inline: -7px; }
   .menu-boards .btn, .menu-boards .btn[aria-pressed='true'] { min-width: 0; }
-  .menu-heroes .btn { flex: 1; }
   .menu-go .btn[disabled] svg { display: none; }
   .menu-go [data-go=anew] { flex: 0 0 min-content; white-space: normal; line-height: 1.1; }
 }
@@ -282,7 +287,7 @@
   .menu-main .title { font-size: clamp(3.4rem, min(19vw, 12vh), 8rem); text-align: center; }
   .menu-card { width: min(100%, 476px); }
   .menu-heroes { justify-content: center; }
-  .menu-face { --face: min(clamp(46px, 9.2vh, 84px), calc((100cqw - 5 * var(--gap)) / 6 - 8px)); }
+  .menu-face { --face: min(clamp(46px, 9.2vh, 84px), calc((100cqw - 6 * var(--gap)) / 7 - 8px)); }
   .menu-blurb, .menu-card > p { text-align: center; }
 }
 @media (orientation: portrait) and (max-height: 760px) {

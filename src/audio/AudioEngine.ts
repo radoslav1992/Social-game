@@ -1,6 +1,6 @@
 export type Sfx = 'crossbow' | 'cannon' | 'boom' | 'slush' | 'shatter' | 'zap' | 'sword' | 'snowball' | 'spark' | 'coin' | 'pop'
   | 'dash' | 'slam' | 'nova' | 'blizzard' | 'overclock' | 'meteorFall' | 'meteor' | 'freezeAll' | 'click' | 'deny' | 'build' | 'upgrade'
-  | 'sell' | 'leak' | 'wave' | 'win' | 'lose' | 'buy' | 'whirl' | 'tune' | 'bite' | 'roar' | 'ray' | 'jet' | 'well' | 'charge' | 'warp'
+  | 'sell' | 'leak' | 'wave' | 'win' | 'lose' | 'buy' | 'whirl' | 'tune' | 'bite' | 'roar' | 'ray' | 'jet' | 'well' | 'card' | 'vanish' | 'abracadabra' | 'charge' | 'warp'
   | 'squirt' | 'bubble' | 'burst' | 'blast' | 'broadside' | 'rocket' | 'firework';
 
 interface Tone { type?: OscillatorType; f0: number; f1?: number; dur: number; gain?: number; at?: number }
@@ -81,8 +81,8 @@ export class AudioEngine {
     s.start(t, Math.random() * 0.5);
     s.stop(t + dur + 0.02);
   }
-  private arp(notes: number[], gap: number, dur: number, type: OscillatorType = 'triangle', gain = 0.22): void {
-    notes.forEach((f0, i) => this.tone({ type, f0, dur, gain, at: i * gap }));
+  private arp(notes: number[], gap: number, dur: number, type: OscillatorType = 'triangle', gain = 0.22, from = 0): void {
+    notes.forEach((f0, i) => this.tone({ type, f0, dur, gain, at: from + i * gap }));
   }
 
   play(id: Sfx): void {
@@ -128,6 +128,9 @@ export class AudioEngine {
       case 'ray': this.tone({ type: 'square', f0: 1700 * v, f1: 320, dur: 0.16, gain: 0.07 }); this.tone({ f0: 2400 * v, f1: 700, dur: 0.12, gain: 0.08 }); break;
       case 'jet': this.noise({ type: 'lowpass', f0: 700, f1: 2600, dur: 0.6, gain: 0.42 }); this.tone({ f0: 90, f1: 240, dur: 0.5, gain: 0.3 }); break;
       case 'well': this.tone({ f0: 320, f1: 48, dur: 1.1, gain: 0.34 }); this.tone({ type: 'triangle', f0: 640, f1: 70, dur: 1.2, gain: 0.12 }); this.noise({ f0: 2400, f1: 200, q: 2, dur: 0.9, gain: 0.14 }); break;
+      case 'card': this.noise({ f0: 3600 * v, f1: 1500, q: 2.4, dur: 0.07, gain: 0.16 }); this.tone({ type: 'triangle', f0: 1480 * v, f1: 1980, dur: 0.05, gain: 0.06 }); break;
+      case 'vanish': this.noise({ type: 'lowpass', f0: 2600, f1: 240, dur: 0.34, gain: 0.34 }); this.arp([1760, 1318, 988], 0.035, 0.14, 'sine', 0.12); this.arp([988, 1318, 1760, 2349], 0.04, 0.2, 'sine', 0.13, 0.26); break;
+      case 'abracadabra': this.arp([523, 659, 784, 1046, 1318, 1568, 2093], 0.05, 0.34, 'triangle', 0.14); this.arp([2637, 3136, 2637, 3520], 0.07, 0.2, 'sine', 0.06, 0.34); this.noise({ type: 'highpass', f0: 3800, f1: 8000, dur: 0.6, gain: 0.09 }); break;
       case 'charge': this.tone({ type: 'triangle', f0: 180, f1: 1500, dur: 1.6, gain: 0.12 }); this.tone({ f0: 186, f1: 1560, dur: 1.6, gain: 0.12 }); break;
       case 'warp': this.arp([1568, 1175, 1760, 2349], 0.04, 0.22, 'sine', 0.14); this.noise({ f0: 5200, f1: 500, q: 2, dur: 0.36, gain: 0.18 }); break;
       case 'squirt': this.noise({ f0: 1500 * v, f1: 3600, q: 1.6, dur: 0.24, gain: 0.2 }); this.tone({ f0: 260 * v, f1: 620, dur: 0.12, gain: 0.08 }); this.noise({ type: 'lowpass', f0: 1800, f1: 500, dur: 0.2, gain: 0.12, at: 0.16 }); break;

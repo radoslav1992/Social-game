@@ -1,6 +1,6 @@
 import { BOARDS, BOARD_ORDER, type BoardId } from '../game/boards';
 import { HEROES, HERO_ORDER, type HeroId } from '../game/config';
-import { DAILY_PRIZE, type Twist } from '../game/daily';
+import { DAILY_PRIZE, STREAK_PRIZE, standing, type Twist } from '../game/daily';
 import type { Session } from '../services/Session';
 import { HERO_PRICES } from '../services/catalog';
 import { $, esc, html } from './dom';
@@ -29,6 +29,8 @@ export interface MenuActions {
   account(): void;
   ranking(): void;
 }
+
+const days = (n: number): string => `${n} ${n === 1 ? 'day' : 'days'}`;
 
 const PAINTS = ['#e2513f', '#f4b52e', '#3b7fd6', '#58a85c'];
 const TITLE = ['Toybox', 'Bastion'].map((word, w) => [...word].map((l, i) =>
@@ -80,6 +82,12 @@ export class MainMenu {
     if (this.peek) this.actions.showBoard(id);
     else this.actions.pickBoard(id);
   }
+  showDaily(): void {
+    this.challenge = this.told = true;
+    this.peek = null;
+    this.actions.showBoard(this.board);
+    this.render();
+  }
   private sync(): void {
     this.shown = this.equipped = this.session.profile.hero;
     this.actions.preview(this.shown);
@@ -108,10 +116,7 @@ export class MainMenu {
         $(this.el, `[data-board=${b.dataset.board}]`).focus({ preventScroll: true });
         break;
       case 'daily':
-        this.challenge = this.told = true;
-        this.peek = null;
-        this.actions.showBoard(this.board);
-        this.render();
+        this.showDaily();
         $(this.el, '[data-go=daily]').focus({ preventScroll: true });
         break;
       case 'hero': {
@@ -137,6 +142,8 @@ export class MainMenu {
     const owned = p.heroes.includes(this.shown);
     const { board, peek, challenge } = this;
     const today = this.actions.today();
+    const day = this.session.today;
+    const streak = standing(p.streak, day);
     const saved = owned && !peek && !challenge && !this.anew ? this.actions.saved() : null;
     const { pay, unlock } = BOARDS[board];
     this.el.innerHTML = `
@@ -163,7 +170,7 @@ export class MainMenu {
             return id === board && !challenge
               ? `<button class="btn c-toy relative" data-go="board" data-board="${id}" aria-pressed="true">${icon[id]}<span class="text-left leading-tight"><span class="board-name">${name}<br></span>${locked ? '<span class="text-sm">Locked</span>' : stars(won)}</span></button>`
               : `<button class="btn relative" data-go="board" data-board="${id}" aria-pressed="false" aria-label="${name}, ${locked ? 'locked' : `${won} of 3 stars`}">${icon[id]}${locked ? '' : stars(won, 'size-3')}${badge}</button>`;
-          }).join('')}<button class="btn relative ${challenge ? 'c-toy' : ''}" data-go="daily" aria-pressed="${challenge}" aria-label="Daily challenge: ${today.twist.name}, ${BOARDS[today.board].name}">${icon.daily}<span class="daily-tag">Daily</span><span class="daily-name">Daily challenge<br><span class="text-sm">${BOARDS[today.board].name}</span></span></button></div>
+          }).join('')}<button class="btn relative ${challenge ? 'c-toy' : ''}" data-go="daily" aria-pressed="${challenge}" aria-label="Daily challenge: ${today.twist.name}, ${BOARDS[today.board].name}${streak ? `. ${days(streak)} in a row` : ''}">${icon.daily}${streak ? `<i class="daily-streak">${streak}</i>` : ''}<span class="daily-tag">Daily</span><span class="daily-name">Daily challenge<br><span class="text-sm">${BOARDS[today.board].name}</span></span></button></div>
           <div class="menu-go">
             ${owned && peek ? `<button class="btn flex-1" disabled>${icon.lock}<span class="pt-0.5">Clear wave ${unlock} to open ${BOARDS[board].name}</span></button>`
               : saved ? `<button class="btn flex-1 c-coral" data-go="resume"><span class="text-xl leading-none">Continue<span class="block pt-0.5 text-sm">${saved.challenge ? 'Daily challenge, ' : `${BOARDS[saved.board].name}, ${saved.endless ? 'Endless ' : ''}`}wave ${saved.wave}</span></span></button>
@@ -173,8 +180,8 @@ export class MainMenu {
               ? `<button class="btn c-mint" data-go="endless" ${owned && !peek ? '' : 'disabled'}>Endless</button>`
               : `<button class="btn" disabled title="Clear wave 10 to unlock">${icon.lock}<span class="text-left text-sm leading-tight">Endless<br>Clear wave 10</span></button>`}`}
           </div>
-          <p class="menu-best text-sm">${challenge ? `The same battle for everyone, until the crystal breaks. Each of the first ${DAILY_PRIZE.waves} waves pays ${DAILY_PRIZE.wave} extra diamonds, once a day. A new one starts in ${left(today.ends)}.`
-            : p.highestWave ? `Your best run cleared wave ${p.highestWave}. ${p.highestWave >= BOARDS.sandpit.unlock ? `This board pays ${pay.wave} diamonds a wave and ${pay.boss} a boss.` : ''}` : 'Ten waves, two bosses, one crystal to protect.'}</p>
+          <p class="menu-best text-sm">${challenge ? `Same battle for everyone, no powerups. The first ${DAILY_PRIZE.waves} waves pay ${DAILY_PRIZE.wave} extra diamonds each. ${!streak ? `Every seventh day in a row pays ${STREAK_PRIZE.diamonds}.` : p.streak.last === day ? `That is ${days(streak)} in a row: every seventh pays ${STREAK_PRIZE.diamonds}.` : `Today makes it ${streak + 1} days in a row: every seventh pays ${STREAK_PRIZE.diamonds}.`} Next one in ${left(today.ends)}.`
+            : p.highestWave ? `Your best run cleared wave ${p.highestWave}. ${p.highestWave >= BOARDS.sandpit.unlock ? `This board pays ${pay.wave} diamonds a wave and ${pay.boss} a boss.` : ''}` : 'Ten waves, two bosses, one crystal to protect.'}${challenge ? '' : ' <a class="whitespace-nowrap font-extrabold underline pointer-events-auto" href="/how-to-play">How to play</a>'}</p>
         </div>
       </div>`;
     this.measure();

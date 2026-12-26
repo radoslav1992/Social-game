@@ -309,4 +309,42 @@ function saucer(): EnemyGeo {
   return { body: t.geometry(), key: lamps.geometry(0), keyAt: [0, 0.86, 0], flat: true };
 }
 
+const FUR = 0xefe6d8;
+function addEars(t: Toy, y: number, z: number, k = 1): Toy {
+  for (const s of [-1, 1]) {
+    t.ball(0.115 * k, FUR, { p: [s * 0.15 * k, y + 0.27 * k, z - 0.02 * k], r: [-0.12, 0, -s * 0.2], s: [1, 2.9, 0.62], f: CLOTH }, 14)
+      .ball(0.07 * k, 0xf2a3ba, { p: [s * 0.153 * k, y + 0.27 * k, z + 0.03 * k], r: [-0.12, 0, -s * 0.2], s: [1, 3.3, 0.55], f: CLOTH }, 12);
+  }
+  return t;
+}
+/** For bosses, who are too big to become rabbits: ears on a headband. */
+export function ears(): THREE.BufferGeometry {
+  return addEars(new Toy().ring(0.26, 0.035, 0xc23d36, { p: [0, -0.1, 0], f: CLOTH }, 24), 0.1, 0).geometry(0);
+}
+/** The head of a white rabbit, chin at 0. It also looks out of the magician's hat. */
+export function rabbitHead(t: Toy, y: number, k: number, z = 0): Toy {
+  const at = (px: number, py: number, pz: number): [number, number, number] => [px * k, y + py * k, z + pz * k];
+  t.ball(0.36 * k, FUR, { p: at(0, 0.34, 0), s: [1.02, 0.94, 0.98], f: CLOTH }, 18)
+    .ball(0.13 * k, 0xf8f2e8, { p: at(-0.09, 0.22, 0.3), s: [1, 0.85, 0.8], f: CLOTH }, 12).ball(0.13 * k, 0xf8f2e8, { p: at(0.09, 0.22, 0.3), s: [1, 0.85, 0.8], f: CLOTH }, 12)
+    .ball(0.055 * k, 0xf2839f, { p: at(0, 0.31, 0.39), s: [1.25, 0.85, 0.8], f: GLOSS }, 10)
+    .box(0.09 * k, 0.09 * k, 0.03 * k, 0xffffff, { p: at(0, 0.13, 0.36), f: GLOSS }, 0.01);
+  for (const s of [-1, 1]) t.ball(0.068 * k, DARK, { p: at(s * 0.17, 0.42, 0.29), s: [1, 1.35, 0.6], f: GLOSS }, 12).ball(0.024 * k, 0xffffff, { p: at(s * 0.17 + 0.02, 0.46, 0.335), f: GLOW }, 6);
+  return addEars(t, y + 0.56 * k, z - 0.02 * k, k * 1.12);
+}
+/** What the magician turns people into: a plush rabbit in a bow tie. */
+export function rabbit(): THREE.BufferGeometry {
+  const t = new Toy()
+    .ball(0.34, FUR, { p: [0, 0.34, -0.06], s: [1, 0.95, 1.1], f: CLOTH }, 18)
+    .ball(0.14, 0xf8f2e8, { p: [0, 0.32, -0.46], f: CLOTH }, 12)
+    .ball(0.24, 0xf8f2e8, { p: [0, 0.32, 0.12], s: [0.95, 1, 0.8], f: CLOTH }, 14)
+    .ball(0.05, 0xc23d36, { p: [0, 0.56, 0.3], f: CLOTH }, 10);
+  for (const s of [-1, 1]) {
+    t.ball(0.13, FUR, { p: [s * 0.2, 0.08, 0.1], s: [0.85, 0.62, 1.7], f: CLOTH }, 12)
+      .ball(0.09, FUR, { p: [s * 0.24, 0.42, 0.24], s: [0.85, 1.2, 0.9], f: CLOTH }, 10)
+      .cone(0.09, 0.17, 0xc23d36, { p: [s * 0.1, 0.56, 0.29], r: [0, 0, s * Math.PI / 2], f: CLOTH }, 10);
+  }
+  rabbitHead(t, 0.52, 1, 0.04);
+  return t.geometry();
+}
+
 export const ENEMY_GEO: Record<EnemyKind, () => EnemyGeo> = { grunt, runner, tank, swarm, snowling, alien, frog, duckling, boss, crab, snowman, saucer, duck };

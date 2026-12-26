@@ -1,5 +1,5 @@
 import { BOARDS, waveGroups, type BoardId } from '../src/game/boards';
-import { daily, dayOf, DAILY_PRIZE } from '../src/game/daily';
+import { daily, dayOf, DAILY_PRIZE, STREAK_PRIZE } from '../src/game/daily';
 import { CAMPAIGN_WAVES, DIAMONDS_FIRST_WIN, START_LIVES, isBoss, starsFor } from '../src/game/config';
 import { DIAMOND_PACKS, HERO_PRICES, POWERUPS, SKINS, TOWER_PRICES } from '../src/services/catalog';
 import type { PlayerState } from '../src/services/types';
@@ -137,11 +137,16 @@ export async function reportRun(ctx: Ctx, runId: string): Promise<PlayerState & 
     // The day's prize pays only for waves past the best battle of that day so far.
     const { wave, waves } = DAILY_PRIZE;
     const prize = day === null ? '0' : `(${wave} * MAX(0, MIN(${waves}, ${cleared}) - MIN(${waves}, COALESCE((SELECT wave FROM scores WHERE board = 'daily' AND week = ${day} AND user_id = ?1), 0))))`;
+    // Every seventh day in a row pays too, with the first wave cleared that day.
+    const streak = day === null || cleared === 0 ? null : (await state(ctx, user)).profile.streak;
+    const row = streak?.last === (day ?? 0) - 1 && (streak.days + 1) % STREAK_PRIZE.every === 0
+      ? `(CASE WHEN EXISTS (SELECT 1 FROM scores WHERE board = 'daily' AND week = ${day} AND user_id = ?1) THEN 0 ELSE ${STREAK_PRIZE.diamonds} END)` : '0';
+    const extra = `${firstWin} + ${prize} + ${row}`;
     // The first statement matches only if no other request got here first; the second pays only if it did.
     await DB.batch([
-      DB.prepare(`UPDATE runs SET cleared = ?3, bosses = ?4, earned = earned + ?5 + ${firstWin} + ${prize} WHERE user_id = ?1 AND id = ?2 AND cleared = ?6 AND bosses = ?7`)
+      DB.prepare(`UPDATE runs SET cleared = ?3, bosses = ?4, earned = earned + ?5 + ${extra} WHERE user_id = ?1 AND id = ?2 AND cleared = ?6 AND bosses = ?7`)
         .bind(user.id, runId, cleared, bosses, pay, run.cleared, run.bosses),
-      DB.prepare(`UPDATE profiles SET diamonds = diamonds + ?2 + ${firstWin} + ${prize}, highest_wave = MAX(highest_wave, ?3), endless_unlocked = MAX(endless_unlocked, ${won})
+      DB.prepare(`UPDATE profiles SET diamonds = diamonds + ?2 + ${extra}, highest_wave = MAX(highest_wave, ?3), endless_unlocked = MAX(endless_unlocked, ${won})
         WHERE user_id = ?1 AND changes() > 0`).bind(user.id, pay, cleared),
       ...(cleared > run.cleared ? [saveScore(DB, run.board, user.id, run.started_at, cleared)] : []),
     ]);

@@ -1,11 +1,12 @@
 import * as THREE from 'three';
-import { CHROME, CLOTH, GLOSS, GLOW, MATTE, METAL, PAINT, SATIN, Toy, WOOD } from './Toy';
+import { CHROME, CLOTH, GLOSS, GLOW, MATTE, METAL, PAINT, SATIN, Toy, WOOD, type Finish } from './Toy';
 import { PALETTE as P, type HeroId } from '../game/config';
+import { rabbitHead } from './enemies';
 
 /** How a hero attacks: swinging an arm, kicking back a gun, or lunging with the whole head. */
 export type Pose = 'swing' | 'recoil' | 'bite';
-/** Forward is +z. `weapon` pivots at the shoulder, or the neck, and `rest` is where; `spinner` turns about y. */
-export interface HeroModel { group: THREE.Group; body: THREE.Mesh; weapon: THREE.Mesh; spinner: THREE.Mesh | null; pose: Pose; rest: THREE.Vector3 }
+/** Forward is +z. `weapon` pivots at the shoulder, or the neck, and `rest` is where; `spinner` turns about y, and sits `perch` high. */
+export interface HeroModel { group: THREE.Group; body: THREE.Mesh; weapon: THREE.Mesh; spinner: THREE.Mesh | null; perch: number; pose: Pose; rest: THREE.Vector3 }
 
 const SKIN = 0xf2c49c;
 const STEEL = 0xc9d0da;
@@ -327,6 +328,68 @@ function cosmo(): HeroModel {
   return assemble(body, gun, [-0.58, 0.7, 0.16], 'recoil', { toy: radar, p: [0.34, 2.06, -0.2] });
 }
 
+/** A five-pointed star made of gems, facing out from the middle of the model. */
+function star(t: Toy, r: number, color: number, [x, y, z]: [number, number, number], yaw: number, f: Finish): Toy {
+  for (let i = 0; i < 5; i++) {
+    const a = i * 1.2566;
+    t.gem(r, color, { p: [x - Math.sin(a) * r * 0.7 * Math.cos(yaw), y + Math.cos(a) * r * 0.7, z + Math.sin(a) * r * 0.7 * Math.sin(yaw)], r: [0, yaw, a], s: [0.5, 1.15, 0.45], f });
+  }
+  return t;
+}
+/** A stage magician out of a magic set, with somebody living in his hat. */
+function presto(): HeroModel {
+  const [coat, lining, waist, skin, hair, white] = [0x43307a, 0xc23d36, 0xe0a83a, 0xd59a6a, 0x231a24, 0xf7f2e8];
+  const body = boots(new Toy(), 0x241d2e)
+    .turn([[0, 0.24], [0.38, 0.24], [0.41, 0.3], [0.4, 0.44], [0, 0.46]], 0x2a2438, { f: CLOTH }, 26)
+    .turn([[0, 0.4], [0.415, 0.4], [0.425, 0.46], [0.4, 0.66], [0.31, 0.9], [0, 0.92]], waist, { f: CLOTH }, 26)
+    .plate([[-0.13, 0.17], [0.13, 0.17], [0.02, -0.16], [-0.02, -0.16]], 0.04, white, { p: [0, 0.74, 0.35], r: [-0.3, 0, 0], f: CLOTH }, 0.015)
+    .ball(0.055, lining, { p: [0, 0.88, 0.42], f: CLOTH }, 10);
+  for (const s of [-1, 1]) body.cone(0.1, 0.19, lining, { p: [s * 0.11, 0.88, 0.41], r: [0, 0, s * Math.PI / 2], f: CLOTH }, 12);
+  for (let i = 0; i < 2; i++) body.ball(0.03, P.brass, { p: [0, 0.56 - i * 0.1, 0.42], f: METAL }, 8);
+  // Tailcoat and cape: open shells, each with an inside of its own.
+  const shell = (outline: [number, number][], gap: number, color: number, inside: number): void => {
+    const cut = (o: [number, number][], c: number): void => { body.add(new THREE.LatheGeometry(o.map(([x, y]) => new THREE.Vector2(x, y)), 34, gap, Math.PI * 2 - gap * 2), c, { f: CLOTH }); };
+    cut(outline, color);
+    cut(outline.map(([x, y]): [number, number] => [x - 0.022, y]).reverse(), inside);
+  };
+  shell([[0.47, 0.3], [0.45, 0.5], [0.42, 0.68], [0.33, 0.92]], 0.5, coat, coat);
+  shell([[0.74, 0.1], [0.68, 0.24], [0.6, 0.5], [0.5, 0.78], [0.38, 0.95]], 1.15, coat, lining);
+  shell([[0.38, 0.92], [0.46, 1.02], [0.6, 1.24], [0.64, 1.36]], 1.35, coat, lining);
+  body.around(9, (a, i) => { if (i > 1 && i < 8) star(body, 0.065, P.yellow, [Math.sin(a) * (0.7 - (i % 2) * 0.1), 0.26 + (i % 2) * 0.28, Math.cos(a) * (0.7 - (i % 2) * 0.1)], a, GLOSS); });
+  body.ball(0.52, skin, { p: [0, 1.28, 0.05], f: SATIN }, 24)
+    .ball(0.085, 0xc08152, { p: [0, 1.2, 0.57], f: SATIN }, 12);
+  eyes(body, 1.27, 0.53, 0.19, 0.08);
+  for (const s of [-1, 1]) {
+    // Eyebrows that know something, sideburns, a waxed moustache.
+    body.box(0.2, 0.05, 0.06, hair, { p: [s * 0.2, 1.46 + (s > 0 ? 0.03 : 0), 0.5], r: [0, 0, s * 0.3], f: CLOTH }, 0.02)
+      .ball(0.12, hair, { p: [s * 0.47, 1.34, 0.12], s: [0.6, 1.5, 1.1], f: CLOTH }, 12)
+      .ball(0.085, hair, { p: [s * 0.11, 1.1, 0.55], r: [0, 0, -s * 0.12], s: [1.7, 0.62, 0.7], f: CLOTH }, 12)
+      .add(new THREE.TorusGeometry(0.085, 0.026, 8, 16, 4), hair, { p: [s * 0.29, 1.17, 0.5], r: [0, s * 0.5, s > 0 ? -2.1 : Math.PI + 2.1 - 4], f: CLOTH })
+      .ball(0.17, coat, { p: [s * 0.4, 0.78, 0.02], f: CLOTH }, 14);
+  }
+  body.cone(0.075, 0.2, hair, { p: [0, 0.94, 0.5], r: [Math.PI + 0.15, 0, 0], f: CLOTH }, 12)
+    // The hat is open on top.
+    .turn([[0, 0], [0.52, 0], [0.82, 0.03], [0.86, 0.07], [0.82, 0.1], [0.5, 0.09], [0.47, 0.13], [0.465, 0.32], [0.53, 0.5], [0.54, 0.53], [0.5, 0.54], [0.43, 0.3], [0, 0.28]], 0x2a2140, { p: [0, 1.57, -0.02], r: [-0.06, 0, 0], f: CLOTH }, 34)
+    .turn([[0.44, 0.1], [0.5, 0.11], [0.485, 0.24], [0.44, 0.25]], lining, { p: [0, 1.57, -0.02], r: [-0.06, 0, 0], f: SATIN }, 34)
+    .box(0.17, 0.17, 0.05, P.brass, { p: [0, 1.77, 0.47], r: [-0.06, 0, 0], f: METAL }, 0.03).box(0.09, 0.09, 0.06, lining, { p: [0, 1.77, 0.475], r: [-0.06, 0, 0], f: SATIN }, 0.02);
+  // Left arm, with a fan of cards.
+  body.pill(0.1, 0.2, coat, { p: [0.53, 0.62, 0.12], r: [0.6, 0, 0.35], f: CLOTH }).cyl(0.13, 0.12, 0.08, white, { p: [0.59, 0.51, 0.24], r: [1, 0, 0.2], f: CLOTH }, 16)
+    .ball(0.135, white, { p: [0.61, 0.46, 0.34], f: SATIN }, 14);
+  for (let i = 0; i < 4; i++) {
+    const a = (1.5 - i) * 0.34;
+    const [cx, cy] = [0.62 - Math.sin(a) * 0.3, 0.48 + Math.cos(a) * 0.3];
+    body.box(0.25, 0.36, 0.02, white, { p: [cx, cy, 0.44 + i * 0.018], r: [0, 0, a], f: GLOSS }, 0.008)
+      .gem(0.06, i % 2 ? hair : 0xd9483f, { p: [cx, cy, 0.455 + i * 0.018], r: [0, 0, a], s: [1, 1.35, 0.2], f: GLOSS });
+  }
+  const wand = new Toy()
+    .ball(0.14, white, { f: SATIN }, 14)
+    .turn([[0.1, -0.22], [0.16, -0.2], [0.15, -0.1], [0.1, -0.06]], white, { r: [0.5, 0, 0], f: CLOTH }, 14)
+    .cyl(0.035, 0.04, 0.86, 0x1d1826, { p: [0, 0.3, 0], f: GLOSS }, 12)
+    .cyl(0.042, 0.042, 0.15, white, { p: [0, 0.76, 0], f: GLOSS }, 12).cyl(0.046, 0.046, 0.13, white, { p: [0, -0.14, 0], f: GLOSS }, 12);
+  star(wand, 0.1, 0xffe07a, [0, 0.95, 0], 0, GLOW);
+  return assemble(body, wand, [-0.64, 0.7, 0.2], 'swing', { toy: rabbitHead(new Toy(), 0, 0.74), p: [0, 1.88, -0.04] });
+}
+
 function assemble(body: Toy, weapon: Toy, at: [number, number, number], pose: Pose, spin: { toy: Toy; p: [number, number, number] } | null = null): HeroModel {
   const group = new THREE.Group();
   const b = body.mesh();
@@ -341,10 +404,10 @@ function assemble(body: Toy, weapon: Toy, at: [number, number, number], pose: Po
     b.add(spinner);
   }
   group.add(b);
-  return { group, body: b, weapon: w, spinner, pose, rest: w.position.clone() };
+  return { group, body: b, weapon: w, spinner, perch: spin?.p[1] ?? 0, pose, rest: w.position.clone() };
 }
 
-const BUILD: Record<HeroId, () => HeroModel> = { captain, snowbot, sparky, rex, pip, cosmo };
+const BUILD: Record<HeroId, () => HeroModel> = { captain, snowbot, sparky, rex, pip, cosmo, presto };
 const cache = new Map<HeroId, HeroModel>();
 export function heroModel(id: HeroId): HeroModel {
   let model = cache.get(id);
