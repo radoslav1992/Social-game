@@ -1,8 +1,11 @@
 import { BOARD_ORDER } from '../game/boards';
 import { SKINS } from '../services/catalog';
+import { SUPPORT_EMAIL } from '../services/contact';
 import { HEROES, TOWERS } from '../game/config';
 import type { Session } from '../services/Session';
 import { $, esc, Modal } from './dom';
+
+const HELP = `<p class="mt-4 text-center text-sm">Need help? Write to <a class="font-extrabold underline select-text" href="mailto:${SUPPORT_EMAIL}">${SUPPORT_EMAIL}</a></p>`;
 
 export class Account {
   readonly modal = new Modal('Account');
@@ -38,7 +41,7 @@ export class Account {
           <dt>Heroes</dt><dd class="text-right font-extrabold">${p.heroes.map((h) => HEROES[h].name).join(', ')}</dd>
           <dt>Towers</dt><dd class="text-right font-extrabold">${p.towers.map((t) => TOWERS[t].name).join(', ')}</dd>
           <dt>Tower skins</dt><dd class="text-right font-extrabold">${p.skins.map((s) => SKINS[s].name).join(', ')}</dd>
-        </dl><p role="alert" class="text-sm font-extrabold text-[#b3261e]" data-error></p><button class="btn w-full" data-out>Sign out</button>`;
+        </dl><p role="alert" class="text-sm font-extrabold text-[#b3261e]" data-error></p><button class="btn w-full" data-out>Sign out</button>${HELP}`;
       $(this.modal.body, '[data-out]').addEventListener('click', () => void this.session.signOut().then(() => this.render(), (e: Error) => { $(this.modal.body, '[data-error]').textContent = e.message; }));
       return;
     }
@@ -55,7 +58,7 @@ export class Account {
         <p role="alert" class="text-sm font-extrabold text-[#b3261e]" data-error></p>
         <button class="btn c-mint" type="submit">${reg ? 'Register' : 'Sign in'}</button>
         ${!reg && this.session.site.resets ? '<button class="btn" type="button" data-view="forgot">Forgot your password?</button>' : ''}
-      </form>`;
+      </form>${HELP}`;
     this.wire((val) => (reg ? this.session.register(val('name'), val('email'), val('password')) : this.session.signIn(val('email'), val('password'))), () => this.render());
   }
   /** Asking for a link by email, and choosing the new password it leads to. */
@@ -68,7 +71,7 @@ export class Account {
         <p role="alert" class="text-sm font-extrabold text-[#b3261e]" data-error></p>
         <button class="btn c-mint" type="submit">${chosen ? 'Save password' : 'Email me a link'}</button>
         <button class="btn" type="button" data-view="signin">Back to sign in</button>
-      </form>`;
+      </form>${HELP}`;
     this.wire((val) => (chosen ? this.session.resetPassword(this.token, val('email'), val('password')) : this.session.forgot(val('email'))), () => {
       if (chosen) { this.view = 'signin'; this.render(); return; }
       $(this.modal.body, '[data-info]').textContent = 'If that email has an account, a link is on its way. It works for one hour. Check your spam folder too.';

@@ -92,6 +92,5 @@ The board is meant to look like a real toy set on a walnut table by a window.
 ## Before launch
 
 - **Payments.** Create a Stripe Checkout or Lemon Squeezy session in `createOrder` (`worker/player.ts`), add a webhook route that verifies the provider's signature and marks the order paid, and replace `SimulatedPayments` in the client.
-- **Password reset emails** need a sending domain. The steps are in the README. Until then, a player who forgets their password cannot get back in.
 - **Email verification** does not exist. Someone who registers with a mistyped email cannot reset their password.
 - **Account deletion** has no button yet. Deleting a `users` row removes everything linked to it.

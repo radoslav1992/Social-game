@@ -1,3 +1,4 @@
+import { SUPPORT_EMAIL } from '../src/services/contact';
 import type { Env } from './http';
 
 /** Needs both the Cloudflare Email Service binding and an address on a domain set up for sending. */
@@ -11,6 +12,7 @@ export async function sendReset(env: Env, to: string, link: string): Promise<voi
   await env.EMAIL.send({
     from: { email: env.MAIL_FROM, name: 'Toybox Bastion' },
     to,
+    replyTo: SUPPORT_EMAIL,
     subject: 'Reset your Toybox Bastion password',
     text: `${why}\n\nChoose a new password: ${link}\n\n${end}\n`,
     html: `<!DOCTYPE html><html lang="en"><body style="margin:0;padding:24px;background:#fbf4e4;color:#2e1f16;font:16px/1.5 system-ui,sans-serif">

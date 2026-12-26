@@ -39,14 +39,14 @@ To deploy from your own machine instead, run `npx wrangler login` once, then `np
 
 Diamond packs are hidden until real payments exist. To see them on your own machine, with a test checkout that gives them away, put `TEST_CHECKOUT=true` in a file named `.dev.vars`.
 
-### Password reset emails
+### Email
 
-"Forgot your password?" stays hidden until email is set up. It uses Cloudflare Email Service:
+Both addresses are on `toyboxbastion.com` and go through Cloudflare Email Service, under Compute, Email Service in the dashboard.
 
-1. Have a domain that uses Cloudflare DNS. A `workers.dev` address cannot send email.
-2. In the dashboard, open Compute, Email Service, Email Sending, choose Onboard Domain, and add the DNS records it lists.
-3. Switch the account to the Workers Paid plan (from $5 a month). On the free plan, Cloudflare only delivers to addresses you have verified yourself.
-4. In `wrangler.jsonc`, add `"send_email": [{ "name": "EMAIL" }]`, and add `"MAIL_FROM": "noreply@your-domain.com"` to `vars`.
+- **Password resets** are sent from `noreply@`, which is `MAIL_FROM` in `wrangler.jsonc`. The domain has to stay onboarded under Email Sending. The account also needs the Workers Paid plan (from $5 a month): on the free plan, Cloudflare only delivers to addresses you have verified yourself, and players would wait for a link that never comes.
+- **Support** mail goes to `support@`, which the game shows under Account. A rule under Email Routing, Routing Rules forwards it to your own inbox. Without that rule, Cloudflare turns the mail away. To change the address, edit `src/services/contact.ts` and the rule.
+
+To turn password resets off again, remove `MAIL_FROM`.
 
 Locally, emails are not sent. The dev server prints where it saved each one.
 
