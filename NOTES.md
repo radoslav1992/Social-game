@@ -134,6 +134,6 @@ The board is meant to look like a real toy set on a walnut table by a window.
 
 ## Before launch
 
-- **Payments** are built and wait for Stripe's keys and migration `0007`. See "Selling boxes" in the README. `TAX_CODE` in `worker/checkout.ts` is Stripe's general one for digital services. A lawyer should read the terms, privacy and refund pages once.
+- **Payments** are built and wait for Stripe's keys. See "Selling boxes" in the README. `TAX_CODE` in `worker/checkout.ts` is Stripe's general one for digital services. A lawyer should read the terms, privacy and refund pages once.
 - **Email verification** does not exist. Someone who registers with a mistyped email cannot reset their password.
 - **Account deletion** has no button yet. Deleting a `users` row removes everything linked to it, except the record of payments, which loses its link to the player.
