@@ -209,7 +209,7 @@ test('a refund that Stripe turns down is tried again every hour', async ({ playe
   expect((await a.post('withdraw', { purchase: id, due: 499, name: 'Robin' })).purchase.withdrawn).toMatchObject({ due: 499, sent: null });
   expect(await owns(a), 'the statement counts all the same').toEqual(['', '', '']);
   await expect.poll(() => mailTo(user.email).join()).toContain('within 14 days');
-  expect(mailTo('support@toyboxbastion.com').join(), 'someone has to know').toContain(id);
+  await expect.poll(() => mailTo('support@toyboxbastion.com').join(), 'someone has to know').toContain(id);
   await fetch(`${SITE}/api/test/stripe/stuck/pi_${id}`, { method: 'DELETE' });
   const hourly = () => fetch(`${SITE}/api/test/hourly`);
   await hourly();
