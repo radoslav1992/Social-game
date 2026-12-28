@@ -24,6 +24,9 @@
     // Password reset emails come from this address. Without it, or without "send_email", they are off.
     "MAIL_FROM": "noreply@toyboxbastion.com"
   },
+  // Without this, a deploy deletes every text variable that was added in the dashboard, such as SHOP_TESTERS.
+  // Secrets are never deleted. The variables above are still set from this file every time.
+  "keep_vars": true,
   "send_email": [{ "name": "EMAIL" }],
   // Once an hour the Worker finishes refunds and emails for withdrawals that did not go through at first.
   "triggers": { "crons": ["23 * * * *"] },
