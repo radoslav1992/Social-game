@@ -25,6 +25,8 @@
     "MAIL_FROM": "noreply@toyboxbastion.com"
   },
   "send_email": [{ "name": "EMAIL" }],
+  // Once an hour the Worker finishes refunds and emails for withdrawals that did not go through at first.
+  "triggers": { "crons": ["23 * * * *"] },
   // Cloudflare publishes a test copy of every branch that is not live, and fails the branch without
   // this block. It is empty so that test copies never reach the live database: they save nothing.
   "previews": {}

@@ -21,3 +21,15 @@ export async function sendReset(env: Env, to: string, link: string): Promise<voi
 <p>${end}</p></body></html>`,
   });
 }
+
+const esc = (s: string): string => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+
+/** Sends plain text. An empty line starts a new paragraph. */
+export async function sendNotice(env: Env, to: string, subject: string, text: string): Promise<void> {
+  if (!env.EMAIL || !env.MAIL_FROM) throw new Error('Email is not set up.');
+  await env.EMAIL.send({
+    from: { email: env.MAIL_FROM, name: 'Toybox Bastion' }, to, replyTo: SUPPORT_EMAIL, subject, text: `${text}\n`,
+    html: `<!DOCTYPE html><html lang="en"><body style="margin:0;padding:24px;background:#fbf4e4;color:#2e1f16;font:16px/1.5 system-ui,sans-serif">${text.split('\n\n').map((p) => `
+<p>${esc(p).replaceAll('\n', '<br>')}</p>`).join('')}</body></html>`,
+  });
+}

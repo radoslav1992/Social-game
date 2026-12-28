@@ -3,6 +3,7 @@ import { dayOf } from '../game/daily';
 import type { PowerupId } from '../game/config';
 import { RequestError } from './api';
 import type { AuthService } from './AuthService';
+import { DIAMONDS, LISTS, type Items } from './catalog';
 import type { Equip, SaveService } from './SaveService';
 import { GUEST, newProfile, type Leaderboard, type PlayerState, type Profile, type Site, type User } from './types';
 
@@ -18,7 +19,10 @@ export interface Battle { board: BoardId; id: string | null; cleared: number; bo
   /** Lives left at the win, which decide the stars. */
   lives?: number;
   /** Set for the daily challenge. */
-  day?: number }
+  day?: number;
+  /** Whatever they have fought it with that has a price. It decides what they can still get their money back for. */
+  used?: Items }
+const nothing = (): Items => ({ heroes: [], towers: [], skins: [] });
 
 /**
  * The current player as last confirmed by the server. Requests run one at a time, and only the
@@ -129,12 +133,15 @@ export class Session {
     else this.registerBattle(battle, START_TRIES);
   }
   private registerBattle(battle: Battle, tries: number): void {
+    let later = false; // something was used while the request was on its way
     this.run(async () => {
-      const r = await this.saves.startRun(battle.board, battle.day);
+      const used = structuredClone(battle.used ?? nothing());
+      const r = await this.saves.startRun(battle.board, battle.day, used);
       battle.id = r.runId;
+      later = JSON.stringify(used) !== JSON.stringify(battle.used ?? nothing());
       return r;
     }).then(() => {
-      if (battle === this.battle && (battle.cleared || battle.bosses)) this.sendProgress();
+      if (battle === this.battle && (battle.cleared || battle.bosses || later)) this.sendProgress();
     }, (e: Error) => {
       if (battle !== this.battle) return;
       if (tries === START_TRIES) this.onProblem(passing(e) ? 'The server could not be reached. Diamonds will count once it is back.' : e.message);
@@ -143,13 +150,25 @@ export class Session {
   }
   waveCleared(wave: number): void { this.battle.cleared = wave; this.sendProgress(); }
   bossDown(): void { this.battle.bosses++; this.sendProgress(); }
+  /** Notes what is on the board. Only what is new and has a price is passed on. */
+  playedWith(items: Items): void {
+    const { battle } = this;
+    const used = (battle.used ??= nothing());
+    let news = false;
+    for (const list of LISTS) for (const id of items[list] as string[]) {
+      if (!DIAMONDS[list][id] || (used[list] as string[]).includes(id)) continue;
+      (used[list] as string[]).push(id);
+      news = true;
+    }
+    if (news && battle.id) this.sendProgress();
+  }
   won(lives: number): void { this.battle.lives = lives; this.sendProgress(); }
 
   private sendProgress(tries = RETRIES): void {
     const { battle } = this;
     this.run(async () => {
       if (!battle.id) return { user: this.user, profile: this.profile, site: this.site, earned: 0 };
-      const r = await this.saves.reportRun(battle.id, battle.cleared, battle.bosses, battle.lives);
+      const r = await this.saves.reportRun(battle.id, battle.cleared, battle.bosses, battle.lives, battle.used ?? nothing());
       if (battle === this.battle) this.earned = r.earned;
       return r;
     }).catch((e: Error) => {

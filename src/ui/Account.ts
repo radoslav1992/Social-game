@@ -3,9 +3,11 @@ import { SKINS } from '../services/catalog';
 import { SUPPORT_EMAIL } from '../services/contact';
 import { HEROES, TOWERS } from '../game/config';
 import type { Session } from '../services/Session';
+import { WITHDRAW_LABEL } from '../services/withdrawal';
 import { $, esc, Modal } from './dom';
 
-const HELP = `<p class="mt-4 text-center text-sm">Need help? Read <a class="font-extrabold underline" href="/how-to-play">how to play</a>, or write to <a class="font-extrabold underline select-text" href="mailto:${SUPPORT_EMAIL}">${SUPPORT_EMAIL}</a></p>`;
+const HELP = `<p class="mt-4 text-center text-sm">Need help? Read <a class="font-extrabold underline" href="/how-to-play">how to play</a>, or write to <a class="font-extrabold underline select-text" href="mailto:${SUPPORT_EMAIL}">${SUPPORT_EMAIL}</a></p>
+  <p class="mt-1 text-center text-sm">${[['terms', 'Terms'], ['privacy', 'Privacy'], ['refunds', 'Refunds']].map(([page, name]) => `<a class="px-1.5 font-extrabold underline" href="/${page}">${name}</a>`).join(' ')}</p>`;
 
 export class Account {
   readonly modal = new Modal('Account');
@@ -15,15 +17,22 @@ export class Account {
   /** What an account is needed for, when something asked for one. */
   private why = '';
   private session: Session;
+  /** Opens the dialog for changing one's mind about a purchase. */
+  private withdraw: () => void;
 
-  constructor(session: Session) {
+  constructor(session: Session, withdraw: () => void) {
     this.session = session;
+    this.withdraw = withdraw;
     this.modal.el.style.width = 'min(94vw, 440px)';
   }
   open(why = ''): void {
     this.why = why;
     this.render();
     this.modal.open();
+  }
+  openSignIn(why: string): void {
+    this.view = 'signin';
+    this.open(why);
   }
   /** Opens on the form for a new password, whoever is signed in. */
   openReset(token: string): void {
@@ -44,7 +53,9 @@ export class Account {
           <dt>Heroes</dt><dd class="text-right font-extrabold">${p.heroes.map((h) => HEROES[h].name).join(', ')}</dd>
           <dt>Towers</dt><dd class="text-right font-extrabold">${p.towers.map((t) => TOWERS[t].name).join(', ')}</dd>
           <dt>Tower skins</dt><dd class="text-right font-extrabold">${p.skins.map((s) => SKINS[s].name).join(', ')}</dd>
-        </dl><p role="alert" class="text-sm font-extrabold text-[#b3261e]" data-error></p><button class="btn w-full" data-out>Sign out</button>${HELP}`;
+        </dl><p role="alert" class="text-sm font-extrabold text-[#b3261e]" data-error></p><button class="btn w-full" data-out>Sign out</button>
+        <p class="mt-4 mb-1.5 text-center text-sm">Changed your mind about a box you bought?</p><button class="btn w-full" data-withdraw>${WITHDRAW_LABEL}</button>${HELP}`;
+      $(this.modal.body, '[data-withdraw]').addEventListener('click', this.withdraw);
       $(this.modal.body, '[data-out]').addEventListener('click', () => void this.session.signOut().then(() => this.render(), (e: Error) => { $(this.modal.body, '[data-error]').textContent = e.message; }));
       return;
     }

@@ -31,6 +31,7 @@ export type EngineEvents = {
   won: [];
   lost: [];
   padTap: [pad: number, tower: Tower | null];
+  built: [];
   emptyTap: [];
   frame: [];
   resize: [];
@@ -305,6 +306,7 @@ export class Engine {
     if (this.towers.at(pad) || this.gold < cost) return false;
     this.gold -= cost;
     this.towers.build(pad, kind);
+    this.events.emit('built');
     return true;
   }
   upgrade(t: Tower): boolean {

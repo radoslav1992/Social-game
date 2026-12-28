@@ -52,8 +52,15 @@
   - Diamonds cannot be bought. Packs of them existed only as a test, and no money was ever taken for them. The same proposal would switch off bought game currency for minors by default.
   - Everything in a box can also be earned with diamonds, and powerups are not sold for money.
   - Only accounts can buy, because a guest who clears their cookies would lose what they paid for.
-  - A full refund takes back what the box added, unless another paid box also holds it. Partial refunds and disputes change nothing in the game.
+  - A full refund takes back what the box added, unless another paid box also holds it. Partial refunds made in Stripe and disputes change nothing in the game.
   - Someone who already owns part of a box is told so, and pays the full price. A box with nothing new in it cannot be bought.
+- **Changing one's mind.** EU law gives buyers 14 days to withdraw, and online shops have to offer it as a function: a button named "Withdraw from contract here", then "Confirm withdrawal", then an email with the content, date and time. Everyone gets it, under Account, under the boxes and from the page about refunds (`worker/withdraw.ts`, `src/ui/Withdrawal.ts`, `src/services/withdrawal.ts`).
+  - Whatever they have fought a battle with stays theirs, and the rest is refunded. A hero or skin counts from the start of a battle, a tower once it is built. Each thing's share of the price follows its price in diamonds, and cents are rounded up for the player. Changing a price in diamonds therefore changes what is owed for boxes already sold.
+  - The game reports what is on the board along with the battle's progress. Someone who tampers with their own game could hide that they used something, and get money back for a toy they then lose.
+  - What counts as used is noted on one paid box at most, and never for something they had earned before buying the box.
+  - The statement and the change to the account are written together. The refund and the email follow, and the Worker repeats whichever failed every hour. A refund made by hand in Stripe after the withdrawal counts as the refund, so nothing is paid twice.
+  - The button works for six more days than it says, because the law moves a last day that falls on a weekend or holiday.
+  - Nothing is on sale without email, because a withdrawal could not be confirmed.
 - **Four tower skins** came with the themed boxes: Big Top, Space Station, Treasure Ship and Jungle. They cost 180 to 250 diamonds.
 
 - **Pages for search engines.** `public/` has four pages written by hand, each about something a player might look for: how to play, 3D tower defense in a browser, games like Thronefall, and playing on a phone. They hold their text themselves, because a search engine cannot read much from a 3D game. The page about Thronefall says that we make this game, says when Thronefall is the better choice, and names other games. Prices on the how to play page are checked against the game by a test.
@@ -127,6 +134,6 @@ The board is meant to look like a real toy set on a walnut table by a window.
 
 ## Before launch
 
-- **Payments** are built and wait for Stripe's keys. See "Selling boxes" in the README. Before real sales the game still needs pages for its terms, privacy and refunds, with the seller's legal name, and links to them in the store. `TAX_CODE` in `worker/checkout.ts` is Stripe's general one for digital services.
+- **Payments** are built and wait for Stripe's keys and migration `0007`. See "Selling boxes" in the README. `TAX_CODE` in `worker/checkout.ts` is Stripe's general one for digital services. A lawyer should read the terms, privacy and refund pages once.
 - **Email verification** does not exist. Someone who registers with a mistyped email cannot reset their password.
 - **Account deletion** has no button yet. Deleting a `users` row removes everything linked to it, except the record of payments, which loses its link to the player.

@@ -1,20 +1,21 @@
 import { BOARDS, waveGroups, type BoardId } from '../src/game/boards';
 import { daily, dayOf, DAILY_PRIZE, STREAK_PRIZE } from '../src/game/daily';
 import { CAMPAIGN_WAVES, DIAMONDS_FIRST_WIN, START_LIVES, isBoss, starsFor } from '../src/game/config';
-import { HERO_PRICES, POWERUPS, SKINS, TOWER_PRICES } from '../src/services/catalog';
+import { DIAMONDS, POWERUPS } from '../src/services/catalog';
 import type { PlayerState } from '../src/services/types';
 import { ensureUser, state } from './auth';
 import { ApiError, oneOf, type Ctx } from './http';
 import { saveScore, type List } from './leaderboard';
+import { played } from './withdraw';
 
 const changed = (r: D1Result): boolean => r.meta.changes > 0;
 
 /** What is bought once and kept: its prices, the column listing what a player owns, and the one for what they use. */
 interface Kept { prices: Record<string, number>; list: 'heroes' | 'skins' | 'towers'; active: 'hero' | 'skin' | null }
 const KEPT: Record<'hero' | 'skin' | 'tower', Kept> = {
-  hero: { prices: HERO_PRICES, list: 'heroes', active: 'hero' },
-  skin: { prices: Object.fromEntries(Object.entries(SKINS).map(([id, s]) => [id, s.price])), list: 'skins', active: 'skin' },
-  tower: { prices: TOWER_PRICES, list: 'towers', active: null }, // every tower they own can be built
+  hero: { prices: DIAMONDS.heroes, list: 'heroes', active: 'hero' },
+  skin: { prices: DIAMONDS.skins, list: 'skins', active: 'skin' },
+  tower: { prices: DIAMONDS.towers, list: 'towers', active: null }, // every tower they own can be built
 };
 
 // Every purchase is one conditional UPDATE, so two at once can never overspend.
@@ -82,6 +83,7 @@ export async function startRun(ctx: Ctx): Promise<PlayerState & { runId: string 
   const id = crypto.randomUUID();
   await ctx.env.DB.prepare(`INSERT INTO runs (user_id, id, started_at, board) VALUES (?1, ?2, ?3, ?4)
     ON CONFLICT (user_id) DO UPDATE SET id = ?2, started_at = ?3, board = ?4, cleared = 0, bosses = 0, earned = 0`).bind(user.id, id, Date.now(), board).run();
+  await played(ctx, user.id, body.used);
   return { ...now, runId: id };
 }
 
@@ -119,6 +121,7 @@ export async function reportRun(ctx: Ctx, runId: string): Promise<PlayerState & 
   const count = (v: unknown): number => (Number.isSafeInteger(v) && (v as number) >= 0 ? (v as number) : 0);
   const user = await ensureUser(ctx);
   const { DB } = ctx.env;
+  await played(ctx, user.id, body.used);
   const run = await DB.prepare('SELECT board, started_at, cleared, bosses, earned FROM runs WHERE user_id = ? AND id = ?').bind(user.id, runId)
     .first<{ board: List; started_at: number; cleared: number; bosses: number; earned: number }>();
   if (!run) throw new ApiError(409, 'Another battle was started, so this one no longer earns diamonds.');
