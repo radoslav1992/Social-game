@@ -1,4 +1,4 @@
-import { BOXES, missing, type BoxId } from '../src/services/catalog';
+import { BOXES, LISTS, missing, type BoxId } from '../src/services/catalog';
 import type { PlayerState } from '../src/services/types';
 import { currentUser, state } from './auth';
 import { ApiError, oneOf, text, type Ctx } from './http';
@@ -8,7 +8,6 @@ import { createCheckout, getCheckout, onSale, readEvent, type Checkout } from '.
 const GAME = 'toybox-bastion';
 /** Stripe's code for "electronically supplied services", which Managed Payments accepts. */
 const TAX_CODE = 'txcd_10000000';
-const LISTS = ['heroes', 'towers', 'skins'] as const;
 
 /** Opens Stripe's payment page for a box. Only for accounts: a guest who loses the cookie would lose what they paid for. */
 export async function startCheckout(ctx: Ctx): Promise<{ url: string }> {
@@ -64,7 +63,7 @@ export async function stripeEvent(ctx: Ctx): Promise<{ received: true }> {
 }
 
 /** What is in the JSON list `from` and not in the list `than`. */
-const without = (from: string, than: string): string => `(SELECT json_group_array(value) FROM json_each(${from}) WHERE value NOT IN (SELECT value FROM json_each(${than})))`;
+export const without = (from: string, than: string): string => `(SELECT json_group_array(value) FROM json_each(${from}) WHERE value NOT IN (SELECT value FROM json_each(${than})))`;
 
 /** Gives a player what they paid for. Safe to repeat: only the first report of a payment counts. */
 async function open({ env: { DB } }: Ctx, checkout: Checkout): Promise<void> {
@@ -74,7 +73,7 @@ async function open({ env: { DB } }: Ctx, checkout: Checkout): Promise<void> {
   const payment = typeof checkout.payment_intent === 'string' ? checkout.payment_intent : checkout.payment_intent?.id ?? null;
   await DB.batch([
     DB.prepare(`INSERT INTO purchases (id, user_id, box, items, granted, amount, currency, payment_intent, paid_at)
-      SELECT ?1, user_id, ?3, ?4, json_object(${LISTS.map((l) => `'${l}', json(${without(`?4, '$.${l}'`, l)})`).join(', ')}), ?5, ?6, ?7, ?8
+      SELECT ?1, user_id, ?3, ?4, ${lists((l) => without(`?4, '$.${l}'`, l))}, ?5, ?6, ?7, ?8
       FROM profiles WHERE user_id = ?2 ON CONFLICT (id) DO NOTHING`)
       .bind(checkout.id, user, id, items, checkout.amount_total ?? box.price, checkout.currency ?? 'eur', payment, Date.now()),
     DB.prepare(`UPDATE profiles SET ${LISTS.map((l) => `${l} = (SELECT json_group_array(value) FROM (SELECT value FROM json_each(${l}) UNION ALL
@@ -83,24 +82,35 @@ async function open({ env: { DB } }: Ctx, checkout: Checkout): Promise<void> {
   if (!(await DB.prepare('SELECT 1 FROM purchases WHERE id = ?').bind(checkout.id).first())) console.error(`Payment ${checkout.id} names no player who exists.`);
 }
 
+/** Every list of a purchase, each made by `sql`, as one JSON object. */
+export const lists = (sql: (list: string) => string): string => `json_object(${LISTS.map((l) => `'${l}', json(${sql(l)})`).join(', ')})`;
+
 /**
- * A full refund takes back what the box added, except for what another paid box also holds. What stays is
- * still listed as granted, so that it goes when that other box is refunded too.
+ * Takes what refunded boxes added out of a player's hands, except for what another paid box also holds. What
+ * stays is still listed as granted, so that it goes when that other box is refunded too.
  */
+export function settle(DB: D1Database, user: string | null): D1PreparedStatement[] {
+  const each = (column: string, list: string, refunded: string): string => `SELECT j.value FROM purchases b, json_each(b.${column}, '$.${list}') j WHERE b.user_id = ?1 AND b.refunded_at ${refunded}`;
+  return [
+    DB.prepare(`UPDATE profiles SET ${LISTS.map((l) => `${l} = (SELECT json_group_array(value) FROM json_each(${l}) WHERE value NOT IN (${each('granted', l, 'IS NOT NULL')}) OR value IN (${each('items', l, 'IS NULL')}))`).join(', ')}
+      WHERE user_id = ?1`).bind(user),
+    DB.prepare(`UPDATE purchases SET granted = ${lists((l) => `(SELECT json_group_array(value) FROM json_each(granted, '$.${l}') WHERE value IN (SELECT o.value FROM profiles p, json_each(p.${l}) o WHERE p.user_id = ?1))`)}
+      WHERE user_id = ?1 AND refunded_at IS NOT NULL`).bind(user),
+    DB.prepare(`UPDATE profiles SET hero = CASE WHEN hero IN (SELECT value FROM json_each(heroes)) THEN hero ELSE 'captain' END,
+      skin = CASE WHEN skin IN (SELECT value FROM json_each(skins)) THEN skin ELSE 'classic' END WHERE user_id = ?1`).bind(user),
+  ];
+}
+
+/** All the money went back, so all of the box goes, with what was kept after withdrawing from it. */
 async function takeBack({ env: { DB } }: Ctx, payment: string, ours: boolean): Promise<void> {
   const row = await DB.prepare('SELECT user_id FROM purchases WHERE payment_intent = ?').bind(payment).first<{ user_id: string | null }>();
   if (!row) {
     if (ours) throw new ApiError(409, 'That payment is not known yet.'); // the refund overtook it, and Stripe will send it again
     return;
   }
-  const each = (column: string, list: string, refunded: string): string => `SELECT j.value FROM purchases b, json_each(b.${column}, '$.${list}') j WHERE b.user_id = ?1 AND b.refunded_at ${refunded}`;
   await DB.batch([
-    DB.prepare('UPDATE purchases SET refunded_at = ? WHERE payment_intent = ? AND refunded_at IS NULL').bind(Date.now(), payment),
-    DB.prepare(`UPDATE profiles SET ${LISTS.map((l) => `${l} = (SELECT json_group_array(value) FROM json_each(${l}) WHERE value NOT IN (${each('granted', l, 'IS NOT NULL')}) OR value IN (${each('items', l, 'IS NULL')}))`).join(', ')}
-      WHERE user_id = ?1`).bind(row.user_id),
-    DB.prepare(`UPDATE purchases SET granted = json_object(${LISTS.map((l) => `'${l}', json((SELECT json_group_array(value) FROM json_each(granted, '$.${l}') WHERE value IN (SELECT o.value FROM profiles p, json_each(p.${l}) o WHERE p.user_id = ?1)))`).join(', ')})
-      WHERE user_id = ?1 AND refunded_at IS NOT NULL`).bind(row.user_id),
-    DB.prepare(`UPDATE profiles SET hero = CASE WHEN hero IN (SELECT value FROM json_each(heroes)) THEN hero ELSE 'captain' END,
-      skin = CASE WHEN skin IN (SELECT value FROM json_each(skins)) THEN skin ELSE 'classic' END WHERE user_id = ?1`).bind(row.user_id),
+    DB.prepare(`UPDATE purchases SET refunded_at = COALESCE(refunded_at, ?1), used = ${lists(() => "'[]'")},
+      granted = ${lists((l) => `(SELECT json_group_array(value) FROM (SELECT value FROM json_each(granted, '$.${l}') UNION SELECT value FROM json_each(used, '$.${l}')))`)} WHERE payment_intent = ?2`).bind(Date.now(), payment),
+    ...settle(DB, row.user_id),
   ]);
 }

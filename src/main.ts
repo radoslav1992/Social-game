@@ -24,6 +24,7 @@ import { Loader } from './ui/Loader';
 import { MainMenu } from './ui/MainMenu';
 import { Ranking } from './ui/Ranking';
 import { Shop } from './ui/Shop';
+import { Withdrawal } from './ui/Withdrawal';
 import { stars } from './ui/stars';
 import { TouchControls } from './ui/TouchControls';
 import { TowerMenu } from './ui/TowerMenu';
@@ -100,8 +101,9 @@ async function boot(): Promise<void> {
     setTimeout(() => t.remove(), 2100);
   };
 
-  const account = new Account(session);
-  const shop = new Shop(session, store, audio, { heroes: heroArt, skins: skinArt, towers: () => towerThumbs(skin) }, (why) => account.open(why));
+  const withdrawal = new Withdrawal(session, store, (why) => account.openSignIn(why));
+  const account = new Account(session, () => withdrawal.open());
+  const shop = new Shop(session, store, audio, { heroes: heroArt, skins: skinArt, towers: () => towerThumbs(skin) }, (why) => account.open(why), () => withdrawal.open());
   const ranking = new Ranking(session);
   const towerMenu = new TowerMenu(engine, towerThumbs(skin), () => session.profile.towers);
   const joystick = new TouchControls(engine);
@@ -140,6 +142,7 @@ async function boot(): Promise<void> {
   };
   pauseModal.onClose = resumeIfClear;
   shop.modal.onClose = resumeIfClear;
+  withdrawal.modal.onClose = resumeIfClear;
 
   const hud = new HUD(engine, session, { power: usePower, pause, mute: toggleMute });
   const openShop = (tab?: Parameters<Shop['open']>[0], note?: string): void => {
@@ -190,6 +193,10 @@ async function boot(): Promise<void> {
 
   // ---- flow ----
   let bestBefore = 0;
+  /** Whoever withdraws from a purchase gets their money back for what they have never fought with. */
+  const noteUse = (): void => {
+    if (engine.mode === 'battle') session.playedWith({ heroes: [session.profile.hero], skins: [session.profile.skin], towers: engine.towers.list.map((t) => t.kind) });
+  };
   /** Boss tricks that only a hero can spoil. Each is explained once a visit. */
   const tips: Partial<Record<EnemyKind, string>> = {
     crab: 'The crab dived under the boards. Towers cannot reach it, but your hero can dig it out.',
@@ -197,6 +204,7 @@ async function boot(): Promise<void> {
     duck: 'The duck blew a bubble around itself. Your hero can burst it with one hit.',
   };
   const enterBattle = (): void => {
+    noteUse();
     bestBefore = session.profile.highestWave;
     menu.show(false);
     hud.show(true);
@@ -302,6 +310,7 @@ async function boot(): Promise<void> {
     if (engine.towers.music) audio.play('tune');
     banner(boss ? 'Boss wave' : `Wave ${wave}`, boss ? 'var(--color-coral)' : 'var(--color-sun)');
   });
+  engine.events.on('built', noteUse);
   engine.events.on('waveCleared', (wave) => session.waveCleared(wave));
   engine.events.on('bossDown', () => { session.bossDown(); toast(`Boss down. +${BOARDS[engine.map.id].pay.boss} diamonds`); });
   engine.events.on('trick', (kind) => {
@@ -329,6 +338,7 @@ async function boot(): Promise<void> {
       engine.hero.setModel(session.profile.hero);
       hud.show(true);
     }
+    noteUse();
   };
   session.onChange(showProfile);
   showProfile(); // catches a reply that arrived while the last portraits were being drawn
@@ -390,6 +400,10 @@ async function boot(): Promise<void> {
     void started.then(() => { if (paid) void shop.opened(paid); else shop.open('boxes'); });
   }
   addEventListener('pageshow', () => shop.back());
+  if (location.hash === '#withdraw') { // from the page about refunds
+    history.replaceState(null, '', '/');
+    void started.then(() => withdrawal.open());
+  }
   if (location.hash === '#daily') { // from a shared result
     history.replaceState(null, '', '/');
     menu.showDaily();

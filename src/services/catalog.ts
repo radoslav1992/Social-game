@@ -20,15 +20,22 @@ export const POWERUPS: Record<PowerupId, { name: string; price: number; blurb: s
   freeze: { name: 'Global Freeze', price: 20, blurb: 'Stops every enemy for 5 seconds' },
 };
 
+/** What a player keeps for good, by the lists it is kept in. */
+export const LISTS = ['heroes', 'towers', 'skins'] as const;
+export interface Items { heroes: HeroId[]; towers: TowerKind[]; skins: SkinId[] }
+export const DIAMONDS: Record<keyof Items, Record<string, number>> = {
+  heroes: HERO_PRICES, towers: TOWER_PRICES, skins: Object.fromEntries(Object.entries(SKINS).map(([id, s]) => [id, s.price])),
+};
+
 /**
  * What can be bought with money. The store shows everything inside a box before it is paid for, nothing
  * is ever left to chance, and all of it can be earned with diamonds as well. Keep it that way: paid random
  * contents count as gambling in some countries, and the EU is about to ban them for anyone under 18.
  */
-export interface Box { name: string; blurb: string;
+export interface Box extends Items { name: string; blurb: string;
   /** In euro cents, tax included. */
   price: number;
-  color: string; heroes: HeroId[]; towers: TowerKind[]; skins: SkinId[] }
+  color: string }
 export type BoxId = 'circus' | 'space' | 'pirate' | 'jungle' | 'towers' | 'skins' | 'heroes' | 'all';
 
 const bought = <K extends string>(prices: Record<K, number>): K[] => (Object.keys(prices) as K[]).filter((id) => prices[id] > 0);
@@ -48,5 +55,5 @@ export const BOXES: Record<BoxId, Box> = {
 export const BOX_ORDER = Object.keys(BOXES) as BoxId[];
 export const euros = (cents: number): string => `€${(cents / 100).toFixed(2)}`;
 /** What a player would get from a box that they do not have yet. */
-export const missing = (box: Box, has: { heroes: HeroId[]; towers: TowerKind[]; skins: SkinId[] }): number =>
-  (['heroes', 'towers', 'skins'] as const).reduce((n, list) => n + (box[list] as string[]).filter((id) => !(has[list] as string[]).includes(id)).length, 0);
+export const missing = (box: Box, has: Items): number =>
+  LISTS.reduce((n, list) => n + (box[list] as string[]).filter((id) => !(has[list] as string[]).includes(id)).length, 0);

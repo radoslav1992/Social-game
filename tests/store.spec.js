@@ -73,6 +73,71 @@ test('buying a box', async ({ page, open }) => {
   await page.waitForFunction(() => game.hero.id === 'pip');
 });
 
+test('changing their mind about a box', async ({ page, open }) => {
+  const [email, password] = [newEmail(), 'long-enough'];
+  await open();
+  await page.evaluate(([email, password]) => session.register('Robin', email, password), [email, password]);
+  const buy = (box) => page.evaluate(async (box) => {
+    const post = async (path, body) => (await fetch(`/api/${path}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })).json();
+    const { url } = await post('checkout', { box });
+    await fetch(url, { redirect: 'manual' });
+    await post('checkout/confirm', { session: url.split('/').at(-1) });
+    await session.start();
+  }, box);
+  await buy('space');
+  await buy('pirate');
+
+  // Pip fights and builds the Water Pump, so both are his to keep. The skin was never used.
+  await page.evaluate(() => session.equip({ kind: 'hero', id: 'pip' }));
+  await page.click('[data-go=play]');
+  await page.waitForFunction(() => game.rig.blend === 1);
+  await page.evaluate(() => { game.waves.held = true; game.gold = 500; game.build(6, 'pump'); });
+  await page.click('[data-act=pause]');
+  await page.click('[data-a=shop]');
+  await page.click('[data-tab=boxes]');
+  await page.click('[data-do=withdraw]');
+  const dialog = page.locator('dialog[open][aria-label="Withdraw from a purchase"]');
+  await expect(dialog).toContainText('Pirate Pip and Water Pump, because you have played with them');
+  const share = `€${(Math.ceil((499 * 240) / (575 + 220 + 240)) / 100).toFixed(2)}`;
+  await expect(dialog).toContainText(`${share} of €4.99`);
+  await dialog.getByLabel('Space Box').check();
+  await expect(dialog).toContainText('€4.99, to the card');
+  await expect(dialog).not.toContainText('You keep');
+  await dialog.getByLabel('Pirate Box').check();
+  await expect(dialog.getByLabel('Your name')).toHaveValue('Robin');
+  await dialog.getByLabel('Your name').fill('');
+  await dialog.getByRole('button', { name: 'Confirm withdrawal' }).click();
+  await expect(dialog.getByRole('alert')).toContainText('Enter your name');
+  await dialog.getByLabel('Your name').fill('Robin Hood');
+  await dialog.getByRole('button', { name: 'Confirm withdrawal' }).click();
+  await expect(dialog).toContainText('Your withdrawal is confirmed');
+  await expect(dialog).toContainText(`${share} is on its way back`);
+  await expect(dialog).toContainText(email);
+  expect(await page.evaluate(() => [game.hero.id, session.profile.towers.includes('pump'), session.profile.skins])).toEqual(['pip', true, ['classic', 'space']]);
+  await dialog.locator('[data-w=close]').click();
+  await page.keyboard.press('Escape');
+  await page.click('[data-a=resume]');
+  await page.waitForFunction(() => !game.paused);
+
+  // From the page about refunds, where someone who is signed out is asked to sign in first.
+  await page.goto('/refunds');
+  await page.click('.play');
+  await ready(page);
+  await expect(dialog).toContainText('went back');
+  await dialog.locator('[data-w=close]').click();
+  await page.evaluate(() => session.signOut());
+  await page.goto('/refunds');
+  await page.click('.play');
+  await ready(page);
+  await dialog.locator('[data-w=sign-in]').click();
+  const account = page.locator('dialog[open][aria-label=Account]');
+  await account.locator('[name=email]').fill(email);
+  await account.locator('[name=password]').fill(password);
+  await account.locator('[type=submit]').click();
+  await account.locator('[data-withdraw]').click();
+  await expect(dialog).toContainText('Space Box');
+});
+
 test('while nothing is for sale, the store only explains how to earn diamonds', async ({ page, open }) => {
   await page.route('**/api/me', async (route) => {
     const response = await route.fetch();

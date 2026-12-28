@@ -3,6 +3,7 @@ import { api, RequestError } from './api';
 import { HERO_PRICES, POWERUPS, SKINS, TOWER_PRICES, type BoxId } from './catalog';
 import type { Session } from './Session';
 import type { PlayerState } from './types';
+import type { Purchase } from './withdrawal';
 
 export class StoreService {
   private session: Session;
@@ -16,6 +17,13 @@ export class StoreService {
   /** Back from it. `paid` is false for ways of paying that take a while, whose box opens when the money arrives. */
   confirm(checkout: string): Promise<PlayerState & { box: BoxId; paid: boolean }> {
     return this.session.run(() => api('checkout/confirm', { session: checkout }));
+  }
+
+  /** Boxes bought lately. Progress still on its way goes first, so what was just played with is counted. */
+  async purchases(): Promise<Purchase[]> { return (await this.session.run(() => api<PlayerState & { purchases: Purchase[] }>('purchases'))).purchases; }
+  /** `due` is what the player was shown, so that nothing else can happen to them. */
+  async withdraw({ id, due }: Purchase, name: string): Promise<Purchase> {
+    return (await this.session.run(() => api<PlayerState & { purchase: Purchase }>('withdraw', { purchase: id, due, name }))).purchase;
   }
 
   /** Each buy resolves to false when the player cannot afford it, and throws if the server fails. */

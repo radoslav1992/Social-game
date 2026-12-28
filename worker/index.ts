@@ -4,6 +4,7 @@ import { leaderboard, setNickname } from './leaderboard';
 import { sharePage } from './share';
 import { confirmCheckout, startCheckout, stripeEvent } from './checkout';
 import { buy, equip, reportRun, startRun, usePowerup } from './player';
+import { finishWithdrawals, purchases, withdraw } from './withdraw';
 
 const ROUTES: [method: string, path: RegExp, handler: (ctx: Ctx, id: string) => Promise<unknown>][] = [
   ['GET', /^\/api\/me$/, async (ctx) => state(ctx, await currentUser(ctx))],
@@ -22,6 +23,8 @@ const ROUTES: [method: string, path: RegExp, handler: (ctx: Ctx, id: string) => 
   ['POST', /^\/api\/checkout$/, startCheckout],
   ['POST', /^\/api\/checkout\/confirm$/, confirmCheckout],
   ['POST', /^\/api\/stripe\/webhook$/, stripeEvent],
+  ['GET', /^\/api\/purchases$/, purchases],
+  ['POST', /^\/api\/withdraw$/, withdraw],
 ];
 
 export default {
@@ -46,4 +49,6 @@ export default {
       return new Response(JSON.stringify({ error: known ? e.message : 'The server had a problem. Try again in a moment.' }), { status: known ? e.status : 500, headers: ctx.headers });
     }
   },
+  /** Every hour, as set in wrangler.jsonc. */
+  scheduled: (_, env) => finishWithdrawals(env),
 } satisfies ExportedHandler<Env>;

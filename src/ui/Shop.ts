@@ -3,6 +3,7 @@ import { DIAMONDS_FIRST_WIN, HEROES, HERO_ORDER, TOWERS, TOWER_ORDER, type HeroI
 import type { Session } from '../services/Session';
 import { BOXES, BOX_ORDER, HERO_PRICES, POWERUPS, SKINS, SKIN_ORDER, TOWER_PRICES, euros, missing, type BoxId } from '../services/catalog';
 import type { StoreService } from '../services/StoreService';
+import { WITHDRAW_DAYS, WITHDRAW_LABEL } from '../services/withdrawal';
 import type { AudioEngine } from '../audio/AudioEngine';
 import { $, html, Modal, setText } from './dom';
 import { icon } from './icons';
@@ -33,13 +34,16 @@ export class Shop {
   private art: Art;
   /** Opens the form for a new account, with a line on why. */
   private register: (why: string) => void;
+  /** Opens the dialog for changing one's mind about a purchase. */
+  private withdraw: () => void;
 
-  constructor(session: Session, store: StoreService, audio: AudioEngine, art: Art, register: (why: string) => void) {
+  constructor(session: Session, store: StoreService, audio: AudioEngine, art: Art, register: (why: string) => void, withdraw: () => void) {
     this.session = session;
     this.store = store;
     this.audio = audio;
     this.art = art;
     this.register = register;
+    this.withdraw = withdraw;
     this.modal.body.append(
       html(`<div class="mb-4 tabs" role="tablist">${TABS.map(([id, name]) => `<button role="tab" class="btn !px-1.5 text-sm" data-tab="${id}">${name}</button>`).join('')}</div>`),
       (this.pane = html('<div role="tabpanel"></div>')),
@@ -77,6 +81,7 @@ export class Shop {
       case 'use-hero': this.session.equip({ kind: 'hero', id: id as HeroId }); break;
       case 'use-skin': this.session.equip({ kind: 'skin', id: id as SkinId }); break;
       case 'box': void this.checkout(id as BoxId); break;
+      case 'withdraw': this.withdraw(); break;
     }
   }
   /** One request at a time, so a double tap cannot buy twice. */
@@ -201,7 +206,9 @@ export class Shop {
         : `<div class="flex min-h-11 items-center justify-center gap-1 font-extrabold"><i class="size-6">${icon.check}</i>All yours</div>`}</article>`;
     };
     return `<p class="mb-3 text-sm leading-snug">What you see is what you get, for one payment with tax included. Everything here can also be earned by playing.</p>
-      <div class="grid gap-3 sm:grid-cols-2">${BOX_ORDER.map(card).join('')}</div>`;
+      <div class="grid gap-3 sm:grid-cols-2">${BOX_ORDER.map(card).join('')}</div>
+      <p class="mt-4 text-sm leading-snug">You pay on Stripe’s secure page, and your box opens right away. If you change your mind within ${WITHDRAW_DAYS} days, you get your money back for whatever you have not played with. See <a class="font-extrabold underline" href="/refunds" target="_blank">refunds</a> and <a class="font-extrabold underline" href="/terms" target="_blank">terms</a>.</p>
+      <button class="btn mt-3 w-full" data-do="withdraw">${WITHDRAW_LABEL}</button>`;
   };
   private earning = (): string => {
     const row = (what: string, n: number): string => `<dt>${what}</dt><dd class="flex items-center justify-end gap-1 font-extrabold tabular-nums"><i class="size-5">${icon.diamond}</i><span class="pt-0.5">${n}</span></dd>`;

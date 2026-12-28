@@ -29,7 +29,7 @@ One Worker serves both the game and its API, with the `toybox-bastion` D1 databa
 | Build command | `npm run build` |
 | Deploy command | `npx wrangler deploy` |
 
-Migrations `0001` to `0006` are already applied to the live database. After adding a migration, apply it with `npx wrangler d1 migrations apply DB --remote` before the code that needs it goes live. To have every build do that, change the deploy command to `npm run migrate && npx wrangler deploy` and give the build's API token the D1 Edit permission, which the automatic token lacks.
+Migrations `0001` to `0007` are already applied to the live database. After adding a migration, apply it with `npx wrangler d1 migrations apply DB --remote` before the code that needs it goes live. To have every build do that, change the deploy command to `npm run migrate && npx wrangler deploy` and give the build's API token the D1 Edit permission, which the automatic token lacks.
 
 Without a build command, Wrangler builds the game itself, as `wrangler.jsonc` tells it to. Cloudflare has separate build settings for `main` and for other branches, so one of them is easily left empty.
 
@@ -49,13 +49,18 @@ Try it with test cards first:
 
 | Secret | Value |
 | --- | --- |
-| `STRIPE_SECRET_KEY` | The test key, `sk_test_…` |
+| `STRIPE_SECRET_KEY` | The test key, `sk_test_…`. A restricted key works too, if it may write Checkout Sessions and Refunds. |
 | `STRIPE_WEBHOOK_SECRET` | The endpoint's signing secret, `whsec_…` |
 | `SHOP_TESTERS` | The email of your account in the game. With a test key, only the accounts listed here see the boxes. Separate several with commas. |
 
-4. Sign in to the game with that account, buy a box with the card `4242 4242 4242 4242`, then refund it in Stripe and check that the box is gone.
+4. Sign in to the game with that account and buy a box with the card `4242 4242 4242 4242`. Fight a battle with one thing from it, then press "Withdraw from contract here" under Account and confirm. The rest of the box should leave the account, its share of the price should show as a refund in Stripe, and an email should arrive.
+5. Buy another box, refund all of it in Stripe, and check that it is gone from the game. This is what happens when Stripe's own support refunds someone.
 
 To sell for real, make the webhook endpoint again in live mode and replace the first two secrets with the live ones. Keep `SHOP_TESTERS` for one real purchase of your own, then delete it: the boxes are then on sale to everyone. Deleting `STRIPE_SECRET_KEY` takes them off sale again.
+
+Buyers can withdraw from a purchase for 14 days. If Stripe turns a refund down, the game tries again every hour and writes to the support address about it. To see what is still open: `SELECT * FROM withdrawals WHERE sent IS NULL OR mailed_at IS NULL`.
+
+The terms, privacy and refund pages are `public/terms.html`, `public/privacy.html` and `public/refunds.html`. They name the seller, so change them there if the company or its address changes.
 
 Several games can share the Stripe account. Every payment carries `game: toybox-bastion`, and this game ignores those that do not.
 
