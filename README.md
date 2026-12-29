@@ -56,7 +56,7 @@ Try it with test cards first:
 4. Sign in to the game with that account and buy a box with the card `4242 4242 4242 4242`. Fight a battle with one thing from it, then press "Withdraw from contract here" under Account and confirm. The rest of the box should leave the account, its share of the price should show as a refund in Stripe, and an email should arrive.
 5. Buy another box, refund all of it in Stripe, and check that it is gone from the game. This is what happens when Stripe's own support refunds someone.
 
-To sell for real, make the webhook endpoint again in live mode and replace the first two secrets with the live ones. Keep `SHOP_TESTERS` for one real purchase of your own, then delete it: the boxes are then on sale to everyone. Deleting `STRIPE_SECRET_KEY` takes them off sale again.
+To sell for real, make the webhook endpoint again in live mode and replace the first two secrets with the live ones. Stripe does not allow test purchases with your own card in live mode, so do your testing in the sandbox. Once `SHOP_TESTERS` is deleted, the boxes are on sale to everyone. Deleting `STRIPE_SECRET_KEY` takes them off sale again.
 
 Buyers can withdraw from a purchase for 14 days. If Stripe turns a refund down, the game tries again every hour and writes to the support address about it. To see what is still open: `SELECT * FROM withdrawals WHERE sent IS NULL OR mailed_at IS NULL`.
 

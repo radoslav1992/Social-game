@@ -6,10 +6,10 @@ const play = async (page) => {
   await page.waitForFunction(() => game.rig.blend === 1);
 };
 /** Makes the player on screen someone who has already come far. */
-async function veteran(page) {
+async function veteran(page, stars = {}) {
   await page.evaluate(() => session.usePowerup('meteor')); // the server only knows players who did something
   await page.waitForFunction(() => session.user.id !== 'guest' && !session.waiting);
-  await sql(`UPDATE profiles SET highest_wave = 15, endless_unlocked = 1 WHERE user_id = '${await page.evaluate(() => session.user.id)}'`);
+  await sql(`UPDATE profiles SET highest_wave = 15, endless_unlocked = 1, stars = '${JSON.stringify(stars)}' WHERE user_id = '${await page.evaluate(() => session.user.id)}'`);
   await page.reload();
   await ready(page);
 }
@@ -153,7 +153,10 @@ test('a win pays, gives stars and leads to Endless', async ({ page, open }) => {
   await result.locator('[data-a=endless]').click();
   expect(await page.evaluate(() => [game.mode, game.waves.endless])).toEqual(['battle', true]);
   await page.evaluate(() => { game.waves.callNext(); game.leak(99, false); });
-  await expect(result, 'stars belong to the win, not to Endless').not.toContainText('stars');
+  await expect(result).toContainText('The crystal broke');
+  await expect(result.getByRole('img', { name: /of 3 stars/ }), 'stars belong to the win, not to Endless').toHaveCount(0);
+  await expect(result).not.toContainText('three stars');
+  await expect(result.locator('[data-a=workshop]'), 'the ones from the win can be used').toHaveText('Use your 2 stars in the workshop');
   await result.locator('[data-a=ranking]').click();
   await expect(page.getByRole('dialog', { name: 'Leaderboard' })).toContainText('You cleared 10 waves');
   await page.keyboard.press('Escape');
@@ -161,6 +164,94 @@ test('a win pays, gives stars and leads to Endless', async ({ page, open }) => {
   await expect(page.locator('[data-board=garden]').getByRole('img', { name: '2 of 3 stars' })).toBeVisible();
   await expect(page.locator('[data-go=endless]')).toBeEnabled();
   await expect(page.locator('[data-board=sandpit]')).toBeVisible();
+});
+
+test('a harder level can be picked, left, continued, won and followed by the next', async ({ page, open }) => {
+  await open();
+  await expect(page.locator('[data-go=level]'), 'nothing to choose before the first win').toHaveCount(0);
+  await veteran(page, { garden: 2 });
+  await expect(page.locator('[data-level="3"]')).toBeDisabled();
+  await page.click('[data-level="2"]');
+  await expect(page.locator('.menu-best')).toContainText('Pays 3 diamonds a wave and 30 a boss.');
+  await page.click('[data-go=play]');
+  await battleId(page);
+  const seen = await page.evaluate(() => {
+    game.renderer.setAnimationLoop(null);
+    game.waves.callNext();
+    const met = new Map();
+    for (let i = 0; i < 1200; i++) {
+      game.lives = 20;
+      for (const e of [...game.enemies.list]) { if (!met.has(e.uid)) met.set(e.uid, [e.kind, e.golden, e.maxHp]); if (e.age > 1) game.enemies.damage(e, 1e7, { pierce: true }); }
+      game.step(1 / 30);
+    }
+    dispatchEvent(new Event('pagehide'));
+    return [...met.values()];
+  });
+  const [gold, plain] = [seen.filter((e) => e[1]), seen.filter((e) => !e[1])];
+  expect(gold.length, 'a few golden ones').toBeGreaterThan(0);
+  expect(gold.length).toBeLessThan(plain.length / 2);
+  const like = plain.find((e) => e[0] === gold[0][0]);
+  expect(gold[0][2] / like[2]).toBeCloseTo(2.4, 0);
+
+  await page.reload();
+  await ready(page);
+  await expect(page.locator('[data-go=resume]')).toContainText('Garden, Hard, wave');
+  await page.click('[data-go=resume]');
+  expect(await page.evaluate(() => [game.level, session.battle.level])).toEqual([2, 2]);
+  await page.keyboard.press('Escape');
+  await expect(page.locator('dialog[open] [data-rules]')).toContainText('Hard');
+  await page.click('dialog[open] [data-a=resume]');
+  await age(await battleId(page), 400);
+  await clearWaves(page, 10, 20);
+  const result = page.locator('dialog[open]');
+  await expect(result).toContainText('You cleared all ten waves on Hard with 20 lives left. Expert is now open on this board.');
+  await expect(result.locator('[data-news]')).toContainText('Paper sticker: Tough Toys');
+  await expect(result.locator('[data-a=workshop]')).toHaveText('Use your 5 stars in the workshop');
+  await result.locator('[data-a=harder]').click();
+  await battleId(page);
+  expect(await page.evaluate(() => [game.mode, game.level, session.battle.level])).toEqual(['battle', 3, 3]);
+  await page.evaluate(() => game.leak(99, false));
+  await result.locator('[data-a=retry]').click();
+  expect(await page.evaluate(() => [game.mode, game.level]), 'another go stays on the level').toEqual(['battle', 3]);
+});
+
+test('bubbles on Expert take towers a while and heroes one blow', async ({ page, open }) => {
+  await open();
+  await stage(page, 'garden');
+  const seen = await page.evaluate(() => {
+    game.enemies.spawn('grunt', 1, 12, 'bubbled');
+    const e = game.enemies.list.at(-1);
+    const [hp, shield] = [e.hp, e.shield];
+    game.enemies.damage(e, shield / 2, {});
+    const held = [e.hp === hp, e.shield < shield, e.shield > 0];
+    Object.assign(game.hero, { x: e.x, z: e.z });
+    run(1);
+    return { held, burst: !e.alive || e.shield <= 0 };
+  });
+  expect(seen).toEqual({ held: [true, true, true], burst: true });
+});
+
+test('the workshop helps in every battle but the daily one', async ({ page, open }) => {
+  await open();
+  const start = (bench, day = null) => page.evaluate(([bench, day]) => {
+    game.renderer.setAnimationLoop(null);
+    game.startBattle('captain', 'classic', day !== null, day, 1, bench);
+    const seen = { gold: game.gold, lives: game.lives };
+    game.gold = 1000;
+    game.build(2, 'cannon');
+    const tower = game.towers.at(2);
+    const tier = game.towers.tuned('cannon', 0);
+    const paid = 1000 - game.gold;
+    game.sell(tower);
+    return { ...seen, splash: tier.splash, back: (game.gold - 1000 + paid) / paid };
+  }, [bench, day]);
+  const bare = await start({});
+  const full = await start({ purse: 3, crystal: 3, cannon: 3, scrap: 3 });
+  expect(full.gold - bare.gold).toBe(75);
+  expect(full.lives - bare.lives).toBe(3);
+  expect(full.splash / bare.splash).toBeCloseTo(1.3);
+  expect(full.back - bare.back).toBeCloseTo(0.3, 1);
+  expect(await start({ purse: 3, crystal: 3, cannon: 3, scrap: 3 }, 1)).toEqual(await start({}, 1));
 });
 
 test('a wave counts once everything up to it is gone', async ({ page, open }) => {

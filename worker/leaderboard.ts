@@ -1,15 +1,10 @@
 import { BOARDS, type BoardId } from '../src/game/boards';
-import { dayEnds, dayOf } from '../src/game/daily';
+import { dayEnds, dayOf, weekEnds, weekOf } from '../src/game/daily';
 import { isNickname } from '../src/services/nicknames';
 import type { Leaderboard, PlayerState } from '../src/services/types';
 import { currentUser, ensureUser, state } from './auth';
 import { ApiError, oneOf, text, type Ctx } from './http';
 
-const WEEK = 7 * 24 * 60 * 60 * 1000;
-/** Day 0 of the clock was a Thursday, so weeks that start on Monday are three days ahead of it. */
-const OFFSET = 3 * 24 * 60 * 60 * 1000;
-/** Weeks run from Monday to Sunday, UTC. */
-export const weekOf = (time: number): number => Math.floor((time + OFFSET) / WEEK);
 const SHOWN = 20;
 
 /** The daily challenge has a list of its own, kept next to the boards' and counted in days. */
@@ -41,7 +36,7 @@ export async function leaderboard(ctx: Ctx, id: string): Promise<Leaderboard> {
   return {
     top: top.results.map((r) => ({ ...r, you: r.you === 1 })),
     you: mine && { rank: (ahead ?? 0) + 1, wave: mine.wave },
-    ends: list === 'daily' ? dayEnds(period) : (period + 1) * WEEK - OFFSET,
+    ends: list === 'daily' ? dayEnds(period) : weekEnds(period),
   };
 }
 

@@ -11,6 +11,8 @@ import { Enemies } from './Enemies';
 import { Hero } from './Hero';
 import { Lens } from './Lens';
 import type { BoardId } from './boards';
+import type { Level } from './levels';
+import { extraGold, extraLives, type Bench } from './workshop';
 import { daily, PLAIN, type Twist } from './daily';
 import { GameMap } from './Map';
 import { Particles } from './Particles';
@@ -70,6 +72,9 @@ export class Engine {
   /** The day whose challenge this is, or null for an ordinary battle, and what that changes. */
   challenge: number | null = null;
   twist: Twist = PLAIN;
+  level: Level = 1;
+  /** What the player's workshop adds to this battle. The daily challenge is fought without it. */
+  bench: Bench = {};
   /** Screen-space stick direction, length up to 1. Written by keyboard and joystick. */
   readonly input = { x: 0, y: 0 };
 
@@ -216,6 +221,8 @@ export class Engine {
     this.mode = 'menu';
     this.challenge = null;
     this.twist = PLAIN;
+    this.level = 1;
+    this.bench = {};
     this.paused = false;
     this.waves.reset(false);
     this.toSpot();
@@ -236,12 +243,14 @@ export class Engine {
     this.toSpot();
   }
   /** Starts on the board in view. For a daily challenge, name the day; it has no last wave. */
-  startBattle(hero: HeroId, skin: SkinId, endless: boolean, challenge: number | null = null): void {
+  startBattle(hero: HeroId, skin: SkinId, endless: boolean, challenge: number | null = null, level: Level = 1, bench: Bench = {}): void {
     this.wipe();
     this.challenge = challenge;
     this.twist = challenge === null ? PLAIN : daily(challenge).twist;
-    this.gold = this.twist.startGold;
-    this.lives = this.twist.lives;
+    this.level = challenge === null ? level : 1;
+    this.bench = challenge === null ? bench : {};
+    this.gold = this.twist.startGold + extraGold(this.bench);
+    this.lives = this.twist.lives + extraLives(this.bench);
     this.hold = 0;
     this.paused = false;
     this.waves.reset(endless);
@@ -252,13 +261,13 @@ export class Engine {
     this.rig.toBattle(true);
   }
   save() {
-    const { gold, lives, challenge } = this;
-    return { board: this.map.id, challenge, gold, lives, waves: this.waves.save(), towers: this.towers.save(), enemies: this.enemies.save(), hero: this.hero.save() };
+    const { gold, lives, challenge, level } = this;
+    return { board: this.map.id, challenge, level, gold, lives, waves: this.waves.save(), towers: this.towers.save(), enemies: this.enemies.save(), hero: this.hero.save() };
   }
   /** Goes on with a saved battle. Call it from the title screen, since the board may have to change. */
-  resumeBattle(saved: Snapshot, hero: HeroId, skin: SkinId): void {
+  resumeBattle(saved: Snapshot, hero: HeroId, skin: SkinId, bench: Bench = {}): void {
     this.setBoard(saved.board);
-    this.startBattle(hero, skin, saved.waves.endless, saved.challenge ?? null); // older saves do not have it
+    this.startBattle(hero, skin, saved.waves.endless, saved.challenge ?? null, saved.level ?? 1, bench); // older saves do not have them
     this.gold = saved.gold;
     this.lives = saved.lives;
     this.waves.restore(saved.waves);

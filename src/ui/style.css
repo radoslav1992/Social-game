@@ -218,7 +218,50 @@
   }
   @media (max-height: 420px) { .guide-card { max-width: 500px; } }
   .guide-card .btn { min-height: 40px; padding-inline: 12px; }
+  /* How far along something is, as a groove that fills with paint. */
+  .meter { @apply block h-2.5 w-full overflow-hidden rounded-full; background: rgb(46 31 22 / 0.14); box-shadow: inset 0 1.5px 2px rgb(46 31 22 / 0.3); }
+  .meter i { @apply block h-full rounded-full; background: linear-gradient(rgb(255 255 255 / 0.4), transparent 60%) var(--color-mint); min-width: 0; }
+  .mission-done .meter i { background-color: var(--color-sun); }
+
+  /* Stickers: cut out with a white edge, which later turns to silver and gold foil. Missing ones leave a printed outline. */
+  .album { @apply grid grid-cols-3 gap-x-2.5 gap-y-5 sm:grid-cols-5; }
+  .album li { @apply flex flex-col items-center text-center; }
+  .album b { @apply mt-2 text-sm leading-tight; }
+  .album small { @apply mt-0.5 mb-1 text-xs leading-tight; }
+  .album small:last-child { @apply mt-1 mb-0 font-extrabold; }
+  .album .meter { @apply mt-auto h-2; }
+  .sticker {
+    --edge: #fff;
+    @apply relative block size-20 rounded-full p-[5px];
+    background: var(--edge);
+    box-shadow: 0 1.5px 3px rgb(24 10 2 / 0.45), 0 5px 9px rgb(24 10 2 / 0.16);
+    rotate: -4deg;
+  }
+  li:nth-child(3n + 2) > .sticker { rotate: 3deg; }
+  li:nth-child(4n) > .sticker { rotate: 6deg; }
+  .sticker img, .sticker span { @apply block size-full rounded-full object-cover; box-shadow: inset 0 0 0 1px rgb(46 31 22 / 0.2); }
+  .sticker span { @apply grid place-items-center; background: #cfe0ee; }
+  .sticker span svg { width: 66%; height: 66%; }
+  .foil-2 { --edge: conic-gradient(from 40deg, #f6f9fc, #9aa8b8, #eef3f8, #8896a8, #fbfdff, #a7b4c4, #f6f9fc); }
+  .foil-3 { --edge: conic-gradient(from 40deg, #fff1b8, #d99a1e, #ffe48a, #b87a12, #fff3c4, #e0a62c, #fff1b8); }
+  .foil-2::after, .foil-3::after { content: ''; @apply absolute inset-[5px] rounded-full; background: linear-gradient(118deg, transparent 32%, rgb(255 255 255 / 0.55) 44%, transparent 54%, transparent 62%, rgb(255 255 255 / 0.3) 68%, transparent 74%); }
+  .foil-0 { background: none; box-shadow: inset 0 0 0 2px rgb(46 31 22 / 0.24); rotate: none !important; }
+  .foil-0 img, .foil-0 span { filter: grayscale(1) brightness(1.15) contrast(0.7); opacity: 0.4; }
+  .sticker-small { @apply size-11 shrink-0 p-[3px]; }
+  .sticker-small::after { inset: 3px; }
+
+  .bench { @apply flex items-center gap-2 p-2; }
+  .bench > span svg { @apply size-9; }
+  .bench .btn { @apply gap-0.5 px-0; width: 44px; flex: none; }
+  .bench .btn svg { @apply size-5; }
+  .bench .btn .star svg { @apply size-4; }
+  .pips { @apply mt-1.5 flex gap-1; }
+  .pips i { @apply h-1.5 w-5 rounded-full; background: rgb(46 31 22 / 0.16); }
+  .pips .on { background: var(--color-sun); box-shadow: inset 0 0 0 1px rgb(120 80 10 / 0.5); }
+
   .star { display: block; }
+  .stars-2 .star:not(.star-off) svg path { fill: #ee5a48; }
+  .stars-3 .star:not(.star-off) svg path { fill: #a06bf0; }
   .star svg { width: 100%; height: 100%; }
   .star-off svg path { fill: rgb(46 31 22 / 0.14); stroke: rgb(46 31 22 / 0.5); }
   .toast { animation: pop 200ms cubic-bezier(0.3, 1.5, 0.5, 1); }
@@ -283,10 +326,18 @@
 .daily-tag { font-size: 0.72rem; line-height: 1; }
 .daily-name, .menu-boards .btn[aria-pressed='true'] .daily-tag { display: none; }
 .menu-boards .btn[aria-pressed='true'] .daily-name { display: block; text-align: left; line-height: 1.25; }
+.menu-levels { display: flex; gap: 7px; }
+.menu-levels .btn { flex: 1; min-height: 40px; gap: 5px; padding: 6px 4px 3px; font-size: 1rem; white-space: nowrap; }
+.menu-levels .btn > i { width: 20px; margin-top: -3px; }
+.menu-levels .star { width: 15px; height: 15px; margin-top: -3px; }
+.menu-badge { position: absolute; right: -7px; top: -8px; display: flex; align-items: center; gap: 1px; height: 22px; padding: 4px 6px 0 4px; border-radius: 999px; background: linear-gradient(#ffd876, var(--color-sun)); box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.7), 0 2px 4px rgb(24 10 2 / 0.45); font-size: 0.8rem; font-weight: 800; line-height: 1; }
+.menu-badge .star { width: 14px; height: 14px; margin-top: -4px; }
 .menu-go .btn { min-height: 58px; padding-inline: 12px; white-space: nowrap; }
 /* The row along the top drops its words where they would not fit. */
-@media (max-width: 400px), (orientation: landscape) and (max-height: 430px) and (max-width: 860px) { .menu-name { display: none; } }
-@media (max-width: 350px), (orientation: landscape) and (max-height: 430px) and (max-width: 700px) { .menu-store { display: none; } }
+@media (max-width: 480px), (orientation: landscape) and (max-height: 430px) and (max-width: 860px) { .menu-name { display: none; } }
+@media (max-width: 560px), (orientation: landscape) and (max-height: 430px) and (max-width: 1000px) { .menu-goals { display: none; } }
+@media (max-width: 340px) { .menu-top { gap: 4px; padding-inline: 6px; } }
+@media (max-width: 400px), (orientation: landscape) and (max-height: 430px) and (max-width: 700px) { .menu-store { display: none; } }
 /* On a phone the board's name moves to the Play button, and the pictures share the row evenly. */
 .play-board { display: none; }
 @container (max-width: 429px) {
@@ -297,6 +348,9 @@
   .menu-boards .btn[aria-pressed='true'] .star { width: 12px; height: 12px; }
   .menu-boards .btn[aria-pressed='true'] .daily-name { display: none; }
   .menu-boards .btn[aria-pressed='true'] .daily-tag { display: block; }
+  .menu-levels .btn { font-size: 0.88rem; gap: 4px; }
+  .menu-levels .star { width: 12px; height: 12px; }
+  .menu-levels .btn > i { width: 17px; }
   .play-board { display: block; padding-top: 2px; font-size: 0.875rem; line-height: 1; }
   .menu-go .btn[disabled] span { font-size: 0.9rem; }
 }
@@ -307,6 +361,9 @@
   .menu-heroes .btn { flex: 1; }
   .menu-boards { gap: 6px; }
   .menu-go { gap: 8px; }
+  .menu-levels { gap: 5px; }
+  .menu-levels .btn { flex-direction: column; gap: 0; font-size: 0.82rem; }
+  .menu-levels .btn > i { display: none; }
   .menu-go .btn { gap: 5px; padding-inline: 9px; font-size: 1.05rem; }
   .menu-go .btn[disabled] span { font-size: 0.8rem; }
 }
@@ -325,6 +382,10 @@
   .menu-face { --face: min(clamp(46px, 9.2vh, 84px), calc((100cqw - 6 * var(--gap)) / 7 - 8px)); }
   .menu-blurb, .menu-card > p { text-align: center; }
 }
+@media (orientation: portrait) and (max-height: 820px) {
+  /* The levels need its room, or the hero would have none left. */
+  .has-levels .menu-blurb { display: none; }
+}
 @media (orientation: portrait) and (max-height: 760px) {
   .menu-main { padding: 70px 14px max(14px, env(safe-area-inset-bottom)); }
   .menu-main .title { font-size: clamp(2.6rem, min(17vw, 9vh), 8rem); }
@@ -336,8 +397,11 @@
 }
 @media (orientation: landscape) and (max-height: 430px) {
   .menu-main { padding-block: 8px; gap: 8px; }
-  .menu-main .title { font-size: min(6vw, 12.2vh); }
+  .menu-main .title { font-size: min(5.3vw, 12.2vh); }
   .menu-main .title br, .menu-best { display: none; }
+  /* With a row more, the line about the hero has to go. */
+  .has-levels .menu-blurb { display: none; }
+  .menu-levels .btn { min-height: 39px; }
   .menu-card { gap: 7px; }
   .menu-boards .btn { min-height: 40px; padding-block: 5px 3px; }
   .menu-go .btn { min-height: 46px; }

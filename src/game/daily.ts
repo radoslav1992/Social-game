@@ -33,6 +33,13 @@ const DAY = 24 * 60 * 60 * 1000;
 export const dayOf = (time: number): number => Math.floor(time / DAY);
 export const dayEnds = (day: number): number => (day + 1) * DAY;
 
+const WEEK = 7 * DAY;
+/** Day 0 of the clock was a Thursday, so weeks that start on Monday are three days ahead of it. */
+const OFFSET = 3 * DAY;
+/** Weeks run from Monday to Sunday, UTC. */
+export const weekOf = (time: number): number => Math.floor((time + OFFSET) / WEEK);
+export const weekEnds = (week: number): number => (week + 1) * WEEK - OFFSET;
+
 /** The challenge for a day. Board and twist both change daily, and no pair comes back within 35 days. */
 export const daily = (day: number): { board: BoardId; twist: Twist } => ({ board: BOARD_ORDER[(day * 2) % BOARD_ORDER.length], twist: TWISTS[TURNS[(day * 3) % TURNS.length]] });
 

@@ -27,7 +27,7 @@ export const STONE: Finish = [0.86, 0, 0, GRAIN.stone];
 type V3 = [number, number, number];
 interface Place { p?: V3; r?: V3; s?: V3 | number; f?: Finish }
 
-/** Adds the baked finish and grain to a standard material. Geometry must come from a Toy. */
+/** Adds the baked finish and grain to a standard material. Geometry must come from a Toy. Copies drawn with a negative tint come out golden. */
 export function surfaced(mat: THREE.MeshStandardMaterial): THREE.MeshStandardMaterial {
   mat.vertexColors = true;
   mat.onBeforeCompile = (shader) => {
@@ -41,7 +41,15 @@ export function surfaced(mat: THREE.MeshStandardMaterial): THREE.MeshStandardMat
         const vec3 AMP[6] = vec3[6](vec3(.04,.18,.0012), vec3(.72,.28,.007), vec3(.09,.26,.0012), vec3(.7,.0,.024), vec3(.5,.2,.03), vec3(.14,.36,.004));`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>
         int kind = int(aFinish.w + .5);
-        vFinish = aFinish.xyz; vGrain = aGrain; vPick = PICK[kind]; vAmp = AMP[kind];`);
+        vFinish = aFinish.xyz; vGrain = aGrain; vPick = PICK[kind]; vAmp = AMP[kind];
+        #ifdef USE_INSTANCING_COLOR
+          // A tint below zero asks for the same toy cast in polished gold, with its dark parts left dark.
+          if (instanceColor.r < 0.) {
+            float light = dot(color, vec3(.3, .59, .11));
+            vColor.rgb = -instanceColor * vec3(1., .62, .14) * smoothstep(.004, .07, light) * (.62 + .5 * sqrt(light));
+            vFinish.x = .3; vFinish.y = .82;
+          }
+        #endif`);
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', `#include <common>
         uniform sampler2D grainMap;
