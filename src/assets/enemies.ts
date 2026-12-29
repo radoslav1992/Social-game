@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { CLOTH, GLOSS, GLOW, MATTE, METAL, PAINT, SATIN, STONE, Toy, WOOD, type Finish } from './Toy';
+import { CLOTH, GLOSS, GLOW, MATTE, METAL, PAINT, SATIN, STONE, Toy, WOOD, type Finish, vinyl } from './Toy';
 import { PALETTE as P, type EnemyKind } from '../game/config';
 
 /** `key` is a wind-up key drawn as a second instanced mesh, spinning about its local z. `flat` lays it down, so that it turns like a wheel. */
@@ -345,6 +345,20 @@ export function rabbit(): THREE.BufferGeometry {
   }
   rabbitHead(t, 0.52, 1, 0.04);
   return t.geometry();
+}
+
+/** One enemy standing still, for its portrait. */
+export function enemyModel(kind: EnemyKind): THREE.Group {
+  const geo = ENEMY_GEO[kind]();
+  const group = new THREE.Group();
+  group.add(new THREE.Mesh(geo.body, vinyl));
+  if (geo.key) {
+    const key = new THREE.Mesh(geo.key, vinyl);
+    key.position.set(...geo.keyAt);
+    if (geo.flat) key.rotation.x = -Math.PI / 2;
+    group.add(key);
+  }
+  return group;
 }
 
 export const ENEMY_GEO: Record<EnemyKind, () => EnemyGeo> = { grunt, runner, tank, swarm, snowling, alien, frog, duckling, boss, crab, snowman, saucer, duck };

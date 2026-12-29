@@ -1,4 +1,6 @@
 import { GUEST, newProfile, type PlayerState, type Profile, type Site, type User } from '../src/services/types';
+import { weekOf } from '../src/game/daily';
+import { thisWeek } from '../src/game/goals';
 import { ApiError, text, type Ctx, type Env } from './http';
 import { canMail, sendReset } from './mail';
 import { onSale } from './stripe';
@@ -25,7 +27,7 @@ interface Row {
   id: string; name: string; email: string | null;
   diamonds: number; highest_wave: number; endless_unlocked: number;
   heroes: string; hero: Profile['hero']; skins: string; skin: Profile['skin']; towers: string; meteor: number; freeze: number;
-  stars: string; nickname: string | null; streak: string | null;
+  stars: string; tally: string; week: string; stickers: string; workshop: string; nickname: string | null; streak: string | null;
 }
 const site = (env: Env, email: string | null): Site => ({ boxes: onSale(env, email), resets: canMail(env), now: Date.now() });
 const toState = (r: Row): Omit<PlayerState, 'site'> => ({
@@ -37,6 +39,9 @@ const toState = (r: Row): Omit<PlayerState, 'site'> => ({
     towers: JSON.parse(r.towers) as Profile['towers'],
     powerups: { meteor: r.meteor, freeze: r.freeze },
     stars: JSON.parse(r.stars) as Profile['stars'], nickname: r.nickname,
+    workshop: JSON.parse(r.workshop) as Profile['workshop'], stickers: JSON.parse(r.stickers) as Profile['stickers'],
+    tally: JSON.parse(r.tally) as Profile['tally'],
+    week: thisWeek(JSON.parse(r.week) as Profile['week'] | null, JSON.parse(r.tally) as Profile['tally'], weekOf(Date.now())),
     streak: JSON.parse(r.streak ?? '{"days":0,"last":0}') as Profile['streak'],
   },
 });

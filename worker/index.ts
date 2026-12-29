@@ -3,6 +3,7 @@ import { ApiError, Ctx, type Env } from './http';
 import { leaderboard, setNickname } from './leaderboard';
 import { sharePage } from './share';
 import { confirmCheckout, startCheckout, stripeEvent } from './checkout';
+import { setWorkshop } from './goals';
 import { buy, equip, reportRun, startRun, usePowerup } from './player';
 import { finishWithdrawals, purchases, withdraw } from './withdraw';
 
@@ -16,6 +17,7 @@ const ROUTES: [method: string, path: RegExp, handler: (ctx: Ctx, id: string) => 
   ['POST', /^\/api\/buy$/, buy],
   ['POST', /^\/api\/equip$/, equip],
   ['POST', /^\/api\/powerups\/use$/, usePowerup],
+  ['POST', /^\/api\/workshop$/, setWorkshop],
   ['POST', /^\/api\/runs$/, startRun],
   ['POST', /^\/api\/runs\/([\w-]{36})$/, reportRun],
   ['GET', /^\/api\/leaderboard\/(\w+)$/, leaderboard],

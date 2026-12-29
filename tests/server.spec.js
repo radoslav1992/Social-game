@@ -1,7 +1,8 @@
 import { createHmac } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { BOARDS } from '../src/game/boards';
-import { daily } from '../src/game/daily';
+import { daily, weekOf } from '../src/game/daily';
+import { missionsOf } from '../src/game/goals';
 import { age, expect, mailTo, newAddress, newEmail, sql, test } from './helpers.js';
 import { BOXES, BOX_ORDER, HERO_PRICES, SKINS, TOWER_PRICES } from '../src/services/catalog';
 import { owed } from '../src/services/withdrawal';
@@ -315,6 +316,77 @@ test('stars need a win and only ever go up', async ({ player }) => {
   expect(await battle(10, 999)).toEqual({ garden: 3 });
 });
 
+/** Wins a battle by the server's clock and returns its last answer. */
+async function win(who, board, level, { cleared = 10, bosses = 2, lives } = {}) {
+  const { runId } = await who.post('runs', { board, level });
+  await age(runId, 400);
+  return who.post(`runs/${runId}`, { cleared, bosses, lives });
+}
+
+test('harder levels open one after another, pay more, and reward the first win once', async ({ player }) => {
+  const a = await player();
+  expect((await a.post('runs', { board: 'garden', level: 2 })).status, 'nothing won yet').toBe(403);
+  for (const level of [0, 4, '2', null, 1.5]) expect((await a.post('runs', { board: 'garden', level })).status, `level ${level}`).toBe(level === null ? 200 : 400);
+  expect((await win(a, 'garden', 1)).profile.stars, 'a win is a star, whatever the page says about lives').toEqual({ garden: 1 });
+  expect((await a.post('runs', { board: 'garden', level: 3 })).status, 'Hard comes first').toBe(403);
+  expect((await a.post('runs', { board: 'sandpit', level: 2 })).status, 'each board on its own').toBe(403);
+  const hard = await win(a, 'garden', 2, { lives: 20 });
+  expect(hard.earned, 'ten waves at 3, two bosses at 30 and 50 for the first win').toBe(140);
+  expect(hard.profile).toMatchObject({ stars: { garden: 1, garden2: 3 }, tally: { hard: 1, waves: 20, w_garden: 2, b_garden: 4, h_captain: 20 } });
+  expect((await win(a, 'garden', 2)).earned, 'the second win').toBe(90);
+  expect((await win(a, 'garden', 3, { cleared: 9, bosses: 1 })).profile.stars, 'not a win').toEqual({ garden: 1, garden2: 3 });
+  const { runId } = await a.post('runs', { board: 'garden', level: 3 });
+  await age(runId, 400);
+  const reports = await all(4, () => a.post(`runs/${runId}`, { cleared: 10, bosses: 2, lives: 6 }));
+  expect(Math.max(...reports.map((r) => r.earned))).toBe(220);
+  expect((await a.get('me')).profile, 'four reports of one win').toMatchObject({ stars: { garden: 1, garden2: 3, garden3: 1 }, tally: { hard: 3, w_garden: 4 } });
+});
+
+test('missions and stickers are paid once, and a new week starts from where the player stands', async ({ player }) => {
+  const a = await player();
+  const { user } = await a.post('runs', {});
+  const week = weekOf(Date.now());
+  // One battle short of every mission but the daily one, whichever week this is.
+  const tally = { waves: 59, w_garden: 4, w_snow: 1, w_sandpit: 1, b_garden: 11, b_sandpit: 4, h_captain: 19, hard: 2 };
+  const set = (n, base) => sql(`UPDATE profiles SET diamonds = 0, tally = '${JSON.stringify(tally)}', week = '${JSON.stringify({ n, base, paid: [] })}' WHERE user_id = '${user.id}'`);
+  await set(week, {});
+  const { runId } = await a.post('runs', { board: 'garden' });
+  await age(runId, 400);
+  await all(4, () => a.post(`runs/${runId}`, { cleared: 10, bosses: 2 }));
+  const { profile } = await a.get('me');
+  expect(profile.week.paid.toSorted()).toEqual(missionsOf(week).filter((id) => id !== 'daily').toSorted());
+  expect(profile.stickers, 'the jack, the crab and five wins').toEqual({ b_garden: 1, b_sandpit: 1, wins: 1 });
+  expect(profile.tally).toMatchObject({ waves: 69, jobs: 2 });
+  expect(profile.diamonds, 'the battle, two missions and three paper stickers').toBe(160 + 2 * 50 + 3 * 10);
+
+  // The same totals, but reached last week.
+  await sql(`UPDATE profiles SET endless_unlocked = 0, stickers = '{}' WHERE user_id = '${user.id}'`);
+  await set(week - 1, {});
+  expect((await a.get('me')).profile.week, 'last week is over').toEqual({ n: week, base: tally, paid: [] });
+  const later = await win(a, 'garden', 1);
+  expect(later.profile.week).toEqual({ n: week, base: tally, paid: [] });
+  expect(later.profile.diamonds, 'no missions, but the stickers count from the start').toBe(160 + 3 * 10);
+
+  // A sticker that skips a step pays for both.
+  await sql(`UPDATE profiles SET diamonds = 0, stickers = '{}', tally = json_set(tally, '$.b_garden', 14) WHERE user_id = '${user.id}'`);
+  const both = await win(a, 'garden', 1);
+  expect(both.profile.stickers).toEqual({ b_garden: 2, b_sandpit: 1, wins: 1, h_captain: 1 });
+  expect(both.profile.diamonds - both.earned).toBe((10 + 25) + 3 * 10);
+});
+
+test('the workshop takes only stars that were won', async ({ player }) => {
+  const a = await player();
+  const { user } = await a.post('runs', {});
+  const save = (bench) => a.post('workshop', { bench });
+  expect((await save({ cannon: 1 })).status, 'no stars yet').toBe(403);
+  await sql(`UPDATE profiles SET stars = '{"garden":3,"garden2":1,"sandpit":1}' WHERE user_id = '${user.id}'`);
+  expect((await save({ cannon: 2, hero: 1, purse: 1 })).profile.workshop, 'three, one and one').toEqual({ cannon: 2, hero: 1, purse: 1 });
+  expect((await save({ cannon: 2, hero: 2 })).status, 'one too many').toBe(403);
+  for (const bench of [undefined, null, 'all', 7, { cannon: 4 }, { cannon: -1 }, { cannon: 0.5 }, { cannon: '1' }]) expect((await save(bench)).status, JSON.stringify(bench)).toBe(400);
+  expect((await save({ castle: 3, cannon: 1 })).profile.workshop, 'only what there is').toEqual({ cannon: 1 });
+  expect((await save({})).profile.workshop, 'all of them back').toEqual({});
+});
+
 test('the leaderboard lists only players who picked a name', async ({ player }) => {
   const [a, b] = [await player(), await player()];
   const clear = async (who, cleared) => {
@@ -358,7 +430,7 @@ test('the daily challenge is for today only and pays its prize once a day', asyn
   expect((await a.post('runs', { board, day: today - 1 })).status, 'yesterday is over').toBe(409);
   expect((await a.post('runs', { board: 'daily' })).status, 'must name the day').toBe(400);
   const clear = async (cleared) => {
-    const { runId } = await a.post('runs', { board, day: today });
+    const { runId } = await a.post('runs', { board, day: today, level: 3 }); // has only the one level
     await sql(`UPDATE runs SET started_at = MAX(started_at - 9000000, ${today * 86_400_000}) WHERE id = '${runId}'`);
     const report = () => a.post(`runs/${runId}`, { cleared, bosses: 0, lives: 20 });
     const done = await report();
@@ -367,7 +439,8 @@ test('the daily challenge is for today only and pays its prize once a day', asyn
   };
   expect((await clear(4)).earned).toBe(4 * pay.wave + 40);
   expect((await clear(9)).earned, 'five more waves').toBe(9 * pay.wave + 50);
-  const { earned, user } = await clear(9);
+  const { earned, user, profile } = await clear(9);
+  expect(profile.tally.daily, 'one day, however many tries').toBe(1);
   expect(earned, 'the prize is gone').toBe(9 * pay.wave);
   expect((await clear(12)).profile.stars).toEqual({});
   const list = await a.get('leaderboard/daily');

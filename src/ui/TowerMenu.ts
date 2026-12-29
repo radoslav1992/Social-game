@@ -1,6 +1,6 @@
 import type { Engine } from '../game/Engine';
 import { AIMS, TOWERS, TOWER_ORDER, type Aim, type TowerKind, type TowerTier } from '../game/config';
-import { tuned, type Tower } from '../game/Towers';
+import type { Tower } from '../game/Towers';
 import { clamp } from '../game/util';
 import { $, html, onPress, setText } from './dom';
 import { icon } from './icons';
@@ -80,7 +80,7 @@ export class TowerMenu {
           <span class="text-center text-[11px] font-bold leading-[1.05]">${def.name}</span>
           <span class="flex items-center gap-1 text-sm font-extrabold leading-none"><i class="size-4">${icon.gold}</i><b class="pt-0.5">${def.tiers[0].cost}</b></span>
         </button>`);
-      const preview = (): void => engine.showRange(engine.map.pads[pad], tuned(def.tiers[0], engine.twist).range);
+      const preview = (): void => engine.showRange(engine.map.pads[pad], engine.towers.tuned(kind, 0).range);
       b.addEventListener('pointerenter', preview);
       b.addEventListener('focus', preview);
       onPress(b, () => {
@@ -90,7 +90,7 @@ export class TowerMenu {
       return b;
     });
     this.el.replaceChildren(...items);
-    engine.showRange(engine.map.pads[pad], tuned(TOWERS.crossbow.tiers[0], engine.twist).range);
+    engine.showRange(engine.map.pads[pad], engine.towers.tuned('crossbow', 0).range);
     this.refresh = () => items.forEach((b, i) => b.setAttribute('aria-disabled', String(engine.gold < TOWERS[kinds[i]].tiers[0].cost)));
   }
 

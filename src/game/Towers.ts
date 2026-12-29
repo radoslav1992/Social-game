@@ -1,25 +1,15 @@
 import * as THREE from 'three';
 import { towerModel, type TowerModel } from '../assets/towers';
 import { CELL } from '../assets/textures';
-import { SELL_RATE, TOWERS, type Aim, type SkinId, type TowerKind, type TowerTier } from './config';
-import type { Twist } from './daily';
+import { TOWERS, type Aim, type SkinId, type TowerKind, type TowerTier } from './config';
 import type { Engine } from './Engine';
 import type { Enemy } from './Enemies';
+import { improved, sellRate } from './workshop';
 import { backOut, damp, dist2, rand, turn, type XZ } from './util';
 
 const JET = 0.34;
 /** How far around its target a jet still catches things. */
 const SPRAY = 0.9;
-/** What a tier comes to under the day's twist, worked out once. */
-const tunedBy = new Map<Twist, Map<TowerTier, TowerTier>>();
-export function tuned(t: TowerTier, twist: Twist): TowerTier {
-  if (twist.tower === 1 && twist.range === 1) return t;
-  let known = tunedBy.get(twist);
-  if (!known) tunedBy.set(twist, (known = new Map()));
-  let out = known.get(t);
-  if (!out) known.set(t, (out = { ...t, damage: Math.round(t.damage * twist.tower), range: Math.round(t.range * twist.range * 10) / 10 }));
-  return out;
-}
 const NOTES = [0xffd34d, 0xff8fb0, 0x7fd0ff];
 
 export class Tower implements XZ {
@@ -43,10 +33,12 @@ export class Tower implements XZ {
   beams: Enemy[] = [];
   readonly pad: number;
   readonly kind: TowerKind;
-  private twist: Twist;
+  private tiers: TowerTier[];
+  private rate: number;
 
-  constructor(pad: number, at: XZ, kind: TowerKind, twist: Twist) {
-    this.twist = twist;
+  constructor(pad: number, at: XZ, kind: TowerKind, { towers, bench }: Engine) {
+    this.tiers = TOWERS[kind].tiers.map((_, i) => towers.tuned(kind, i));
+    this.rate = sellRate(bench);
     this.pad = pad;
     this.kind = kind;
     this.x = at.x;
@@ -54,9 +46,9 @@ export class Tower implements XZ {
     this.spent = TOWERS[kind].tiers[0].cost;
     this.aim = TOWERS[kind].aim ?? 'first';
   }
-  get stats(): TowerTier { return tuned(TOWERS[this.kind].tiers[this.tier], this.twist); }
-  get next(): TowerTier | null { const t = TOWERS[this.kind].tiers[this.tier + 1]; return t ? tuned(t, this.twist) : null; }
-  get sellValue(): number { return Math.floor(this.spent * SELL_RATE); }
+  get stats(): TowerTier { return this.tiers[this.tier]; }
+  get next(): TowerTier | null { return this.tiers[this.tier + 1] ?? null; }
+  get sellValue(): number { return Math.floor(this.spent * this.rate + 1e-9); }
 }
 
 export class Towers {
@@ -69,10 +61,16 @@ export class Towers {
 
   constructor(game: Engine) { this.game = game; }
 
+  /** What a tower comes to in this battle, with the day's twist and the player's workshop counted in. */
+  tuned(kind: TowerKind, tier: number): TowerTier {
+    const { twist, bench } = this.game;
+    const t = improved(kind, TOWERS[kind].tiers[tier], bench);
+    return twist.tower === 1 && twist.range === 1 ? t : { ...t, damage: Math.round(t.damage * twist.tower), range: Math.round(t.range * twist.range * 10) / 10 };
+  }
   at(pad: number): Tower | undefined { return this.list.find((t) => t.pad === pad); }
 
   build(pad: number, kind: TowerKind): Tower {
-    const t = new Tower(pad, this.game.map.pads[pad], kind, this.game.twist);
+    const t = new Tower(pad, this.game.map.pads[pad], kind, this.game);
     this.mount(t);
     this.list.push(t);
     this.game.map.setOccupied(pad, true);
@@ -100,7 +98,7 @@ export class Towers {
   }
   restore(saved: ReturnType<Towers['save']>): void {
     for (const s of saved) {
-      const t = Object.assign(new Tower(s.pad, this.game.map.pads[s.pad], s.kind, this.game.twist), s);
+      const t = Object.assign(new Tower(s.pad, this.game.map.pads[s.pad], s.kind, this.game), s);
       this.mount(t);
       this.list.push(t);
       this.game.map.setOccupied(s.pad, true);

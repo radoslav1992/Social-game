@@ -14,6 +14,8 @@ export interface Board {
   unlock: number;
   /** Multiplies enemy health, to make up for how long the route keeps them in range. */
   tough: number;
+  /** Multiplies it once more on Hard and on Expert. Boards differ in how much more they can take before the best defence breaks. */
+  harder: [hard: number, expert: number];
   /** Corners of the route. The crystal stands on the last one. */
   route: [x: number, z: number][];
   pads: XZ[];
@@ -31,7 +33,7 @@ export interface Board {
 
 export const BOARDS: Record<BoardId, Board> = {
   garden: {
-    name: 'Garden', unlock: 0, tough: 1,
+    name: 'Garden', unlock: 0, tough: 1, harder: [1.45, 2],
     route: [[-12.4, -4.8], [-6.5, -4.8], [-6.5, 4.2], [-1, 4.2], [-1, -4.4], [5, -4.4], [5, 3.7], [10.4, 3.7]],
     pads: [
       { x: -9.6, z: -2.1 }, { x: -9.3, z: 2.2 }, { x: -3.75, z: -2.5 }, { x: -3.75, z: 1.4 }, { x: -3.75, z: 6.8 },
@@ -54,7 +56,7 @@ export const BOARDS: Record<BoardId, Board> = {
   },
   // Winds once around the board and ends in the middle, so an inner tower covers two stretches.
   sandpit: {
-    name: 'Sandpit', unlock: 5, tough: 1.55,
+    name: 'Sandpit', unlock: 5, tough: 1.55, harder: [1.12, 1.43],
     route: [[-12.4, -4.9], [9.8, -4.9], [9.8, 4.6], [-6.5, 4.6], [-6.5, -0.3], [4.2, -0.3]],
     pads: [
       { x: -9.2, z: -1.9 }, { x: -9.2, z: 2.2 }, { x: -4, z: -2.6 }, { x: 0, z: -2.6 }, { x: 7.2, z: -2.3 },
@@ -78,7 +80,7 @@ export const BOARDS: Record<BoardId, Board> = {
   },
   // A loop that crosses itself, so the towers inside it see everyone twice.
   snow: {
-    name: 'Snow Day', unlock: 10, tough: 1.65,
+    name: 'Snow Day', unlock: 10, tough: 1.65, harder: [1.25, 1.68],
     route: [[-12.4, -1.6], [5, -1.6], [5, 5.2], [-4.6, 5.2], [-4.6, -6.2], [10.4, -6.2], [10.4, 1.6]],
     pads: [
       { x: -7.4, z: 1.1 }, { x: -7.4, z: -4.2 }, { x: -2, z: -3.9 }, { x: 2.2, z: -3.9 }, { x: -2, z: 2.6 },
@@ -101,7 +103,7 @@ export const BOARDS: Record<BoardId, Board> = {
   },
   // Swimming lanes, up and back and up again. Nearly every tower reaches two of them.
   pool: {
-    name: 'Paddling Pool', unlock: 12, tough: 2.2,
+    name: 'Paddling Pool', unlock: 12, tough: 2.2, harder: [1.02, 1.28],
     route: [[-12.4, 5.1], [8.9, 5.1], [8.9, 0.1], [-8.6, 0.1], [-8.6, -4.9], [10.4, -4.9]],
     pads: [
       { x: -5.2, z: -2.4 }, { x: 6.8, z: -2.4 }, { x: -1.2, z: -2.4 }, { x: 2.8, z: -2.4 }, { x: -6, z: 2.6 },
@@ -124,7 +126,7 @@ export const BOARDS: Record<BoardId, Board> = {
   },
   // Three long switchbacks, with the crystal tucked behind the last.
   moon: {
-    name: 'Moon Base', unlock: 15, tough: 1.9,
+    name: 'Moon Base', unlock: 15, tough: 1.9, harder: [1.1, 1.29],
     route: [[-12.4, 5.6], [-2, 5.6], [-2, 0], [-8.4, 0], [-8.4, -5.6], [9.8, -5.6], [9.8, 1.4], [4, 1.4]],
     pads: [
       { x: -9.2, z: 2.8 }, { x: -5.2, z: 2.8 }, { x: -5.4, z: -2.8 }, { x: -1.6, z: -2.9 }, { x: 2.1, z: -2.9 },

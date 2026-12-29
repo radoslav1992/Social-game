@@ -5,7 +5,11 @@ import { CELL } from '../assets/textures';
 import { ENEMIES, hpScale, isBoss, SOAK, type Aim, type EnemyKind } from './config';
 import { PHONE } from './device';
 import type { Engine } from './Engine';
+import { GOLDEN, SOAPY, toughness } from './levels';
 import { backOut, clamp, dist2, rand, turn, type XZ } from './util';
+
+/** What sets some enemies apart on the harder levels. */
+export type Trait = 'golden' | 'bubbled';
 
 export class Enemy implements XZ {
   uid = 0;
@@ -21,8 +25,9 @@ export class Enemy implements XZ {
   /** Seconds it will stay wet, and how far a jet of water still has to carry it back. */
   soakT = 0;
   shove = 0;
-  /** What is left of the bubble around a duck. It takes every hit until it bursts. */
+  /** What is left of the bubble around a duck, or around others on the hardest level. It takes every hit until it bursts. */
   shield = 0;
+  golden = false;
   /** Seconds it will stay a rabbit: slow, and without its armor. Bosses only slow down a little and lose their armor. They do grow ears. */
   rabbitT = 0;
   hitT = 0; showBar = 0;
@@ -68,6 +73,8 @@ const JUMP = 5.5;
 /** How much of its full health a duck's bubble can take, and how quickly water carries things. */
 const BUBBLE = 0.16;
 const CURRENT = 9;
+/** The most bubbles that are drawn at once. */
+const BUBBLES = 48;
 /** A frog sits for part of each leap's time, then covers the whole length at once. */
 const LEAP = { length: 2.5, sit: 0.42 };
 /** Rabbits: how fast they get along, and where the ears go on each boss: how high, how far forward, how large. */
@@ -124,10 +131,10 @@ export class Enemies {
     film.onBeforeCompile = (shader) => {
       shader.fragmentShader = shader.fragmentShader.replace('#include <opaque_fragment>', `
         float edge = 1. - abs(dot(normal, normalize(vViewPosition)));
-        diffuseColor.a = .04 + .62 * pow(edge, 3.) + min(.6, dot(totalSpecular, vec3(.22)));
+        diffuseColor.a = .07 + .78 * pow(edge, 2.5) + min(.6, dot(totalSpecular, vec3(.22)));
         #include <opaque_fragment>`);
     };
-    this.bubbles = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 40, 26), film, CAP.duck);
+    this.bubbles = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 40, 26), film, BUBBLES);
     this.bubbles.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     this.bubbles.count = 0;
     this.bubbles.frustumCulled = false;
@@ -135,17 +142,18 @@ export class Enemies {
     this.group.add(this.bubbles);
   }
 
-  spawn(kind: EnemyKind, wave: number, dist = 0): void {
+  spawn(kind: EnemyKind, wave: number, dist = 0, trait?: Trait): void {
     if (this.list.filter((e) => e.kind === kind).length >= CAP[kind]) return;
     const def = ENEMIES[kind];
     const { twist } = this.game;
     const e = this.free.pop() ?? new Enemy();
     Object.assign(e, {
-      uid: this.uid++, alive: true, kind, wave, dist, age: 0, hop: rand(0, 3), slow: 0, slowT: 0, stunT: 0, frozenT: 0, fearT: 0, soakT: 0, shove: 0, shield: 0, rabbitT: 0, lost: 0, scale: twist.size, hitT: 0, showBar: 0, shownDmg: 0, shownT: 0,
+      uid: this.uid++, alive: true, kind, wave, dist, age: 0, hop: rand(0, 3), slow: 0, slowT: 0, stunT: 0, frozenT: 0, fearT: 0, soakT: 0, shove: 0, shield: 0, rabbitT: 0, lost: 0, golden: trait === 'golden', scale: twist.size * (trait === 'golden' ? GOLDEN.size : 1), hitT: 0, showBar: 0, shownDmg: 0, shownT: 0,
       trickT: 6, under: false, sink: 0, lane: isBoss(kind) ? 0 : kind === 'swarm' || kind === 'snowling' || kind === 'duckling' ? rand(-0.62, 0.62) : rand(-0.3, 0.3),
       armor: def.armor * (1 + (wave - 1) * 0.12), speed: def.speed * twist.speed * rand(0.95, 1.05) * (1 + Math.max(0, wave - 10) * 0.015),
     });
-    e.maxHp = e.hp = Math.round(def.hp * hpScale(wave) * this.game.map.tough * twist.hp);
+    e.maxHp = e.hp = Math.round(def.hp * hpScale(wave) * toughness(this.game.map.id, this.game.level) * twist.hp * (e.golden ? GOLDEN.hp : 1));
+    if (trait === 'bubbled') e.shield = e.maxHp * SOAPY;
     this.place(e);
     this.list.push(e);
     this.game.particles.confetti(e.x, 0.6, e.z, e.boss ? 24 : 4, TINT[kind]);
@@ -311,11 +319,11 @@ export class Enemies {
   }
   private burst(e: Enemy, poked: boolean): void {
     e.shield = 0;
-    if (poked) { e.stunT = 1.6; e.trickT = 9; }
+    if (poked) { e.stunT = e.boss ? 1.6 : 0.6; e.trickT = 9; }
     const { particles, audio, rig, map } = this.game;
     audio.play('burst');
-    rig.shake(0.3);
-    particles.ring(e.x, e.z, 3, 0xbfeaff, 0.35);
+    if (e.boss) rig.shake(0.3);
+    particles.ring(e.x, e.z, e.boss ? 3 : 1.4, 0xbfeaff, 0.35);
     map.splash(particles, e, 3);
     for (let i = 0; i < 18; i++) particles.emit(e.x + rand(-1, 1), 1.5 + rand(-1, 1), e.z + rand(-1, 1), rand(-5, 5), rand(0, 5), rand(-5, 5), rand(0.3, 0.6), rand(0.16, 0.34), i % 3 ? CELL.drop : CELL.bubble, 0xd9f4ff, 11);
   }
@@ -392,7 +400,7 @@ export class Enemies {
     this.flushDamage(e, 0, true);
     const { particles, debris, audio, rig } = this.game;
     const { boss } = e;
-    const gold = Math.max(1, Math.round(ENEMIES[e.kind].gold * this.game.twist.gold));
+    const gold = Math.max(1, Math.round(ENEMIES[e.kind].gold * this.game.twist.gold * (e.golden ? GOLDEN.gold : 1)));
     if (e.kind !== 'snowling' && e.kind !== 'snowman') debris.burst(e.x, e.height * 0.45, e.z, TINT[e.kind], boss ? 26 : e.kind === 'swarm' || e.kind === 'duckling' ? 1 : 3, boss ? 2 : 1);
     particles.confetti(e.x, e.height * 0.5, e.z, boss ? 70 : e.kind === 'swarm' ? 5 : 10, TINT[e.kind], boss ? 8 : 4);
     if (boss) { rig.shake(1); particles.ring(e.x, e.z, 5, 0xffd93d, 0.7); audio.play('meteor'); }
@@ -490,6 +498,7 @@ export class Enemies {
       else if (e.soakT > 0) color.setRGB(0.72, 0.84, 1.05);
       else color.setRGB(1, 1, 1);
       color.addScalar(e.hitT * 1.1);
+      if (e.golden && !rabbit) color.multiplyScalar(-1); // drawn in gold, see `surfaced`
       this.game.contacts.add(e.x, 0.15, e.z, e.radius * 1.75 * grow, Math.max(0, d.position.y - 0.12));
       const mesh = rabbit ? this.rabbits : this.body[e.kind];
       mesh.setMatrixAt(i, d.matrix);
@@ -518,14 +527,16 @@ export class Enemies {
         const r = 2.3 * (1 - wind) + 0.5;
         particles.mark(e.x + Math.cos(a) * r, 1 + wind * 0.8, e.z + Math.sin(a) * r, 0.5, a, CELL.spark, 0x7fffe4);
       }
+      if (e.golden && !rabbit && Math.random() < 0.09) particles.emit(e.x + rand(-1, 1) * e.radius, e.height * rand(0.3, 1), e.z + rand(-1, 1) * e.radius, 0, rand(0.3, 0.8), 0, rand(0.35, 0.6), rand(0.2, 0.36), CELL.star, 0xffe9a0, 0);
       if (e.soakT > 0 && Math.random() < 0.06) particles.emit(e.x + rand(-0.4, 0.4), e.height * rand(0.3, 0.9), e.z + rand(-0.4, 0.4), 0, 0, 0, 0.35, 0.17, CELL.drop, 0xbfe9ff, 9);
-      if (e.shield > 0 || (wind && e.kind === 'duck')) {
+      if ((e.shield > 0 || (wind && e.kind === 'duck')) && shields < BUBBLES) {
         // Swells while it is being blown, then wobbles.
         const full = e.shield > 0 ? 1 : wind * 0.85;
         const wob = Math.sin(time * 5) * 0.035;
-        k.position.set(0, 1.55, 0.1);
+        const [mid, r] = e.boss ? [1.55, 2] : [ENEMIES[e.kind].height * 0.5, Math.max(ENEMIES[e.kind].height * 0.62, ENEMIES[e.kind].radius * 1.35)];
+        k.position.set(0, mid, e.boss ? 0.1 : 0);
         k.rotation.set(0, 0, 0);
-        k.scale.set(2 * full * (1 + wob), 2 * full * (1 - wob), 2 * full * (1 + wob));
+        k.scale.set(r * full * (1 + wob), r * full * (1 - wob), r * full * (1 + wob));
         k.updateMatrix();
         k.scale.setScalar(1);
         this.bubbles.setMatrixAt(shields++, k.matrixWorld.multiplyMatrices(d.matrix, k.matrix));

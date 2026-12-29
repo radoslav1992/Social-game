@@ -37,6 +37,9 @@ export const icon = {
   vanish: svg('<path d="M7.5 19a3.6 3.6 0 0 1-.8-7.1A4.6 4.6 0 0 1 15 9.6a4 4 0 0 1 2.4 7.6c-.6 1.2-1.7 1.8-3 1.8z" fill="#fff"/><path d="m18.5 2.8.9 2 2 .9-2 .9-.9 2-.9-2-2-.9 2-.9zM5 3.8l.7 1.5 1.5.7-1.5.7L5 8.2l-.7-1.5-1.5-.7 1.5-.7z" fill="#F6C044" stroke-width="1.4"/>'),
   rabbit: svg('<path d="M8.6 11C6.4 8 6.2 3.6 7.8 3c1.7-.6 3.4 3.2 3.6 6.6M15.4 11c2.2-3 2.4-7.4.8-8-1.7-.6-3.4 3.2-3.6 6.6" fill="#fff"/><ellipse cx="12" cy="15" rx="6.2" ry="5.8" fill="#fff"/><path d="M9.6 13.8v.6M14.4 13.8v.6" stroke-width="2.4"/><path d="M12 16.3l-1-1h2z" fill="#F29BB8"/><path d="M12 16.6v1.2" stroke-width="1.6"/>'),
   aim: svg('<circle cx="12" cy="12" r="7" fill="#fff"/><circle cx="12" cy="12" r="2.2" fill="#E8604F"/><path d="M12 2v5M12 17v5M2 12h5M17 12h5"/>'),
+  minus: svg('<path d="M6 12h12" stroke-width="3.2"/>'),
+  goals: svg('<path d="m8.3 14-2.1 7.3 4-1.6 1.8 3 1.8-3 4 1.6-2.1-7.3" fill="#5B9AE8"/><circle cx="12" cy="9.2" r="7" fill="#E8604F"/><path d="m12 5 1.3 2.7 2.9.4-2.1 2 .5 2.9-2.6-1.4L9.4 13l.5-2.9-2.1-2 2.9-.4z" fill="#F6C044" stroke-width="1.4"/>'),
+  wrench: svg('<path d="M20.3 7.2a5 5 0 0 1-6.6 5.9l-6.6 6.7a2.1 2.1 0 0 1-3-3l6.7-6.6a5 5 0 0 1 5.9-6.6l-2.9 3 .7 2.6 2.7.8z" fill="#C4CCD6"/>'),
   check: svg('<path d="m5 12.5 4.5 4.5L19 7.5" stroke-width="3.2"/>'),
 } as const;
 export type IconName = keyof typeof icon;

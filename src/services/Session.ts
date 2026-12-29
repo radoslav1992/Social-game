@@ -1,6 +1,8 @@
 import type { BoardId } from '../game/boards';
 import { dayOf } from '../game/daily';
 import type { PowerupId } from '../game/config';
+import type { Level } from '../game/levels';
+import type { Bench } from '../game/workshop';
 import { RequestError } from './api';
 import type { AuthService } from './AuthService';
 import { DIAMONDS, LISTS, type Items } from './catalog';
@@ -15,7 +17,10 @@ const START_TRIES = 40;
 const passing = (e: unknown): boolean => e instanceof RequestError && (e.status === 0 || e.status === 429 || e.status >= 500);
 
 /** What the server is told about a battle. `id` stays empty until it has registered it. */
-export interface Battle { board: BoardId; id: string | null; cleared: number; bosses: number;
+export interface Battle { board: BoardId;
+  /** Missing in battles saved before there were levels. */
+  level?: Level;
+  id: string | null; cleared: number; bosses: number;
   /** Lives left at the win, which decide the stars. */
   lives?: number;
   /** Set for the daily challenge. */
@@ -105,7 +110,7 @@ export class Session {
   get today(): number { return dayOf(Date.now() + this.behind); }
   private report = (e: Error): void => this.onProblem(e.message);
 
-  // These two show their effect at once and let the server catch up.
+  // These show their effect at once and let the server catch up.
   equip(item: Equip): void {
     if (item.kind === 'hero') this.profile.hero = item.id;
     else this.profile.skin = item.id;
@@ -118,13 +123,19 @@ export class Session {
     this.run(() => this.saves.usePowerup(id)).catch(this.report);
   }
 
+  setWorkshop(bench: Bench): void {
+    this.profile.workshop = bench;
+    this.notify();
+    this.run(() => this.saves.workshop(bench)).catch(this.report);
+  }
+
   // ---- leaderboard ----
   /** Waits for progress still on its way, so a battle that just ended is counted. */
   leaderboard(list: BoardId | 'daily'): Promise<Leaderboard> { return this.tail.then(() => this.saves.leaderboard(list)); }
   async setNickname(name: string | null): Promise<void> { await this.run(() => this.saves.nickname(name)); }
 
   // ---- battle progress ----
-  startBattle(board: BoardId, day?: number): void { this.resumeBattle({ board, id: null, cleared: 0, bosses: 0, day }); }
+  startBattle(board: BoardId, day?: number, level: Level = 1): void { this.resumeBattle({ board, level, id: null, cleared: 0, bosses: 0, day }); }
   /** Takes up a battle again. Reporting it once more pays nothing twice, and brings back what it has earned. */
   resumeBattle(battle: Battle): void {
     this.battle = battle;
@@ -136,7 +147,7 @@ export class Session {
     let later = false; // something was used while the request was on its way
     this.run(async () => {
       const used = structuredClone(battle.used ?? nothing());
-      const r = await this.saves.startRun(battle.board, battle.day, used);
+      const r = await this.saves.startRun(battle.board, battle.level ?? 1, battle.day, used);
       battle.id = r.runId;
       later = JSON.stringify(used) !== JSON.stringify(battle.used ?? nothing());
       return r;

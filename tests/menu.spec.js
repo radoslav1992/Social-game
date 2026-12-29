@@ -1,4 +1,4 @@
-import { expect, ready, test } from './helpers.js';
+import { expect, ready, sql, test } from './helpers.js';
 
 test('a locked hero can be looked at and put back', async ({ page, open }) => {
   await open();
@@ -108,15 +108,20 @@ for (const [name, sizes] of [['upright', SIZES.filter(([w, h]) => h > w)], ['sid
       Object.defineProperty(session, 'today', { get: () => 5 }); // the twist that takes the most words
       Object.assign(session.profile, { highestWave: 8, diamonds: 12480, stars: { garden: 3, sandpit: 1 }, streak: { days: 12, last: 5 } });
       session.user = { ...session.user, name: 'Maximilian Longname' };
-      localStorage.setItem('toybox.battle', JSON.stringify({ version: 1, user: session.user.id, run: { board: 'sandpit', id: null, cleared: 0, bosses: 0 }, game: { board: 'sandpit', waves: { wave: 15, endless: true } } }));
+      window.saved = JSON.stringify({ version: 1, user: session.user.id, run: { board: 'sandpit', id: null, cleared: 0, bosses: 0 }, game: { board: 'sandpit', waves: { wave: 15, endless: true } } });
       session.notify();
     });
     for (const [width, height] of sizes) {
       await page.setViewportSize({ width, height });
+      await page.evaluate(() => { localStorage.setItem('toybox.battle', saved); session.notify(); });
       for (const pick of ['[data-id=presto]', '[data-id=captain]', '[data-board=pool]', '[data-board=moon]', '[data-go=daily]', '[data-board=garden]']) {
         await page.click(pick);
         await expect.poll(() => page.evaluate(misfits), { message: `${width} by ${height} with ${pick}` }).toEqual([]);
       }
+      // With no battle waiting, a board that has been won offers its levels.
+      await page.evaluate(() => { localStorage.removeItem('toybox.battle'); session.notify(); });
+      await page.click('[data-level="2"]');
+      await expect.poll(() => page.evaluate(misfits), { message: `${width} by ${height} with levels` }).toEqual([]);
     }
   });
 }
@@ -127,7 +132,7 @@ function misfits() {
   const [title, card, top] = ['.title', '.menu-card', '.menu-top'].map(one);
   const letters = Math.max(...[...document.querySelectorAll('.title i')].map((e) => box(e).right));
   const row = [...document.querySelectorAll('.menu-top .btn')].map(box);
-  const buttons = [...document.querySelectorAll('.menu-heroes .btn, .menu-boards .btn, .menu-go .btn')];
+  const buttons = [...document.querySelectorAll('.menu-heroes .btn, .menu-boards .btn, .menu-levels .btn, .menu-go .btn')];
   const { spot } = game.map;
   const foot = game.rig.project(spot.x, 0, spot.z).y;
   const head = game.rig.project(spot.x, 2.3, spot.z).y;
@@ -147,6 +152,38 @@ function misfits() {
   } else problems['top row covers the title'] = title.top < row[0].bottom - 4 && letters > row[0].left + 2;
   return Object.keys(problems).filter((p) => problems[p]);
 }
+
+test('goals show missions and stickers, and stars can be put to use', async ({ page, open }) => {
+  await open();
+  await page.evaluate(() => session.usePowerup('meteor')); // the server only knows players who did something
+  await page.waitForFunction(() => session.user.id !== 'guest' && !session.waiting);
+  await sql(`UPDATE profiles SET stars = '{"garden":3}', stickers = '{"b_garden":2}', tally = '{"b_garden":17}' WHERE user_id = '${await page.evaluate(() => session.user.id)}'`);
+  await page.reload();
+  await ready(page);
+  const goals = page.getByRole('dialog', { name: 'Goals' });
+  await page.getByRole('button', { name: 'Goals, 3 stars to use' }).click();
+  await expect(goals.getByRole('tab', { name: 'Workshop' }), 'stars to use come first').toHaveAttribute('aria-selected', 'true');
+  await goals.getByRole('button', { name: /^Brass Cannon: next step for 1 star/ }).click();
+  await goals.getByRole('button', { name: /^Brass Cannon: next step for 2 stars/ }).click();
+  await expect(goals.getByRole('status')).toHaveText('0');
+  await expect(goals.getByRole('button', { name: /^Hero training: next step/ })).toBeDisabled();
+  await expect(goals.locator('[data-id=top]'), 'not theirs yet').toHaveCount(0);
+  await page.waitForFunction(() => !session.waiting);
+  await goals.getByRole('tab', { name: 'Missions' }).click();
+  await expect(goals.getByRole('listitem')).toHaveCount(3);
+  await expect(goals).toContainText('New ones come in');
+  await goals.getByRole('tab', { name: 'Stickers' }).click();
+  await expect(goals.getByRole('listitem')).toHaveCount(20);
+  await expect(goals.getByRole('listitem').first()).toContainText('Beat this boss 60 times17/60');
+  await expect(goals.getByRole('img', { name: 'Silver sticker' })).toHaveCount(1);
+  await page.reload();
+  await ready(page);
+  expect(await page.evaluate(() => session.profile.workshop)).toEqual({ cannon: 2 });
+  await page.getByRole('button', { name: 'Goals', exact: true }).click();
+  await goals.getByRole('tab', { name: 'Workshop' }).click();
+  await goals.getByRole('button', { name: 'Take all stars back' }).click();
+  await expect(goals.getByRole('status')).toHaveText('3');
+});
 
 test('without a server the game still plays', async ({ page, open }) => {
   await page.route('**/api/**', (r) => r.abort());

@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { heroModel, type HeroModel } from '../assets/heroes';
 import { CELL } from '../assets/textures';
 import { HEROES, type HeroDef, type HeroId } from './config';
+import { heroPower } from './workshop';
 import type { Engine } from './Engine';
 import type { Enemy } from './Enemies';
 import { HALF_D, HALF_W } from './Map';
@@ -56,7 +57,7 @@ export class Hero implements XZ {
   }
   get def(): HeroDef { return HEROES[this.id]; }
   /** Heroes grow with the waves so they stay useful late on. */
-  get power(): number { return (1 + Math.max(0, this.game.waves.wave - 1) * 0.12) * this.game.twist.hero; }
+  get power(): number { return (1 + Math.max(0, this.game.waves.wave - 1) * 0.12) * this.game.twist.hero * heroPower(this.game.bench); }
 
   setModel(id: HeroId): void {
     if (this.model) this.group.remove(this.model.group);

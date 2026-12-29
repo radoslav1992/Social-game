@@ -2,6 +2,7 @@ import { BOARD_ORDER } from '../game/boards';
 import { SKINS } from '../services/catalog';
 import { SUPPORT_EMAIL } from '../services/contact';
 import { HEROES, TOWERS } from '../game/config';
+import { LEVEL_ORDER, starCount } from '../game/levels';
 import type { Session } from '../services/Session';
 import { WITHDRAW_LABEL } from '../services/withdrawal';
 import { $, esc, Modal } from './dom';
@@ -48,7 +49,7 @@ export class Account {
         <p class="text-2xl font-black leading-tight">${esc(user.name)}</p><p class="mb-3 text-sm select-text">${esc(user.email ?? '')}</p>
         <dl class="mb-4 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 card p-3">
           <dt>Highest wave</dt><dd class="text-right font-extrabold">${p.highestWave}</dd>
-          <dt>Stars</dt><dd class="text-right font-extrabold">${BOARD_ORDER.reduce((n, id) => n + (p.stars[id] ?? 0), 0)} of ${BOARD_ORDER.length * 3}</dd>
+          <dt>Stars</dt><dd class="text-right font-extrabold">${starCount(p.stars)} of ${BOARD_ORDER.length * LEVEL_ORDER.length * 3}</dd>
           <dt>Diamonds</dt><dd class="text-right font-extrabold">${p.diamonds}</dd>
           <dt>Heroes</dt><dd class="text-right font-extrabold">${p.heroes.map((h) => HEROES[h].name).join(', ')}</dd>
           <dt>Towers</dt><dd class="text-right font-extrabold">${p.towers.map((t) => TOWERS[t].name).join(', ')}</dd>
