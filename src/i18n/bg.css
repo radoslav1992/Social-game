@@ -6,15 +6,18 @@
 /* The name is longer: „на играчките“ is twelve letters where "Bastion" is seven. */
 [lang='bg'] .menu-main .title { font-size: clamp(2.1rem, min(6vw, 16vh), 5.8rem); }
 @media (orientation: portrait) { [lang='bg'] .menu-main .title { font-size: clamp(2rem, min(12vw, 9.5vh), 6.2rem); } }
-@media (orientation: landscape) and (max-height: 430px) { [lang='bg'] .menu-main .title { font-size: min(3.15vw, 9.5vh); } }
+@media (orientation: landscape) and (max-height: 430px) { [lang='bg'] .menu-main { gap: 4px; } [lang='bg'] .menu-main .title { font-size: min(3.1vw, 9.5vh); } }
 @media (max-width: 480px), (orientation: landscape) and (max-height: 430px) {
   [lang='bg'] .menu-go { gap: 7px; }
   [lang='bg'] .menu-go .btn { gap: 5px; padding-inline: 8px; font-size: 1.05rem; }
   [lang='bg'] .menu-go .btn[disabled] span { font-size: 0.8rem; }
   [lang='bg'] .menu-go [data-go='anew'] { flex: 0 0 min-content; white-space: normal; line-height: 1.1; }
-  [lang='bg'] .menu-levels .btn { gap: 4px; padding-inline: 5px; font-size: 0.82rem; }
+  [lang='bg'] .menu-levels .btn { gap: 3px; padding-inline: 3px; font-size: 0.78rem; }
 }
-@media (max-width: 340px) { [lang='bg'] .menu-boards .btn .daily-tag { font-size: 0.62rem; } }
+/* The board on show gets room for its name. Fonts come out a little wider on some computers, so never let it just fit. */
+@container (min-width: 430px) { [lang='bg'] .menu-boards .btn[aria-pressed='true'] { gap: 5px; padding-inline: 4px; font-size: 0.92rem; } }
+@container (max-width: 429px) { [lang='bg'] .menu-boards .btn[aria-pressed='true'] > span .text-sm { font-size: 0.64rem; } }
+@media (max-width: 340px) { [lang='bg'] .menu-boards .btn .daily-tag, [lang='bg'] .menu-boards .btn[aria-pressed='true'] > span .text-sm { font-size: 0.6rem; } }
 @media (max-width: 380px) {
   [lang='bg'] .menu-go .btn { gap: 4px; padding-inline: 6px; font-size: 0.95rem; }
   [lang='bg'] .menu-go .btn .text-sm, [lang='bg'] .menu-go .btn[disabled] span { font-size: 0.72rem; }

@@ -78,14 +78,11 @@ Locally, emails are not sent. The dev server prints where it saved each one.
 
 ## Bulgarian
 
-The game, its rule pages, its emails and Stripe's payment page also exist in Bulgarian, as "Войната на играчките". It is the same game, database and shop, so an account and its purchases work in both. It is at `/bg/`, and the game and the pages link to it.
+The game, its rule pages, its emails and Stripe's payment page also exist in Bulgarian, as "Войната на играчките". It is the same game, database and shop, so an account and its purchases work in both. It is at [igrachki.nakilima.com](https://igrachki.nakilima.com), and the game and the pages link to it.
 
-To give it an address of its own:
+The address is a custom domain of the Worker in Cloudflare, under Settings, Domains & Routes, and stands in `BG_SITE` in `wrangler.jsonc`. `/bg/` on the English address leads there. To move it, add the new address in Cloudflare first and change `BG_SITE` after that. Guests then start afresh, because a browser keeps their progress per address. Whoever has an account signs in and goes on.
 
-1. Add the address to the Worker in Cloudflare, under Settings, Domains & Routes, as a custom domain.
-2. Write it into `BG_SITE` in `wrangler.jsonc`, such as `"https://igrachki.example.com"`, and deploy.
-
-The Bulgarian game is then at the root of that address, and `/bg/` leads there. Guests start afresh, because a browser keeps their progress per address. Whoever has an account signs in and goes on.
+On your own computer `/bg/` leads to the live game too. To see your own version there, write `BG_SITE=""` into `.dev.vars`.
 
 After changing a text in the game, add its Bulgarian version to `src/i18n/bg.ts`. `npm test` names every text that has none.
 
