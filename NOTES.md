@@ -107,6 +107,7 @@ The board is meant to look like a real toy set on a walnut table by a window.
 
 - `public/*.html` and `public/pages/pages.css` are served as they are, without a build step. A new page also needs a line in `public/sitemap.xml` and links in the other pages' footers.
 - `scripts/video` films the game for videos, and `scripts/pages` takes the pictures for the pages. Both are explained in `scripts/video/README.md`.
+- **Visitor counter:** Cloudflare Web Analytics. Cloudflare adds it to every page of the domain by itself, so there is no code for it here, only a paragraph on the privacy page. By default Cloudflare leaves out visitors from the EU, the UK and Switzerland; in the dashboard this is under Web Analytics, Manage site.
 
 ## Tests
 
