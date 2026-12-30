@@ -1,13 +1,14 @@
-/** A failed request. `status` is 0 when the server could not be reached at all. */
-export class RequestError extends Error {
-  readonly status: number;
-  constructor(status: number, message: string) {
-    super(message);
-    this.status = status;
-  }
-}
+import { Offline } from './offline';
+import { PORTAL } from './portal';
+import { RequestError } from './RequestError';
+import { storage } from './storage';
+
+export { RequestError };
+
+let offline: Offline | null = null;
 
 export async function api<T>(path: string, body?: Record<string, unknown>): Promise<T> {
+  if (PORTAL) return (offline ??= new Offline(storage)).request(path, body) as T;
   let res: Response;
   try {
     res = await fetch(`/api/${path}`, {

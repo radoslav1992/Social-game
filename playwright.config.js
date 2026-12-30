@@ -1,5 +1,5 @@
 import { defineConfig } from '@playwright/test';
-import { PORT, SITE } from './tests/state.js';
+import { PORT, PORTAL_PORT, PORTAL_SITE, SITE } from './tests/state.js';
 
 const CI = !!process.env.CI;
 
@@ -21,5 +21,8 @@ export default defineConfig({
     screenshot: 'only-on-failure',
     launchOptions: { args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] },
   },
-  webServer: { command: `node tests/serve.js ${PORT}`, url: `${SITE}/api/me`, timeout: 90_000 },
+  webServer: [
+    { command: `node tests/serve.js ${PORT}`, url: `${SITE}/api/me`, timeout: 90_000 },
+    { command: `node node_modules/vite/bin/vite.js --config tests/vite.crazygames.config.js --port ${PORTAL_PORT} --strictPort`, url: PORTAL_SITE, timeout: 90_000 },
+  ],
 });

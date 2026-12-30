@@ -284,7 +284,7 @@
 .hud {
   position: absolute;
   inset: 0;
-  padding: max(10px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) max(14px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
+  padding: max(10px, var(--safe-area-inset-top, env(safe-area-inset-top))) max(12px, var(--safe-area-inset-right, env(safe-area-inset-right))) max(14px, var(--safe-area-inset-bottom, env(safe-area-inset-bottom))) max(12px, var(--safe-area-inset-left, env(safe-area-inset-left)));
   display: grid;
   grid-template: 'stats wave tools' auto '. . .' 1fr 'low low low' auto / 1fr auto 1fr;
   gap: 8px;
@@ -304,7 +304,7 @@
 }
 
 /* Title screen. Landscape: menu left, hero right. Portrait: title, hero, menu stacked. */
-.menu-top { padding-top: max(12px, env(safe-area-inset-top)); }
+.menu-top { padding-top: max(12px, var(--safe-area-inset-top, env(safe-area-inset-top))); }
 .menu-main { position: absolute; inset: 0; pointer-events: none; display: flex; flex-direction: column; justify-content: center; gap: clamp(10px, 3.4vh, 34px); padding: 24px 24px 24px clamp(24px, 7vw, 110px); }
 .menu-main .title { font-size: clamp(3rem, min(8.6vw, 19vh), 8.2rem); }
 .menu-card { container-type: inline-size; width: min(476px, max(48vw, 346px)); display: grid; grid-template-columns: minmax(0, 1fr); gap: clamp(8px, 1.8vh, 14px); padding: clamp(10px, 2.2vh, 18px); }
@@ -375,7 +375,7 @@
   .menu-go [data-go=anew] { flex: 0 0 min-content; white-space: normal; line-height: 1.1; }
 }
 @media (orientation: portrait) {
-  .menu-main { justify-content: space-between; align-items: center; padding: 78px 18px max(24px, env(safe-area-inset-bottom)); }
+  .menu-main { justify-content: space-between; align-items: center; padding: 78px 18px max(24px, var(--safe-area-inset-bottom, env(safe-area-inset-bottom))); }
   .menu-main .title { font-size: clamp(3.4rem, min(19vw, 12vh), 8rem); text-align: center; }
   .menu-card { width: min(100%, 476px); }
   .menu-heroes { justify-content: center; }
@@ -387,7 +387,7 @@
   .has-levels .menu-blurb { display: none; }
 }
 @media (orientation: portrait) and (max-height: 760px) {
-  .menu-main { padding: 70px 14px max(14px, env(safe-area-inset-bottom)); }
+  .menu-main { padding: 70px 14px max(14px, var(--safe-area-inset-bottom, env(safe-area-inset-bottom))); }
   .menu-main .title { font-size: clamp(2.6rem, min(17vw, 9vh), 8rem); }
   .menu-best { display: none; }
 }

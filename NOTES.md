@@ -107,6 +107,7 @@ The board is meant to look like a real toy set on a walnut table by a window.
 
 - `public/*.html` and `public/pages/pages.css` are served as they are, without a build step. A new page also needs a line in `public/sitemap.xml` and links in the other pages' footers.
 - `scripts/video` films the game for videos, and `scripts/pages` takes the pictures for the pages. Both are explained in `scripts/video/README.md`.
+- **Visitor counter:** Cloudflare Web Analytics. Cloudflare adds it to every page of the domain by itself, so there is no code for it here, only a paragraph on the privacy page. By default Cloudflare leaves out visitors from the EU, the UK and Switzerland; in the dashboard this is under Web Analytics, Manage site.
 
 ## Tests
 
@@ -116,6 +117,7 @@ The board is meant to look like a real toy set on a walnut table by a window.
 - Any error thrown by the game fails the test it happens in.
 - `tests/worker.js` is the real server plus one address that lets a test change the database. Only the tests use it. They used to change the file from a second program, which now and then locked it just as the game was buying something.
 - `tests/vite.config.js` switches on the test checkout and simulated email, and leaves out reflections and most shadow detail, which are very slow without a graphics card. The tests therefore say nothing about how the game looks.
+- `crazygames.spec.js` plays the version for CrazyGames, with a stand-in for their SDK, on a second address.
 - They do not cover sound, real phones or real email.
 
 ## Backend
@@ -134,6 +136,15 @@ The board is meant to look like a real toy set on a walnut table by a window.
 - **Password resets.** The reply is the same whether or not an email has an account. A link works once, for an hour, and another cannot be sent for two minutes. The token sits after the `#` in the link, which browsers do not send to servers, and the database keeps only its hash. The player types their email again because it is part of how the browser stretches the password. Setting a new password signs out every other device.
 - **Offline**, the game is playable but nothing is saved.
 - **Wrangler** and version 1 of Cloudflare's Vite plugin are used. Version 2 needs the newer `cf` tool, and `cf migrate` converts the config if you want to switch.
+
+## CrazyGames
+
+- **One flag** decides: `PORTAL` in `src/services/portal.ts`. It is a constant in each build, so the website carries none of this, and CrazyGames gets no code for accounts or payments worth speaking of.
+- **`src/services/offline.ts`** answers the requests the server would get. It repeats the rules in `worker/player.ts` and `worker/goals.ts` without their guards against cheating, because there is nothing to win from others. `tests/offline.spec.js` sends the same battles and purchases to both and compares every reply, so a change to one without the other fails.
+- **Adverts** can only come between two battles, after "Try again" or "Play it on Hard", never on the way to a menu. CrazyGames itself allows one every three minutes and none during the trial period. The game goes on if no advert answers within ten seconds.
+- **What the site hears:** when loading is done, when a battle runs or stops, and when one is won.
+- **Without the SDK**, blocked or on another address, the game plays and keeps progress on the device.
+- Adverts a player chooses to watch for a reward are not built. They only make sense once the game is out of its trial.
 
 ## Sharing and install
 

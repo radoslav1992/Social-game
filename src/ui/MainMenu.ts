@@ -3,6 +3,7 @@ import { HEROES, HERO_ORDER, type HeroId } from '../game/config';
 import { DAILY_PRIZE, STREAK_PRIZE, standing, type Twist } from '../game/daily';
 import { missionsOf } from '../game/goals';
 import { LEVELS, LEVEL_ORDER, isOpen, payAt, stage, type Level, type Stars } from '../game/levels';
+import { PORTAL } from '../services/portal';
 import type { Session } from '../services/Session';
 import { HERO_PRICES } from '../services/catalog';
 import { $, esc, html } from './dom';
@@ -174,8 +175,8 @@ export class MainMenu {
     this.el.innerHTML = `
       <div class="menu-top absolute inset-x-0 top-0 flex items-center justify-end gap-2 p-3">
         <button class="btn relative !min-h-[42px] !px-2.5 !py-0" data-go="goals" aria-label="Goals${spare ? `, ${spare} ${spare === 1 ? 'star' : 'stars'} to use` : ''}">${icon.goals}<span class="menu-goals pt-0.5">Goals</span>${spare ? `<span class="menu-badge"><i class="star">${icon.star}</i>${spare}</span>` : ''}</button>
-        <button class="btn min-w-[42px] !min-h-[42px] !px-3 !py-0" data-go="account" aria-label="Account: ${esc(user.name)}">${icon.user}<span class="menu-name max-w-28 truncate pt-0.5">${esc(user.name)}</span></button>
-        <button class="btn !min-h-[42px] !px-2.5 !py-0" data-go="ranking" aria-label="This week's leaderboard">${icon.trophy}</button>
+        ${PORTAL ? '' : `<button class="btn min-w-[42px] !min-h-[42px] !px-3 !py-0" data-go="account" aria-label="Account: ${esc(user.name)}">${icon.user}<span class="menu-name max-w-28 truncate pt-0.5">${esc(user.name)}</span></button>
+        <button class="btn !min-h-[42px] !px-2.5 !py-0" data-go="ranking" aria-label="This week's leaderboard">${icon.trophy}</button>`}
         <button class="btn !min-h-[42px] !px-3 !py-0" data-go="diamonds" aria-label="${p.diamonds} diamonds. Get more">${icon.diamond}<span class="pt-0.5 tabular-nums">${p.diamonds}</span></button>
         <button class="btn !min-h-[42px] c-sun !px-3 !py-0" data-go="shop" aria-label="Store">${icon.shop}<span class="menu-store pt-0.5">Store</span></button>
       </div>
@@ -207,13 +208,13 @@ export class MainMenu {
               : saved ? `<button class="btn flex-1 c-coral" data-go="resume"><span class="text-xl leading-none">Continue<span class="block pt-0.5 text-sm">${saved.challenge ? 'Daily challenge, ' : `${BOARDS[saved.board].name}, ${saved.level > 1 ? `${LEVELS[saved.level].name}, ` : ''}${saved.endless ? 'Endless ' : ''}`}wave ${saved.wave}</span></span></button>
               <button class="btn" data-go="anew">New battle</button>` : `${owned ? `<button class="btn flex-1 c-coral text-2xl" data-go="play"><span>Play<span class="play-board">${BOARDS[board].name}${level > 1 ? `, ${LEVELS[level].name}` : ''}</span></span></button>`
               : `<button class="btn flex-1 c-sun text-xl" data-quiet data-go="unlock">Unlock ${icon.diamond}<span>${HERO_PRICES[this.shown]}</span></button>`}
-            ${challenge ? `<button class="btn" data-go="ranking">${icon.trophy}<span class="text-left text-sm leading-tight">Best<br>today</span></button>` : p.endlessUnlocked
+            ${challenge ? PORTAL ? '' : `<button class="btn" data-go="ranking">${icon.trophy}<span class="text-left text-sm leading-tight">Best<br>today</span></button>` : p.endlessUnlocked
               ? `<button class="btn c-mint" data-go="endless" ${owned && !peek ? '' : 'disabled'}>Endless</button>`
               : `<button class="btn" disabled title="Clear wave 10 to unlock">${icon.lock}<span class="text-left text-sm leading-tight">Endless<br>Clear wave 10</span></button>`}`}
           </div>
           <p class="menu-best text-sm">${challenge ? `Same battle for everyone, no powerups. The first ${DAILY_PRIZE.waves} waves pay ${DAILY_PRIZE.wave} extra diamonds each. ${!streak ? `Every seventh day in a row pays ${STREAK_PRIZE.diamonds}.` : p.streak.last === day ? `That is ${days(streak)} in a row: every seventh pays ${STREAK_PRIZE.diamonds}.` : `Today makes it ${streak + 1} days in a row: every seventh pays ${STREAK_PRIZE.diamonds}.`} Next one in ${left(today.ends)}.`
             : level > 1 ? `${LEVELS[level].line} Pays ${pay.wave} diamonds a wave and ${pay.boss} a boss.`
-            : p.highestWave ? `Missions this week: ${p.week.paid.length} of ${missions.length} done. ${p.highestWave >= BOARDS.sandpit.unlock ? `This board pays ${pay.wave} diamonds a wave and ${pay.boss} a boss.` : ''}` : 'Ten waves, two bosses, one crystal to protect.'}${challenge ? '' : ' <a class="whitespace-nowrap font-extrabold underline pointer-events-auto" href="/how-to-play">How to play</a>'}</p>
+            : p.highestWave ? `Missions this week: ${p.week.paid.length} of ${missions.length} done. ${p.highestWave >= BOARDS.sandpit.unlock ? `This board pays ${pay.wave} diamonds a wave and ${pay.boss} a boss.` : ''}` : 'Ten waves, two bosses, one crystal to protect.'}${challenge || PORTAL ? '' : ' <a class="whitespace-nowrap font-extrabold underline pointer-events-auto" href="/how-to-play">How to play</a>'}</p>
         </div>
       </div>`;
     this.measure();
