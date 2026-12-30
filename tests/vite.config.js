@@ -11,7 +11,7 @@ export default defineConfig({
     persistState: { path: STATE },
     config: (worker) => {
       worker.main = `${ROOT}tests/worker.js`;
-      Object.assign(worker.vars, { STRIPE_API: `${SITE}/api/test/stripe`, STRIPE_SECRET_KEY: 'sk_test_none', STRIPE_WEBHOOK_SECRET: WEBHOOK_SECRET, MAIL_FROM: 'noreply@example.com' });
+      Object.assign(worker.vars, { STRIPE_API: `${SITE}/api/test/stripe`, STRIPE_SECRET_KEY: 'sk_test_none', STRIPE_WEBHOOK_SECRET: WEBHOOK_SECRET, MAIL_FROM: 'noreply@example.com', BG_SITE: '' }); // or /bg/ would lead to the live game
       worker.send_email = [{ name: 'EMAIL' }];
     },
   })],

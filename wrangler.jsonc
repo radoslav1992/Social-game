@@ -26,9 +26,9 @@
     { "name": "WRITE_LIMIT", "namespace_id": "7302", "simple": { "limit": 120, "period": 60 } }
   ],
   "vars": {
-    // The address of the Bulgarian version, such as "https://igrachki.example.com", once this Worker has it as
-    // a custom domain. While this is empty, the Bulgarian version is at toyboxbastion.com/bg/.
-    "BG_SITE": "",
+    // The address of the Bulgarian version, which this Worker has as a custom domain. toyboxbastion.com/bg/ leads there.
+    // If this is empty, the Bulgarian version is at toyboxbastion.com/bg/ itself.
+    "BG_SITE": "https://igrachki.nakilima.com",
     // Password reset emails come from this address. Without it, or without "send_email", they are off.
     "MAIL_FROM": "noreply@toyboxbastion.com"
   },
