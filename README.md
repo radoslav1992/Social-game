@@ -7,6 +7,7 @@ npm install
 npm run dev      # game, API and a local database, with no Cloudflare account needed
 npm run build    # type-check and bundle into dist/
 npm test         # play the game in a real browser; run `npx playwright install chromium` once first
+npm run build:crazygames   # the version for CrazyGames, in dist-crazygames/
 ```
 
 GitHub runs the build and the tests on every push. A failed run keeps its report and screenshots for a week.
@@ -17,7 +18,7 @@ GitHub runs the build and the tests on every push. A failed run keeps its report
 | Hero abilities | Q, E | Large round buttons |
 | Meteor Strike, Global Freeze | 1, 2 | Small round buttons |
 | Build, upgrade, sell | Click a pad or tower | Tap a pad or tower |
-| Pause | Esc | Pause button |
+| Pause | Esc or P | Pause button |
 
 ## Deploy to Cloudflare
 
@@ -74,5 +75,13 @@ Both addresses are on `toyboxbastion.com` and go through Cloudflare Email Servic
 To turn password resets off again, remove `MAIL_FROM`.
 
 Locally, emails are not sent. The dev server prints where it saved each one.
+
+## CrazyGames
+
+`npm run build:crazygames` makes a version of the game that needs no server, in `dist-crazygames/`. Upload everything in that folder, with `index.html` at the top level. In the submission form, choose the option that saves progress with the **Data Module from the CrazyGames SDK**, or players lose their progress.
+
+It is the same game without accounts, the leaderboard, boxes for money, sharing and links, none of which CrazyGames allows or has a use for. Progress is counted in the page, by the same rules as on the server, and kept with the player's CrazyGames account.
+
+`npx vite preview --config vite.crazygames.config.ts` shows it on your own machine. There, CrazyGames' SDK writes to the console what it is told, and shows a text where an advert would be.
 
 Design decisions, and what is left before taking payments, are in [NOTES.md](NOTES.md).

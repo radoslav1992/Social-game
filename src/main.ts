@@ -12,6 +12,7 @@ import { MISSIONS, MISSION_PRIZE, STICKERS, STICKER_ORDER, STICKER_PRIZES, FOILS
 import { LEVELS, isLevel, isOpen, payAt, type Level } from './game/levels';
 import { AuthService } from './services/AuthService';
 import { SaveService } from './services/SaveService';
+import { PORTAL, portal } from './services/portal';
 import { savedBattle } from './services/SavedBattle';
 import { Session } from './services/Session';
 import { POWERUPS, SKIN_ORDER } from './services/catalog';
@@ -44,11 +45,13 @@ async function boot(): Promise<void> {
   const session = new Session(new AuthService(), new SaveService());
   const store = new StoreService(session);
   // Loads alongside everything else. A slow server must not hold up the menu; its reply is shown when it comes.
-  const started = session.start();
+  const embedded = portal.start(); // progress may be kept there, so it goes first
+  const started = embedded.then(() => session.start());
   const waited = Promise.race([started, new Promise((done) => setTimeout(done, 1500))]);
 
   // The digit sprites are drawn with the display face, so it has to be ready first.
   await document.fonts.load("900 40px 'Grandstander Variable'", '0123456789').catch(() => []);
+  await embedded;
   await loader.step();
 
   const root = document.documentElement;
@@ -56,7 +59,9 @@ async function boot(): Promise<void> {
   root.classList.toggle('touch', touch);
 
   const audio = new AudioEngine();
-  audio.setMuted(storage.get(MUTE_KEY) === '1');
+  /** Their own choice. The site around the game can ask for silence as well. */
+  let muted = storage.get(MUTE_KEY) === '1';
+  audio.setMuted(muted || portal.quiet);
   clickSounds(audio);
 
   const insets = (): Insets => {
@@ -109,10 +114,11 @@ async function boot(): Promise<void> {
     setTimeout(() => t.remove(), 2100);
   };
 
-  const withdrawal = new Withdrawal(session, store, (why) => account.openSignIn(why));
-  const account = new Account(session, () => withdrawal.open());
-  const shop = new Shop(session, store, audio, { heroes: heroArt, skins: skinArt, towers: () => towerThumbs(skin) }, (why) => account.open(why), () => withdrawal.open());
-  const ranking = new Ranking(session);
+  // These need the server.
+  const withdrawal = PORTAL ? null : new Withdrawal(session, store, (why) => account?.openSignIn(why));
+  const account = PORTAL ? null : new Account(session, () => withdrawal?.open());
+  const ranking = PORTAL ? null : new Ranking(session);
+  const shop = new Shop(session, store, audio, { heroes: heroArt, skins: skinArt, towers: () => towerThumbs(skin) }, (why) => account?.open(why), () => withdrawal?.open());
   /** Portraits of the bosses for the album, drawn when it is first opened. */
   let bossArt: Partial<Record<EnemyKind, string>> | null = null;
   const goalArt: GoalArt = {
@@ -140,10 +146,15 @@ async function boot(): Promise<void> {
     if (id === 'meteor' ? engine.powerups.meteor() : engine.powerups.freeze()) session.usePowerup(id);
     else { audio.play('deny'); toast(engine.enemies.list.length ? `${POWERUPS[id].name} is still working.` : 'No enemies on the board yet.'); }
   };
-  const toggleMute = (): void => {
-    audio.setMuted(!audio.muted);
-    storage.set(MUTE_KEY, audio.muted ? '1' : '0');
+  const setSound = (): void => {
+    audio.setMuted(muted || portal.quiet);
     hud.setMuted(audio.muted);
+  };
+  portal.onQuiet = setSound;
+  const toggleMute = (): void => {
+    muted = !muted;
+    storage.set(MUTE_KEY, muted ? '1' : '0');
+    setSound();
   };
 
   const pauseModal = new Modal('Paused');
@@ -164,7 +175,7 @@ async function boot(): Promise<void> {
   };
   pauseModal.onClose = resumeIfClear;
   shop.modal.onClose = resumeIfClear;
-  withdrawal.modal.onClose = resumeIfClear;
+  if (withdrawal) withdrawal.modal.onClose = resumeIfClear;
 
   const hud = new HUD(engine, session, { power: usePower, pause, mute: toggleMute });
   const openShop = (tab?: Parameters<Shop['open']>[0], note?: string): void => {
@@ -209,8 +220,8 @@ async function boot(): Promise<void> {
     },
     shop: () => shop.open(),
     diamonds: () => shop.open('diamonds'),
-    account: () => account.open(),
-    ranking: () => ranking.open(menu.list),
+    account: () => account?.open(),
+    ranking: () => ranking?.open(menu.list),
     goals: () => goals.open(toSpend(session.profile) ? 'workshop' : undefined),
   });
   const guide = new Guide(engine, towerMenu, () => touch, () => toast('That is all you need. Protect the crystal.'));
@@ -282,7 +293,7 @@ async function boot(): Promise<void> {
     if (guide.active) return;
     if (challenge) toast(`${engine.twist.name}. ${engine.twist.line}`);
     else if (engine.level > 1) toast(`${LEVELS[engine.level].name}. ${LEVELS[engine.level].line}`);
-    else toast(touch ? 'Tap a glowing pad to build. Drag on the left to move.' : 'Click a glowing pad to build. Move with WASD.');
+    else toast(touch ? 'Tap a glowing pad to build. Drag on the left to move.' : 'Click a glowing pad to build. Move with WASD or the arrow keys.');
   };
   const resumeBattle = (): void => {
     const saved = savedBattle.for(session.user.id);
@@ -360,19 +371,24 @@ async function boot(): Promise<void> {
         <dt>Diamonds earned</dt><dd class="flex items-center justify-end gap-1 font-extrabold"><i class="size-5">${icon.diamond}</i><span data-earned>${session.earned}</span></dd></dl>
       <ul class="mb-4 grid gap-2 card p-3" data-news hidden></ul>
       <div class="grid gap-3"><button class="btn c-sun" data-a="workshop" hidden></button>${won ? `${above ? `<button class="btn c-coral" data-a="harder">Play it on ${LEVELS[above].name}</button>` : ''}<button class="btn c-mint" data-a="endless">Keep going in Endless</button>` : '<button class="btn c-coral" data-a="retry">Try again</button>'}
-        <div class="flex gap-3"><button class="btn c-sun flex-1" data-a="share">${icon.share}<span class="pt-0.5" data-share>Share</span></button>
-        <button class="btn !px-3" data-a="ranking" aria-label="This week's leaderboard">${icon.trophy}</button><button class="btn flex-1 !px-2" data-a="menu">Main menu</button></div></div>`;
+        <div class="flex gap-3">${PORTAL ? '' : `<button class="btn c-sun flex-1" data-a="share">${icon.share}<span class="pt-0.5" data-share>Share</span></button>
+        <button class="btn !px-3" data-a="ranking" aria-label="This week's leaderboard">${icon.trophy}</button>`}<button class="btn flex-1 !px-2" data-a="menu">Main menu</button></div></div>`;
     bestBefore = Math.max(bestBefore, engine.waves.cleared);
     noteNews();
     syncResult();
     setTimeout(() => result.open(), won ? 1500 : 900);
   };
-  result.body.addEventListener('click', (e) => {
+  result.body.addEventListener('click', async (e) => {
     const a = (e.target as Element).closest<HTMLElement>('[data-a]')?.dataset.a;
     if (!a) return;
     if (a === 'share') { void share(); return; }
-    if (a === 'ranking') { ranking.open(engine.challenge === null ? engine.map.id : 'daily'); return; }
+    if (a === 'ranking') { ranking?.open(engine.challenge === null ? engine.map.id : 'daily'); return; }
     if (a === 'workshop') { goals.open('workshop'); return; }
+    if (a === 'harder' || a === 'retry') {
+      const buttons = result.body.querySelectorAll('button');
+      buttons.forEach((b) => { b.disabled = true; }); // one press is enough
+      await portal.pause();
+    }
     result.close();
     if (a === 'endless') engine.continueEndless();
     else if (a === 'harder') {
@@ -395,9 +411,9 @@ async function boot(): Promise<void> {
     if (tips[kind]) toast(tips[kind]);
     delete tips[kind];
   });
-  engine.events.on('won', () => { session.won(engine.lives); showResult(true); });
+  engine.events.on('won', () => { session.won(engine.lives); portal.happy(); showResult(true); });
   engine.events.on('lost', () => showResult(false));
-  engine.events.on('frame', () => { hud.update(); towerMenu.update(); guide.update(); });
+  engine.events.on('frame', () => { hud.update(); towerMenu.update(); guide.update(); portal.play(engine.mode === 'battle' && !engine.paused); });
   engine.events.on('resize', () => menu.measure());
 
   session.onProblem = toast;
@@ -442,9 +458,9 @@ async function boot(): Promise<void> {
     else if (e.code === 'KeyE') engine.abilityE() || audio.play('deny');
     else if (e.code === 'Digit1' || e.code === 'Numpad1') usePower('meteor');
     else if (e.code === 'Digit2' || e.code === 'Numpad2') usePower('freeze');
-    else if (e.code === 'Escape') {
+    else if (e.code === 'Escape' || e.code === 'KeyP') {
       e.preventDefault();
-      if (towerMenu.isOpen) towerMenu.close();
+      if (towerMenu.isOpen && e.code === 'Escape') towerMenu.close();
       else pause();
     }
   });
@@ -466,28 +482,34 @@ async function boot(): Promise<void> {
   document.addEventListener('dblclick', (e) => e.preventDefault());
   document.addEventListener('visibilitychange', () => { if (document.hidden) { keepBattle(); pause(); } });
 
+  /** Links from emails, from Stripe and from other pages lead to a part of the game. */
+  const openLink = (): void => {
+    const reset = /^#reset=([0-9a-f]{64})$/.exec(location.hash);
+    if (reset) {
+      history.replaceState(null, '', '/');
+      account?.openReset(reset[1]);
+    }
+    const paid = new URLSearchParams(location.search).get('box');
+    if (paid || location.hash === '#boxes') { // back from Stripe, with or without having paid
+      history.replaceState(null, '', '/');
+      void started.then(() => { if (paid) void shop.opened(paid); else shop.open('boxes'); });
+    }
+    addEventListener('pageshow', () => shop.back());
+    if (location.hash === '#withdraw') { // from the page about refunds
+      history.replaceState(null, '', '/');
+      void started.then(() => withdrawal?.open());
+    }
+    if (location.hash === '#daily') { // from a shared result
+      history.replaceState(null, '', '/');
+      menu.showDaily();
+    }
+  };
+
   menu.show(true);
   engine.start();
   await loader.finish();
-  const reset = /^#reset=([0-9a-f]{64})$/.exec(location.hash);
-  if (reset) {
-    history.replaceState(null, '', '/');
-    account.openReset(reset[1]);
-  }
-  const paid = new URLSearchParams(location.search).get('box');
-  if (paid || location.hash === '#boxes') { // back from Stripe, with or without having paid
-    history.replaceState(null, '', '/');
-    void started.then(() => { if (paid) void shop.opened(paid); else shop.open('boxes'); });
-  }
-  addEventListener('pageshow', () => shop.back());
-  if (location.hash === '#withdraw') { // from the page about refunds
-    history.replaceState(null, '', '/');
-    void started.then(() => withdrawal.open());
-  }
-  if (location.hash === '#daily') { // from a shared result
-    history.replaceState(null, '', '/');
-    menu.showDaily();
-  }
+  portal.loaded();
+  if (!PORTAL) openLink();
   void started.then((online) => { if (!online) toast('The server could not be reached. You can play, but progress will not be saved.'); });
   if (import.meta.env.DEV) Object.assign(window, { game: engine, session });
 }

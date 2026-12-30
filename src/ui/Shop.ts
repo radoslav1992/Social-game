@@ -1,5 +1,6 @@
 import { BOARDS, BOARD_ORDER } from '../game/boards';
 import { DIAMONDS_FIRST_WIN, HEROES, HERO_ORDER, TOWERS, TOWER_ORDER, type HeroId, type PowerupId, type SkinId, type TowerKind } from '../game/config';
+import { PORTAL } from '../services/portal';
 import type { Session } from '../services/Session';
 import { BOXES, BOX_ORDER, HERO_PRICES, POWERUPS, SKINS, SKIN_ORDER, TOWER_PRICES, euros, missing, type BoxId } from '../services/catalog';
 import type { StoreService } from '../services/StoreService';
@@ -188,6 +189,7 @@ export class Shop {
     boxes: () => this.boxes(),
   };
   private boxes = (): string => {
+    if (PORTAL) return ''; // nothing is sold for money there
     const p = this.session.profile;
     const has = { heroes: p.heroes as string[], towers: p.towers as string[], skins: p.skins as string[] };
     const card = (id: BoxId): string => {
