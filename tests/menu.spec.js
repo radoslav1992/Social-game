@@ -64,7 +64,7 @@ test('the daily challenge can be found, played, left and continued', async ({ pa
   await page.click('[data-go=resume]');
   expect(await now()).toEqual(battle);
   await page.evaluate(() => game.leak(99, false));
-  await expect(page.locator('dialog[open]')).toContainText('today\'s challenge');
+  await expect(page.locator('dialog[open]')).toContainText('today’s challenge');
   await page.evaluate(() => {
     game.waves.cleared = 12;
     session.profile.streak = { days: 3, last: 4 };
@@ -97,9 +97,9 @@ test('a board opens on the title screen as soon as it is earned', async ({ page,
 });
 
 const SIZES = [[320, 568], [360, 640], [375, 667], [390, 664], [412, 802], [430, 932], [768, 1024], [667, 331], [700, 360], [740, 340], [800, 380], [844, 390], [932, 430], [1024, 768], [1280, 720], [1920, 1080]];
-for (const [name, sizes] of [['upright', SIZES.filter(([w, h]) => h > w)], ['sideways', SIZES.filter(([w, h]) => w > h)]]) {
-  test(`the title screen fits every ${name} screen`, async ({ page, open }) => {
-    await open();
+for (const [home, language] of [['/', ''], ['/bg/', ' in Bulgarian']]) for (const [name, sizes] of [['upright', SIZES.filter(([w, h]) => h > w)], ['sideways', SIZES.filter(([w, h]) => w > h)]]) {
+  test(`the title screen fits every ${name} screen${language}`, async ({ page, open }) => {
+    await open({ at: home });
     // The streak hangs over the corner of its button on purpose, which measures the same as words that do not fit.
     await page.addStyleTag({ content: '.daily-streak { display: none }' });
     // The fullest it gets: a long name, plenty of diamonds, a locked board or hero on show, or a battle to continue.

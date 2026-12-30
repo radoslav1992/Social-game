@@ -44,9 +44,9 @@ export const test = base.extend({
   },
   /** Opens the title screen. New players would meet the guide, which only its own test wants. */
   open: async ({ page }, use) => {
-    await use(async ({ guide = false } = {}) => {
+    await use(async ({ guide = false, at = '/' } = {}) => {
       if (!guide) await page.addInitScript(() => { if (location.protocol !== 'about:') localStorage.setItem('toybox.guided', '1'); });
-      await page.goto('/');
+      await page.goto(at);
       await ready(page);
     });
   },

@@ -7,10 +7,11 @@ import { expect, ready, test } from './helpers';
 
 const HOME = 'https://toyboxbastion.com';
 const listed = [...readFileSync('public/sitemap.xml', 'utf8').matchAll(/<loc>(.+?)<\/loc>/g)].map((m) => new URL(m[1]).pathname);
-const PAGES = listed.filter((path) => path !== '/');
+const PAGES = listed.filter((path) => !path.endsWith('/'));
+const bulgarian = (path) => path.startsWith('/bg/');
 
 test('every page in the sitemap is there, and says what it is', async ({ request }) => {
-  expect(PAGES).toHaveLength(7);
+  expect(PAGES).toHaveLength(11);
   const titles = new Set();
   for (const path of listed) {
     const response = await request.get(path);
@@ -20,20 +21,20 @@ test('every page in the sitemap is there, and says what it is', async ({ request
     titles.add(one(/<title>(.+?)<\/title>/g));
     expect(one(/<meta name="description" content="(.+?)"/g).length).toBeGreaterThan(80);
     expect(one(/<link rel="canonical" href="(.+?)"/g)).toBe(HOME + path);
-    if (path === '/') continue;
+    if (path.endsWith('/')) continue;
     one(/<h1>(.+?)<\/h1>/g);
     // Everything a page shows or links to has to exist.
-    for (const [, address] of text.matchAll(/(?:src|href|poster)="(\/[^"#]*)"/g)) expect((await request.get(address)).status(), `${address} on ${path}`).toBe(200);
+    for (const [, address] of text.matchAll(/(?:src|href|poster)="(?!https?:|mailto:)([^"#]+)["#]/g)) expect((await request.get(new URL(address, HOME + path).pathname)).status(), `${address} on ${path}`).toBe(200);
   }
   expect(titles.size).toBe(listed.length);
   expect(await (await request.get('/robots.txt')).text()).toContain(`${HOME}/sitemap.xml`);
 });
 
 test('an address that does not exist says so', async ({ request }) => {
-  for (const path of ['/no-such-page', '/games-like-chess/', '/pages/none']) {
+  for (const path of ['/no-such-page', '/games-like-chess/', '/pages/none', '/bg/none']) {
     const response = await request.get(path, { headers: { accept: 'text/html', 'sec-fetch-mode': 'navigate' } });
     expect(response.status(), path).toBe(404);
-    expect(await response.text()).toContain('There is no page here');
+    expect(await response.text()).toContain(bulgarian(path) ? 'Тук няма страница' : 'There is no page here');
   }
 });
 
@@ -59,7 +60,8 @@ test('the page about refunds describes what the game does', async ({ page }) => 
 
 test('who sells the boxes is the same on every page', async ({ request }) => {
   for (const path of ['/terms', '/privacy']) expect(await (await request.get(path)).text(), path).toContain('&quot;Digital Craft&quot; EOOD, bul. Gotse Delchev 43, Bulgaria');
-  for (const path of PAGES) for (const page of ['/terms', '/privacy', '/refunds']) if (page !== path) expect(await (await request.get(path)).text(), `${page} on ${path}`).toContain(`href="${page}"`);
+  for (const path of ['/bg/terms', '/bg/privacy']) expect(await (await request.get(path)).text(), path).toContain('&quot;Digital Craft&quot; ЕООД, бул. „Гоце Делчев“ 43, България');
+  for (const path of PAGES) for (const page of ['terms', 'privacy', 'refunds']) if (!path.endsWith(page)) expect(await (await request.get(path)).text(), `${page} on ${path}`).toContain(`href="${bulgarian(path) ? '' : '/'}${page}"`);
 });
 
 test('the title screen and the pages lead to each other', async ({ page, open }) => {

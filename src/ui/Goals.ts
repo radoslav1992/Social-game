@@ -3,6 +3,7 @@ import { weekEnds } from '../game/daily';
 import { FOILS, MISSIONS, MISSION_PRIZE, STICKERS, STICKER_ORDER, STICKER_PRIZES, done, missionsOf, stickerCount, type StickerId } from '../game/goals';
 import { starCount } from '../game/levels';
 import { EFFECT, STEPS, TRACK_ORDER, spent, type Bench, type TrackId } from '../game/workshop';
+import { locale, t } from '../i18n';
 import type { Session } from '../services/Session';
 import type { Profile } from '../services/types';
 import { html, Modal } from './dom';
@@ -10,7 +11,7 @@ import { icon } from './icons';
 import { left } from './time';
 
 export type GoalTab = 'missions' | 'stickers' | 'workshop';
-const TABS: [GoalTab, string][] = [['missions', 'Missions'], ['stickers', 'Stickers'], ['workshop', 'Workshop']];
+const TABS: [GoalTab, string][] = [['missions', t('Missions')], ['stickers', t('Stickers')], ['workshop', t('Workshop')]];
 const BENCH_NAMES: Record<Exclude<TrackId, TowerKind>, string> = { hero: 'Hero training', purse: 'Piggy bank', crystal: 'Crystal polish', scrap: 'Spare parts' };
 const NEVER = ['', 'Paper sticker', 'Silver sticker', 'Gold sticker'];
 
@@ -32,12 +33,12 @@ const bar = (part: number, whole: number, label: string): string =>
 export function sticker(id: StickerId, foil: number, art: GoalArt, size = ''): string {
   const { art: a } = STICKERS[id];
   const picture = 'icon' in a ? `<span>${icon[a.icon]}</span>` : `<img src="${'hero' in a ? art.heroes[a.hero] : art.bosses()[a.enemy]}" alt="" draggable="false" />`;
-  return `<i class="sticker foil-${foil} ${size}" role="img" aria-label="${NEVER[foil] || 'Not earned yet'}">${picture}</i>`;
+  return `<i class="sticker foil-${foil} ${size}" role="img" aria-label="${t(NEVER[foil] || 'Not earned yet')}">${picture}</i>`;
 }
 
 /** What there is to work toward: three missions a week, the sticker album, and the workshop where stars are spent. */
 export class Goals {
-  readonly modal = new Modal('Goals');
+  readonly modal = new Modal(t('Goals'));
   private tab: GoalTab = 'missions';
   private session: Session;
   private art: GoalArt;
@@ -88,26 +89,26 @@ export class Goals {
   }
 
   private missions({ week, tally }: Profile): string {
-    return `<p class="mb-3 leading-snug">Three missions a week, each worth ${MISSION_PRIZE} diamonds. New ones come in ${left(weekEnds(week.n))}.</p>
+    return `<p class="mb-3 leading-snug">${t('Three missions a week, each worth {0} diamonds. New ones come in {1}.', MISSION_PRIZE, left(weekEnds(week.n)))}</p>
       <ul class="grid gap-2.5">${missionsOf(week.n).map((id) => {
         const { text, target } = MISSIONS[id];
         const paid = week.paid.includes(id);
         const n = paid ? target : done(id, tally, week);
-        return `<li class="card flex items-center gap-3 p-3 ${paid ? 'mission-done' : ''}"><div class="min-w-0 flex-1"><p class="mb-1.5 text-lg font-extrabold leading-tight">${text}</p>${bar(n, target, `${n} of ${target}`)}</div>
-          <div class="w-16 shrink-0 text-center text-sm font-extrabold tabular-nums leading-tight">${paid ? `<i class="mx-auto mb-0.5 block size-7">${icon.check}</i>Done` : `<span class="flex items-center justify-center gap-1"><i class="size-5">${icon.diamond}</i>${MISSION_PRIZE}</span>${n}/${target}`}</div></li>`;
+        return `<li class="card flex items-center gap-3 p-3 ${paid ? 'mission-done' : ''}"><div class="min-w-0 flex-1"><p class="mb-1.5 text-lg font-extrabold leading-tight">${t(text)}</p>${bar(n, target, t('{0} of {1}', n, target))}</div>
+          <div class="w-16 shrink-0 text-center text-sm font-extrabold tabular-nums leading-tight">${paid ? `<i class="mx-auto mb-0.5 block size-7">${icon.check}</i>${t('Done')}` : `<span class="flex items-center justify-center gap-1"><i class="size-5">${icon.diamond}</i>${MISSION_PRIZE}</span>${n}/${target}`}</div></li>`;
       }).join('')}</ul>
-      <p class="mt-3 text-sm leading-snug">Any battle counts, the daily challenge too. Diamonds arrive as soon as a mission is done.</p>`;
+      <p class="mt-3 text-sm leading-snug">${t('Any battle counts, the daily challenge too. Diamonds arrive as soon as a mission is done.')}</p>`;
   }
 
   private stickers(p: Profile): string {
     const has = stickerCount(p.stickers);
-    return `<p class="mb-3 leading-snug">${has} of ${STICKER_ORDER.length * FOILS.length} so far. Each sticker comes in paper, then silver, then gold, and pays ${STICKER_PRIZES[0]}, ${STICKER_PRIZES[1]} and ${STICKER_PRIZES[2]} diamonds.</p>
+    return `<p class="mb-3 leading-snug">${t('{0} of {1} so far. Each sticker comes in paper, then silver, then gold, and pays {2}, {3} and {4} diamonds.', has, STICKER_ORDER.length * FOILS.length, ...STICKER_PRIZES)}</p>
       <ul class="album">${STICKER_ORDER.map((id) => {
         const { name, how, steps, count } = STICKERS[id];
         const foil = p.stickers[id] ?? 0;
         const next = steps[Math.min(foil, steps.length - 1)];
         const n = Math.min(next, count(p));
-        return `<li>${sticker(id, foil, this.art)}<b>${name}</b><small>${foil === steps.length ? 'All three collected' : n >= next ? 'Yours after the next wave you clear' : how(next)}</small>${foil === steps.length ? '' : `${bar(n, next, `${n} of ${next}`)}<small class="tabular-nums">${n}/${next}</small>`}</li>`;
+        return `<li>${sticker(id, foil, this.art)}<b>${t(name)}</b><small>${foil === steps.length ? t('All three collected') : n >= next ? t('Yours after the next wave you clear') : t(how(next), next.toLocaleString(locale))}</small>${foil === steps.length ? '' : `${bar(n, next, t('{0} of {1}', n, next))}<small class="tabular-nums">${n}/${next}</small>`}</li>`;
       }).join('')}</ul>`;
   }
 
@@ -116,19 +117,19 @@ export class Goals {
     const { workshop: bench } = p;
     const thumbs = this.art.towers();
     const pictures: Record<Exclude<TrackId, TowerKind>, string> = { hero: `<img src="${this.art.heroes[p.hero]}" alt="" class="size-12 rounded-xl" draggable="false" />`, purse: icon.gold, crystal: icon.heart, scrap: icon.wrench };
-    return `<div class="mb-3 flex items-center gap-3"><p class="flex-1 leading-snug">${all ? 'Every star you win on a board can be used here. Move them whenever you like.' : 'Win a battle to earn stars, then use them here to make your heroes and towers better.'} The daily challenge is played without them.</p>
-        <div class="chip shrink-0" role="status" aria-label="${free} of ${all} stars free">${icon.star}<span>${free}</span></div></div>
+    return `<div class="mb-3 flex items-center gap-3"><p class="flex-1 leading-snug">${t(all ? 'Every star you win on a board can be used here. Move them whenever you like.' : 'Win a battle to earn stars, then use them here to make your heroes and towers better.')} ${t('The daily challenge is played without them.')}</p>
+        <div class="chip shrink-0" role="status" aria-label="${t('{0} of {1} stars free', free, all)}">${icon.star}<span>${free}</span></div></div>
       <ul class="grid gap-2 sm:grid-cols-2">${TRACK_ORDER.map((id) => {
         const step = bench[id] ?? 0;
         const own = usable(p, id);
-        const name = id in TOWERS ? TOWERS[id as TowerKind].name : BENCH_NAMES[id as keyof typeof BENCH_NAMES];
+        const name = t(id in TOWERS ? TOWERS[id as TowerKind].name : BENCH_NAMES[id as keyof typeof BENCH_NAMES]);
         const picture = id in TOWERS ? `<img src="${thumbs[id as TowerKind]}" alt="" class="size-12 rounded-xl" draggable="false" />` : pictures[id as keyof typeof pictures];
         const pips = Array.from({ length: STEPS }, (_, i) => `<i class="${i < step ? 'on' : ''}"></i>`).join('');
         return `<li class="card bench ${own ? '' : 'opacity-60'}"><span class="grid size-12 shrink-0 place-items-center">${picture}</span>
-          <div class="min-w-0 flex-1"><b class="block leading-tight">${name}</b><small class="block leading-tight">${own ? EFFECT[id](Math.max(1, step)) : 'In the store'}</small><span class="pips" role="img" aria-label="${step} of ${STEPS}">${pips}</span></div>
-          ${own ? `<button class="btn" data-step="-1" data-id="${id}" ${step ? '' : 'disabled'} aria-label="${name}: take a step back">${icon.minus}</button>
-          <button class="btn c-sun" data-step="1" data-id="${id}" ${step < STEPS && free > step ? '' : 'disabled'} aria-label="${name}: ${step < STEPS ? `next step for ${step + 1} ${step ? 'stars' : 'star'}, ${EFFECT[id](step + 1).toLowerCase()}` : 'finished'}">${step < STEPS ? `${step + 1}<i class="star size-4">${icon.star}</i>` : icon.check}</button>` : `<i class="size-7">${icon.lock}</i>`}</li>`;
+          <div class="min-w-0 flex-1"><b class="block leading-tight">${name}</b><small class="block leading-tight">${own ? t(...EFFECT[id](Math.max(1, step))) : t('In the store')}</small><span class="pips" role="img" aria-label="${t('{0} of {1}', step, STEPS)}">${pips}</span></div>
+          ${own ? `<button class="btn" data-step="-1" data-id="${id}" ${step ? '' : 'disabled'} aria-label="${t('{0}: take a step back', name)}">${icon.minus}</button>
+          <button class="btn c-sun" data-step="1" data-id="${id}" ${step < STEPS && free > step ? '' : 'disabled'} aria-label="${step < STEPS ? t(step ? '{0}: next step for {1} stars, {2}' : '{0}: next step for {1} star, {2}', name, step + 1, t(...EFFECT[id](step + 1)).toLowerCase()) : t('{0}: finished', name)}">${step < STEPS ? `${step + 1}<i class="star size-4">${icon.star}</i>` : icon.check}</button>` : `<i class="size-7">${icon.lock}</i>`}</li>`;
       }).join('')}</ul>
-      ${spent(bench) ? '<button class="btn mt-3 w-full" data-clear>Take all stars back</button>' : ''}`;
+      ${spent(bench) ? `<button class="btn mt-3 w-full" data-clear>${t('Take all stars back')}</button>` : ''}`;
   }
 }

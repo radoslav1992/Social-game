@@ -17,12 +17,15 @@ export async function startCheckout(ctx: Ctx): Promise<{ url: string }> {
   if (!user || user.isGuest) throw new ApiError(401, 'Make a free account first, so that your box is never lost.');
   const box = BOXES[id];
   if (!missing(box, (await state(ctx, user)).profile)) throw new ApiError(409, 'You already have everything in that box.');
+  const { home, lang, say } = ctx;
+  const name = say('Toybox Bastion: {0}', say(box.name));
   const metadata = { game: GAME, box: id, user: user.id };
   const { url } = await createCheckout(ctx.env, {
     mode: 'payment',
     'managed_payments[enabled]': 'true',
-    success_url: `${ctx.url.origin}/?box={CHECKOUT_SESSION_ID}`,
-    cancel_url: `${ctx.url.origin}/#boxes`,
+    ...(lang === 'bg' && { locale: 'bg' }), // otherwise the language of their browser
+    success_url: `${home}?box={CHECKOUT_SESSION_ID}`,
+    cancel_url: `${home}#boxes`,
     customer_email: user.email ?? '',
     'line_items[0][quantity]': '1',
     'line_items[0][price_data][currency]': 'eur',
@@ -30,8 +33,8 @@ export async function startCheckout(ctx: Ctx): Promise<{ url: string }> {
     // The price in the store is what they pay: tax is inside it.
     'line_items[0][price_data][tax_behavior]': 'inclusive',
     'line_items[0][price_data][product_data][tax_code]': TAX_CODE,
-    'line_items[0][price_data][product_data][name]': `Toybox Bastion: ${box.name}`,
-    'line_items[0][price_data][product_data][description]': box.blurb,
+    'line_items[0][price_data][product_data][name]': name,
+    'line_items[0][price_data][product_data][description]': say(box.blurb),
     'payment_intent_data[description]': `Toybox Bastion: ${box.name}`,
     // On the payment as well, because that is what a refund names.
     ...Object.fromEntries(Object.entries(metadata).flatMap(([k, v]) => [[`metadata[${k}]`, v], [`payment_intent_data[metadata][${k}]`, v]])),

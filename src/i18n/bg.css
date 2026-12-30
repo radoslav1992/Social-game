@@ -1,0 +1,24 @@
+/* Only for Bulgarian. Grandstander has no Cyrillic, and this face has the Bulgarian shapes of the letters. */
+@import '@fontsource-variable/shantell-sans';
+
+:root { --font-toy: 'Shantell Sans Variable', ui-rounded, system-ui, sans-serif; }
+
+/* The name is longer: „на играчките“ is twelve letters where "Bastion" is seven. */
+[lang='bg'] .menu-main .title { font-size: clamp(2.1rem, min(6vw, 16vh), 5.8rem); }
+@media (orientation: portrait) { [lang='bg'] .menu-main .title { font-size: clamp(2rem, min(12vw, 9.5vh), 6.2rem); } }
+@media (orientation: landscape) and (max-height: 430px) { [lang='bg'] .menu-main .title { font-size: min(3.15vw, 9.5vh); } }
+@media (max-width: 480px), (orientation: landscape) and (max-height: 430px) {
+  [lang='bg'] .menu-go { gap: 7px; }
+  [lang='bg'] .menu-go .btn { gap: 5px; padding-inline: 8px; font-size: 1.05rem; }
+  [lang='bg'] .menu-go .btn[disabled] span { font-size: 0.8rem; }
+  [lang='bg'] .menu-go [data-go='anew'] { flex: 0 0 min-content; white-space: normal; line-height: 1.1; }
+  [lang='bg'] .menu-levels .btn { gap: 4px; padding-inline: 5px; font-size: 0.82rem; }
+}
+@media (max-width: 340px) { [lang='bg'] .menu-boards .btn .daily-tag { font-size: 0.62rem; } }
+@media (max-width: 380px) {
+  [lang='bg'] .menu-go .btn { gap: 4px; padding-inline: 6px; font-size: 0.95rem; }
+  [lang='bg'] .menu-go .btn .text-sm, [lang='bg'] .menu-go .btn[disabled] span { font-size: 0.72rem; }
+}
+@media (max-width: 428px), (orientation: landscape) and (max-height: 430px) and (max-width: 860px) { [lang='bg'] .menu-store { display: none; } }
+@media (max-width: 480px) { [lang='bg'] .tabs .btn { padding-inline: 2px; font-size: 0.84rem; } }
+@media (max-width: 400px) { [lang='bg'] [data-wave], [lang='bg'] [data-next] { font-size: 0.9rem; } }

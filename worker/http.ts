@@ -1,3 +1,6 @@
+import type { Lang, Say } from '../src/i18n/words';
+import { homeFor, sayer } from './site';
+
 /** An error whose message is safe, and useful, to show the player. */
 export class ApiError extends Error {
   readonly status: number;
@@ -9,6 +12,9 @@ export class ApiError extends Error {
 
 export interface Env {
   DB: D1Database;
+  ASSETS: Fetcher;
+  /** The address of the Bulgarian version, once it has one of its own. */
+  BG_SITE?: string;
   AUTH_LIMIT: RateLimit;
   WRITE_LIMIT: RateLimit;
   /** Secrets, set in Cloudflare and never in the repository. Without both, nothing is for sale. See "Selling boxes" in README.md. */
@@ -39,6 +45,11 @@ export class Ctx {
     this.later = (work) => exec.waitUntil(work);
     this.url = new URL(req.url);
   }
+  /** What the player reads. It is for emails and Stripe: every message to the game is in English, and put into their language there. */
+  get lang(): Lang { return this.req.headers.get('x-lang') === 'bg' ? 'bg' : 'en'; }
+  get say(): Say { return sayer(this.lang); }
+  /** The address of the game in their language. */
+  get home(): string { return homeFor(this.url, this.env, this.lang); }
   get ip(): string { return this.req.headers.get('cf-connecting-ip') ?? 'local'; }
 
   cookie(name: string): string | null {

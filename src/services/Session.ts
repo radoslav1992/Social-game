@@ -1,4 +1,5 @@
 import type { BoardId } from '../game/boards';
+import { t } from '../i18n';
 import { dayOf } from '../game/daily';
 import type { PowerupId } from '../game/config';
 import type { Level } from '../game/levels';
@@ -155,7 +156,7 @@ export class Session {
       if (battle === this.battle && (battle.cleared || battle.bosses || later)) this.sendProgress();
     }, (e: Error) => {
       if (battle !== this.battle) return;
-      if (tries === START_TRIES) this.onProblem(passing(e) ? 'The server could not be reached. Diamonds will count once it is back.' : e.message);
+      if (tries === START_TRIES) this.onProblem(passing(e) ? t('The server could not be reached. Diamonds will count once it is back.') : e.message);
       if (passing(e) && tries > 1) setTimeout(() => { if (battle === this.battle) this.registerBattle(battle, tries - 1); }, 5000);
     });
   }

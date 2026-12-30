@@ -19,11 +19,17 @@ const page: Plugin = {
   },
 };
 
+/** That version is in English only, so the other words and their letters stay out of the download. */
+const english: Plugin = {
+  name: 'english-only',
+  load: (id) => (/\/i18n\/bg\.(ts|css)$/.test(id) ? 'export default {}' : null),
+};
+
 // Everything goes into one folder that works from any address, which is what CrazyGames asks for.
 export default defineConfig({
   mode: 'crazygames',
   base: './',
   publicDir: false,
-  plugins: [page, tailwindcss()],
+  plugins: [page, english, tailwindcss()],
   build: { outDir: 'dist-crazygames', target: 'es2022', chunkSizeWarningLimit: 900 },
 });

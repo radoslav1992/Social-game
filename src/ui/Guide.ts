@@ -2,6 +2,7 @@ import { TOWERS, HEROES } from '../game/config';
 import type { Engine } from '../game/Engine';
 import type { Tower } from '../game/Towers';
 import { clamp } from '../game/util';
+import { t } from '../i18n';
 import { storage } from '../services/storage';
 import { $, html, onPress, setText } from './dom';
 import type { TowerMenu } from './TowerMenu';
@@ -24,7 +25,7 @@ interface Step {
 export class Guide {
   readonly el = html(`<div class="absolute inset-0" hidden>
     <div class="guide-ring" data-ring></div>
-    <div class="guide-card card" role="status" data-card><p data-text></p><button class="btn" data-skip>Skip</button></div></div>`);
+    <div class="guide-card card" role="status" data-card><p data-text></p><button class="btn" data-skip>${t('Skip')}</button></div></div>`);
   private engine: Engine;
   private menu: TowerMenu;
   private touch: () => boolean;
@@ -65,7 +66,7 @@ export class Guide {
   private script(): Step[] {
     const { engine, menu } = this;
     const { towers, waves, hero, enemies } = engine;
-    const press = this.touch() ? 'Tap' : 'Click';
+    const touch = this.touch();
     const pad = (i: number, half = 34, plain = false): Spot => ({ ...engine.padScreen(i), w: half, h: half, plain });
     const box = (selector: string): Spot => {
       const b = $(document, selector).getBoundingClientRect();
@@ -76,25 +77,25 @@ export class Guide {
       {
         done: () => towers.list.length > 0,
         show: () => (menu.isOpen
-          ? { text: `Pick a tower. The ${TOWERS.crossbow.name} is a good first one.`, at: pad(menu.pad, menu.reach, true) }
-          : { text: `${press} this pad to build a tower.`, at: pad(FIRST_PAD) }),
+          ? { text: t('Pick a tower. The {0} is a good first one.', t(TOWERS.crossbow.name)), at: pad(menu.pad, menu.reach, true) }
+          : { text: t(touch ? 'Tap this pad to build a tower.' : 'Click this pad to build a tower.'), at: pad(FIRST_PAD) }),
       },
       {
         done: () => Math.hypot(hero.x - this.from.x, hero.z - this.from.z) > 1.5,
-        show: () => (this.touch()
-          ? { text: 'Drag here to move your hero. They fight anything nearby.', at: box('.joy-base') }
-          : { text: 'Move your hero with W, A, S and D or the arrow keys. They fight anything nearby.', at: { ...engine.rig.project(hero.x, 1, hero.z), w: 40, h: 40 } }),
+        show: () => (touch
+          ? { text: t('Drag here to move your hero. They fight anything nearby.'), at: box('.joy-base') }
+          : { text: t('Move your hero with W, A, S and D or the arrow keys. They fight anything nearby.'), at: { ...engine.rig.project(hero.x, 1, hero.z), w: 40, h: 40 } }),
       },
-      { done: () => waves.wave > 0, show: () => ({ text: 'You can build more towers first. When you are ready, start the wave.', at: box('[data-act=next]') }) },
+      { done: () => waves.wave > 0, show: () => ({ text: t('You can build more towers first. When you are ready, start the wave.'), at: box('[data-act=next]') }) },
       {
         done: () => hero.cdE > 0,
-        show: () => (enemies.list.some((e) => e.dist > 3) ? { text: `Get close to the enemies, then use ${HEROES[hero.id].e.name}.`, at: box('[data-act=e]') } : null),
+        show: () => (enemies.list.some((e) => e.dist > 3) ? { text: t('Get close to the enemies, then use {0}.', t(HEROES[hero.id].e.name)), at: box('[data-act=e]') } : null),
       },
       {
         done: () => towers.list.some((t) => t.tier > 0),
         show: () => {
-          const t = ready();
-          return t && !menu.isOpen ? { text: `You have enough gold for an upgrade. ${press} this tower.`, at: pad(t.pad) } : null;
+          const tower = ready();
+          return tower && !menu.isOpen ? { text: t(touch ? 'You have enough gold for an upgrade. Tap this tower.' : 'You have enough gold for an upgrade. Click this tower.'), at: pad(tower.pad) } : null;
         },
       },
     ];

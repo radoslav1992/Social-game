@@ -49,7 +49,7 @@ export function done(id: MissionId, tally: Tally, { base }: Week): number {
 
 export interface Progress { tally: Tally; stars: Stars; heroes: HeroId[]; highestWave: number }
 export interface Sticker { name: string;
-  /** What earns it, with the number for the next step put in. */
+  /** What earns it. The number for the next step goes where {0} is. */
   how: (n: number) => string;
   steps: [number, number, number];
   count: (p: Progress) => number;
@@ -59,26 +59,26 @@ export const FOILS = ['Paper', 'Silver', 'Gold'] as const;
 export const STICKER_PRIZES = [10, 25, 60] as const;
 
 const boss = (board: BoardId, enemy: EnemyKind, name: string): Sticker =>
-  ({ name, how: (n) => `Beat this boss ${n} times`, steps: [3, 15, 60], count: ({ tally }) => tally[`b_${board}`] ?? 0, art: { enemy } });
+  ({ name, how: () => 'Beat this boss {0} times', steps: [3, 15, 60], count: ({ tally }) => tally[`b_${board}`] ?? 0, art: { enemy } });
 const wonAt = (stars: Stars, level: 2 | 3): number => BOARD_ORDER.filter((id) => stars[stage(id, level)]).length;
-const boards = (n: number, level: string): string => (n === BOARD_ORDER.length ? `Win on every board on ${level}` : `Win on ${n === 1 ? 'a board' : `${n} boards`} on ${level}`);
+const boards = (n: number, level: string): string => `Win on ${n === BOARD_ORDER.length ? 'every board' : n === 1 ? 'a board' : '{0} boards'} on ${level}`;
 
 const HERO_STICKERS = Object.fromEntries(HERO_ORDER.map((id): [string, Sticker] => [`h_${id}`,
-  { name: HEROES[id].name, how: (n) => `Clear ${n} waves with ${HEROES[id].name}`, steps: [30, 150, 600], count: ({ tally }) => tally[`h_${id}`] ?? 0, art: { hero: id } }])) as Record<`h_${HeroId}`, Sticker>;
+  { name: HEROES[id].name, how: () => `Clear {0} waves with ${HEROES[id].name}`, steps: [30, 150, 600], count: ({ tally }) => tally[`h_${id}`] ?? 0, art: { hero: id } }])) as Record<`h_${HeroId}`, Sticker>;
 const REST = {
   b_garden: boss('garden', 'boss', 'Jack-in-the-Box'),
   b_sandpit: boss('sandpit', 'crab', 'Crab'),
   b_snow: boss('snow', 'snowman', 'Snowman'),
   b_pool: boss('pool', 'duck', 'Duck'),
   b_moon: boss('moon', 'saucer', 'Saucer'),
-  waves: { name: 'Wave Breaker', how: (n) => `Clear ${n.toLocaleString('en-GB')} waves`, steps: [100, 750, 3000], count: ({ tally }) => tally.waves ?? 0, art: { icon: 'nova' } },
-  wins: { name: 'Crystal Guard', how: (n) => `Win ${n} battles`, steps: [5, 40, 200], count: ({ tally }) => total(tally, 'w_'), art: { icon: 'trophy' } },
-  far: { name: 'Long Haul', how: (n) => `Clear ${n} waves in one battle`, steps: [12, 16, 20], count: ({ highestWave }) => highestWave, art: { icon: 'up' } },
+  waves: { name: 'Wave Breaker', how: () => 'Clear {0} waves', steps: [100, 750, 3000], count: ({ tally }) => tally.waves ?? 0, art: { icon: 'nova' } },
+  wins: { name: 'Crystal Guard', how: () => 'Win {0} battles', steps: [5, 40, 200], count: ({ tally }) => total(tally, 'w_'), art: { icon: 'trophy' } },
+  far: { name: 'Long Haul', how: () => 'Clear {0} waves in one battle', steps: [12, 16, 20], count: ({ highestWave }) => highestWave, art: { icon: 'up' } },
   hard: { name: 'Tough Toys', how: (n) => boards(n, 'Hard'), steps: [1, 3, 5], count: ({ stars }) => wonAt(stars, 2), art: { icon: 'star' } },
   expert: { name: 'Toymaster', how: (n) => boards(n, 'Expert'), steps: [1, 3, 5], count: ({ stars }) => wonAt(stars, 3), art: { icon: 'star' } },
-  daily: { name: 'Early Bird', how: (n) => `Play the daily challenge on ${n} days`, steps: [5, 30, 120], count: ({ tally }) => tally.daily ?? 0, art: { icon: 'daily' } },
-  jobs: { name: 'Odd Jobs', how: (n) => `Finish ${n} weekly missions`, steps: [3, 20, 80], count: ({ tally }) => tally.jobs ?? 0, art: { icon: 'check' } },
-  friends: { name: 'Full House', how: (n) => `Have ${n} heroes`, steps: [3, 5, 7], count: ({ heroes }) => heroes.length, art: { icon: 'user' } },
+  daily: { name: 'Early Bird', how: () => 'Play the daily challenge on {0} days', steps: [5, 30, 120], count: ({ tally }) => tally.daily ?? 0, art: { icon: 'daily' } },
+  jobs: { name: 'Odd Jobs', how: () => 'Finish {0} weekly missions', steps: [3, 20, 80], count: ({ tally }) => tally.jobs ?? 0, art: { icon: 'check' } },
+  friends: { name: 'Full House', how: () => 'Have {0} heroes', steps: [3, 5, 7], count: ({ heroes }) => heroes.length, art: { icon: 'user' } },
 } satisfies Record<string, Sticker>;
 export type StickerId = keyof typeof REST | keyof typeof HERO_STICKERS;
 export const STICKERS = { ...REST, ...HERO_STICKERS } as Record<StickerId, Sticker>;

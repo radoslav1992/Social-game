@@ -1,5 +1,8 @@
 /* The pages around the game: a leaflet lying on the same wooden table. No build step touches this file. */
 @font-face { font-family: 'Grandstander'; src: url('/pages/grandstander.woff2') format('woff2'); font-weight: 100 900; font-display: swap; }
+/* For Bulgarian. Grandstander has no Cyrillic, and this face has the Bulgarian shapes of the letters. */
+@font-face { font-family: 'Shantell'; src: url('/pages/shantell-latin.woff2') format('woff2'); font-weight: 300 800; font-display: swap; }
+@font-face { font-family: 'Shantell'; src: url('/pages/shantell-cyrillic.woff2') format('woff2'); font-weight: 300 800; font-display: swap; unicode-range: U+0301, U+0400-045F, U+2116; }
 :root { --ink: #2e1f16; --cream: #fbf4e4; --edge: #d9bf95; --soft: #f1e4c8; --link: #1f4f94; }
 * { box-sizing: border-box; }
 html { min-height: 100%; -webkit-text-size-adjust: 100%; }
@@ -18,6 +21,8 @@ img, video { display: block; max-width: 100%; height: auto; }
 /* The name of the game, in letters cut from wood. */
 .logo { display: block; width: fit-content; margin: 0 auto; padding: 26px 16px 24px; font-size: clamp(2.1rem, 8vw, 3.4rem); font-weight: 900; line-height: 1; letter-spacing: 0.01em; text-decoration: none; white-space: nowrap; }
 .logo i { display: inline-block; font-style: normal; color: var(--c); rotate: var(--r); text-shadow: 0.014em 0.024em 0 #dcae74, 0.026em 0.048em 0 #c8955a, 0.038em 0.072em 0 #a87641, 0.044em 0.084em 0 #8f6033, 0.09em 0.18em 0.08em rgb(24 10 2 / 0.6); }
+html:lang(bg) body { font-family: 'Shantell', ui-rounded, system-ui, sans-serif; }
+.logo:lang(bg) { font-size: clamp(1.2rem, 6.4vw, 3rem); }
 .logo:focus-visible { outline-color: var(--cream); }
 
 main { width: min(100% - 24px, 860px); margin: 0 auto 28px; padding: clamp(22px, 5vw, 52px); border-radius: 6px; background: var(--cream); box-shadow: 0 1px 0 var(--edge), 0 3px 0 #b8925f, 0 6px 6px rgb(24 10 2 / 0.35), 0 26px 50px rgb(24 10 2 / 0.45); }

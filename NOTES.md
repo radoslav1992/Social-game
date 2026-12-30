@@ -109,6 +109,17 @@ The board is meant to look like a real toy set on a walnut table by a window.
 - `scripts/video` films the game for videos, and `scripts/pages` takes the pictures for the pages. Both are explained in `scripts/video/README.md`.
 - **Visitor counter:** Cloudflare Web Analytics. Cloudflare adds it to every page of the domain by itself, so there is no code for it here, only a paragraph on the privacy page. By default Cloudflare leaves out visitors from the EU, the UK and Switzerland; in the dashboard this is under Web Analytics, Manage site.
 
+## Bulgarian
+
+- **The English text is the key.** `t('Sell {0}', gold)` shows it as it is, or its translation from `src/i18n/bg.ts`, which only Bulgarian visitors download. The tables in `src/game` and `src/services` stay English and are translated where they are shown. A text without a translation shows in English.
+- **`<html lang>` decides** the language in the browser. `worker/site.ts` makes the Bulgarian title page out of `index.html`, so there is no second one to keep up to date, and it swaps the addresses once `BG_SITE` is set. The rule pages in `public/bg/` are written by hand: change them together with the English ones.
+- **The server speaks English** with the game, which translates its errors. The game says in `x-lang` which language it runs in, and the server uses that for emails and for Stripe.
+- **Emails sent later** by the hourly job do not know the language, since it is not stored. A name written in Cyrillic gets Bulgarian.
+- **Fonts.** Grandstander has no Cyrillic, so Bulgarian uses Shantell Sans, which has the letter shapes used in Bulgaria.
+- **Names on the leaderboard** are given in English and translated on screen, with the right gender: `nickname` in `src/i18n/index.ts`.
+- **On its own address,** a page that does not exist is answered in English, because Cloudflare serves it without asking the Worker.
+- **Not translated:** the three search pages (`free-tower-defense-game` and so on), the film, and the CrazyGames version, which leaves the Bulgarian texts out.
+
 ## Tests
 
 `npm test` starts the game with its real Worker and an empty local database, then plays it in Chromium. Results go to `.wrangler/`.
@@ -118,6 +129,7 @@ The board is meant to look like a real toy set on a walnut table by a window.
 - `tests/worker.js` is the real server plus one address that lets a test change the database. Only the tests use it. They used to change the file from a second program, which now and then locked it just as the game was buying something.
 - `tests/vite.config.js` switches on the test checkout and simulated email, and leaves out reflections and most shadow detail, which are very slow without a graphics card. The tests therefore say nothing about how the game looks.
 - `crazygames.spec.js` plays the version for CrazyGames, with a stand-in for their SDK, on a second address.
+- `bulgarian.spec.js` finds texts without a translation, looks for English left on the screen, and checks the emails, the payment page and the move to an address of its own. `tests/words.js` collects the texts from the code: a new table of texts has to be added there.
 - They do not cover sound, real phones or real email.
 
 ## Backend

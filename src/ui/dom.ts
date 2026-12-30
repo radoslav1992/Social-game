@@ -1,4 +1,5 @@
 import type { AudioEngine } from '../audio/AudioEngine';
+import { t } from '../i18n';
 import { icon } from './icons';
 
 /** Parses one trusted template into an element. Player-supplied text goes through esc(). */
@@ -45,7 +46,7 @@ export class Modal {
       <dialog aria-label="${title}">
         <header class="flex shrink-0 items-center plank gap-3 px-4 py-2.5 rounded-t-[22px]">
           <h2 class="flex-1 pt-1 text-2xl font-black leading-none" data-title>${title}</h2>${extra}
-          ${closable ? `<button class="btn btn-square" data-close aria-label="Close">${icon.close}</button>` : ''}
+          ${closable ? `<button class="btn btn-square" data-close aria-label="${t('Close')}">${icon.close}</button>` : ''}
         </header>
         <div class="min-h-0 overflow-y-auto p-4" data-body></div>
       </dialog>`);

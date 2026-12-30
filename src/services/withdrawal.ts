@@ -1,4 +1,5 @@
 import { HEROES, TOWERS } from '../game/config';
+import type { Say } from '../i18n/words';
 import { DIAMONDS, LISTS, SKINS, type BoxId, type Items } from './catalog';
 
 /**
@@ -23,7 +24,7 @@ const worth = (items: Items): number => LISTS.reduce((n, list) => n + items[list
 /** The share of a price that is owed for what has not been used. Each thing counts for what it costs in diamonds. */
 export const owed = (amount: number, items: Items, used: Items): number => Math.ceil((amount * (worth(items) - worth(used))) / worth(items));
 
-export const itemNames = (items: Items): string => {
-  const names = [...items.heroes.map((id) => HEROES[id].name), ...items.towers.map((id) => TOWERS[id].name), ...items.skins.map((id) => `${SKINS[id].name} skin`)];
-  return names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)}` : names.join('');
+export const itemNames = (items: Items, say: Say): string => {
+  const names = [...items.heroes.map((id) => say(HEROES[id].name)), ...items.towers.map((id) => say(TOWERS[id].name)), ...items.skins.map((id) => say('{0} skin', say(SKINS[id].name)))];
+  return names.length > 1 ? say('{0} and {1}', names.slice(0, -1).join(', '), names.at(-1)!) : names.join('');
 };
