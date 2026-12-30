@@ -8,18 +8,18 @@ import type { Words } from './words';
  */
 const bg: Words = {
   // The name, and the page around the game
-  'Toybox Bastion': 'Крепост от играчки',
-  'Toybox / Bastion': 'Крепост / от играчки',
-  'Toybox Bastion: free 3D tower defense in your browser': 'Крепост от играчки (Toybox Bastion): безплатна 3D игра с кули в браузъра',
+  'Toybox Bastion': 'Войната на играчките',
+  'Toybox / Bastion': 'Войната / на играчките',
+  'Toybox Bastion: free 3D tower defense in your browser': 'Войната на играчките (Toybox Bastion): безплатна 3D игра с кули в браузъра',
   'A free 3D tower defense game in your browser. Build towers on a tabletop toy set, then join the fight as a hero you steer yourself. Nothing to install.':
     'Безплатна 3D игра за отбрана с кули (tower defense) направо в браузъра. Строй кули сред играчките на масата и влез в битката с герой, когото управляваш. Без инсталиране.',
-  'Toybox Bastion is a 3D game, so it needs JavaScript. Turn it on for this page and reload.': '„Крепост от играчки“ е 3D игра и има нужда от JavaScript. Включи го за тази страница и я презареди.',
+  'Toybox Bastion is a 3D game, so it needs JavaScript. Turn it on for this page and reload.': '„Войната на играчките“ е 3D игра и има нужда от JavaScript. Включи го за тази страница и я презареди.',
   'The game could not be downloaded. Check your connection, then reload the page.': 'Играта не можа да се изтегли. Провери връзката си и презареди страницата.',
-  'Toybox Bastion battlefield': 'Бойното поле на „Крепост от играчки“',
-  'Loading Toybox Bastion': 'Зареждане на „Крепост от играчки“',
-  'Building the bastion': 'Крепостта се строи',
+  'Toybox Bastion battlefield': 'Бойното поле на „Войната на играчките“',
+  'Loading Toybox Bastion': 'Зареждане на „Войната на играчките“',
+  'Building the bastion': 'Играчките се строяват',
   'Tower defense': 'Отбрана с кули',
-  'Toybox Bastion needs WebGL 2. Turn on hardware acceleration or try another browser.': '„Крепост от играчки“ има нужда от WebGL 2. Включи хардуерното ускорение или опитай с друг браузър.',
+  'Toybox Bastion needs WebGL 2. Turn on hardware acceleration or try another browser.': '„Войната на играчките“ има нужда от WebGL 2. Включи хардуерното ускорение или опитай с друг браузър.',
 
   // Main menu
   Guest: 'Гост',
@@ -131,12 +131,12 @@ const bg: Words = {
   'Main menu': 'Начало',
   'Link copied': 'Копирано',
   'Could not copy': 'Не се копира',
-  'I saved the crystal in Toybox Bastion. Can you?': 'Спасих кристала в „Крепост от играчки“. А ти?',
-  'I cleared {0} wave in Toybox Bastion. Can you beat that?': 'Отблъснах {0} вълна в „Крепост от играчки“. Можеш ли повече?',
-  'I cleared {0} waves in Toybox Bastion. Can you beat that?': 'Отблъснах {0} вълни в „Крепост от играчки“. Можеш ли повече?',
+  'I saved the crystal in Toybox Bastion. Can you?': 'Спасих кристала във „Войната на играчките“. А ти?',
+  'I cleared {0} wave in Toybox Bastion. Can you beat that?': 'Отблъснах {0} вълна във „Войната на играчките“. Можеш ли повече?',
+  'I cleared {0} waves in Toybox Bastion. Can you beat that?': 'Отблъснах {0} вълни във „Войната на играчките“. Можеш ли повече?',
 
   // The daily challenge
-  'Toybox Bastion daily, {0}': 'Крепост от играчки, битка на деня, {0}',
+  'Toybox Bastion daily, {0}': 'Войната на играчките, битка на деня, {0}',
   '{0} wave': '{0} вълна',
   '{0} waves': '{0} вълни',
   '{0} days in a row': '{0} дни поред',
@@ -332,7 +332,7 @@ const bg: Words = {
   'One moment, your box is being opened.': 'Един момент, кутията ти се отваря.',
   '{0} is yours. Have fun!': '„{0}“ е вече твоя. Приятна игра!',
   'Your payment is on its way. {0} opens as soon as it arrives.': 'Плащането ти пътува. „{0}“ ще се отвори, щом пристигне.',
-  'Toybox Bastion: {0}': 'Крепост от играчки: {0}',
+  'Toybox Bastion: {0}': 'Войната на играчките: {0}',
 
   // Goals
   Missions: 'Мисии',
@@ -553,11 +553,11 @@ const bg: Words = {
   'You have played with something from this box in the meantime. Check the amount and confirm again.': 'Междувременно нещо от тази кутия влезе в игра. Провери сумата и потвърди отново.',
 
   // Emails, which say вие
-  'Reset your Toybox Bastion password': 'Нова парола за „Крепост от играчки“',
-  'Someone asked to reset the password for this email on Toybox Bastion.': 'Някой поиска нова парола за профила с този имейл в „Крепост от играчки“.',
+  'Reset your Toybox Bastion password': 'Нова парола за „Войната на играчките“',
+  'Someone asked to reset the password for this email on Toybox Bastion.': 'Някой поиска нова парола за профила с този имейл във „Войната на играчките“.',
   'Choose a new password': 'Изберете нова парола',
   'The link works once, for one hour. If this was not you, ignore this email and your password stays the same.': 'Линкът работи веднъж, в рамките на един час. Ако не сте били вие, не правете нищо и паролата ви остава същата.',
-  'You have withdrawn from a purchase in Toybox Bastion. This is what we received:': 'Отказахте се от покупка в „Крепост от играчки“. Ето какво получихме:',
+  'You have withdrawn from a purchase in Toybox Bastion. This is what we received:': 'Отказахте се от покупка във „Войната на играчките“. Ето какво получихме:',
   'Name: {0}': 'Име: {0}',
   'Purchase: {0}, bought on {1} for {2}': 'Покупка: {0}, купена на {1} за {2}',
   'Order: {0}': 'Поръчка: {0}',
@@ -572,8 +572,8 @@ const bg: Words = {
   'Daily challenge: can you get past wave {0}?': 'Битка на деня: ще издържиш ли след вълна {0}?',
   'Can you get past wave {0}?': 'Ще издържиш ли след вълна {0}?',
   'Defend a tabletop toy set with towers and a hero you steer yourself. Free to play in your browser.': 'Пази кристала сред играчките на масата с кули и герой, когото управляваш. Безплатно в браузъра.',
-  'A tin knight on a toy battlefield under the words Toybox Bastion': 'Оловен рицар на бойно поле от играчки под надписа „Крепост от играчки“',
-  'Play Toybox Bastion': 'Играй „Крепост от играчки“',
+  'A tin knight on a toy battlefield under the words Toybox Bastion': 'Оловен рицар на бойно поле от играчки под надписа „Войната на играчките“',
+  'Play Toybox Bastion': 'Играй „Войната на играчките“',
 
   // Leaderboard names. The first half in its three genders, and the second with its own: see nickname().
   Brave: 'Храбър Храбра Храбро', Breezy: 'Вихрен Вихрена Вихрено', Bright: 'Сияен Сияйна Сияйно', Bouncy: 'Подскачащ Подскачаща Подскачащо',

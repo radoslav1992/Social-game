@@ -45,7 +45,7 @@ test('the game speaks Bulgarian everywhere at /bg/', async ({ page, open }) => {
     await page.keyboard.press('Escape');
   };
   expect(await english()).toEqual([]);
-  await expect(page.locator('.title')).toHaveText(/Крепост\s*от играчки/);
+  await expect(page.locator('.title')).toHaveText(/Войната\s*на играчките/);
   const { width } = await page.locator('.title').boundingBox();
   expect(width).toBeLessThanOrEqual(390);
   await tabs('[data-go=shop]');
@@ -100,7 +100,7 @@ test('emails and the payment page are in the language of the player', async ({ p
   const { form } = await (await fetch(`${SITE}/api/test/stripe/v1/checkout/sessions/${id}`)).json();
   expect(form).toMatchObject({
     locale: 'bg', success_url: `${SITE}/bg/?box={CHECKOUT_SESSION_ID}`, cancel_url: `${SITE}/bg/#boxes`,
-    'line_items[0][price_data][product_data][name]': 'Крепост от играчки: Пиратска кутия',
+    'line_items[0][price_data][product_data][name]': 'Войната на играчките: Пиратска кутия',
   });
   await fetch(url, { redirect: 'manual' });
   await a.post('checkout/confirm', { session: id });

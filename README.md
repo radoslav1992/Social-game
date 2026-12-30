@@ -78,7 +78,7 @@ Locally, emails are not sent. The dev server prints where it saved each one.
 
 ## Bulgarian
 
-The game, its rule pages, its emails and Stripe's payment page also exist in Bulgarian, as "Крепост от играчки". It is the same game, database and shop, so an account and its purchases work in both. It is at `/bg/`, and the game and the pages link to it.
+The game, its rule pages, its emails and Stripe's payment page also exist in Bulgarian, as "Войната на играчките". It is the same game, database and shop, so an account and its purchases work in both. It is at `/bg/`, and the game and the pages link to it.
 
 To give it an address of its own:
 

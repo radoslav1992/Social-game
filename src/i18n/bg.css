@@ -3,10 +3,10 @@
 
 :root { --font-toy: 'Shantell Sans Variable', ui-rounded, system-ui, sans-serif; }
 
-/* The name is longer: „от играчки“ is ten letters where "Bastion" is seven. */
-[lang='bg'] .menu-main .title { font-size: clamp(2.4rem, min(7vw, 17vh), 6.6rem); }
-@media (orientation: portrait) { [lang='bg'] .menu-main .title { font-size: clamp(2.4rem, min(14.2vw, 10vh), 6.6rem); } }
-@media (orientation: landscape) and (max-height: 430px) { [lang='bg'] .menu-main .title { font-size: min(3.5vw, 10vh); } }
+/* The name is longer: „на играчките“ is twelve letters where "Bastion" is seven. */
+[lang='bg'] .menu-main .title { font-size: clamp(2.1rem, min(6vw, 16vh), 5.8rem); }
+@media (orientation: portrait) { [lang='bg'] .menu-main .title { font-size: clamp(2rem, min(12vw, 9.5vh), 6.2rem); } }
+@media (orientation: landscape) and (max-height: 430px) { [lang='bg'] .menu-main .title { font-size: min(3.15vw, 9.5vh); } }
 @media (max-width: 480px), (orientation: landscape) and (max-height: 430px) {
   [lang='bg'] .menu-go { gap: 7px; }
   [lang='bg'] .menu-go .btn { gap: 5px; padding-inline: 8px; font-size: 1.05rem; }
