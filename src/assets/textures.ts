@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { FACE } from '../i18n';
 
 function canvas(w: number, h: number): [HTMLCanvasElement, CanvasRenderingContext2D] {
   const c = document.createElement('canvas');
@@ -311,7 +312,7 @@ export function spriteAtlas(): THREE.CanvasTexture {
   };
   const ink = '#2E1F16';
   const text = (s: string) => (): void => {
-    x.font = "900 104px 'Grandstander Variable', 'Arial Rounded MT Bold', sans-serif";
+    x.font = `900 104px '${FACE}', 'Arial Rounded MT Bold', sans-serif`;
     x.textAlign = 'center';
     x.textBaseline = 'middle';
     x.lineJoin = 'round';

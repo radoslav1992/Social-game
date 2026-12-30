@@ -1,3 +1,4 @@
+import { LOCALE, type Lang } from '../src/i18n/words';
 import { BOXES, DIAMONDS, LISTS, euros, type BoxId, type Items } from '../src/services/catalog';
 import { SUPPORT_EMAIL } from '../src/services/contact';
 import type { PlayerState } from '../src/services/types';
@@ -6,6 +7,7 @@ import { currentUser, state } from './auth';
 import { lists, settle, without } from './checkout';
 import { ApiError, text, type Ctx, type Env } from './http';
 import { sendNotice } from './mail';
+import { sayer } from './site';
 import { sendBack } from './stripe';
 
 /**
@@ -16,7 +18,7 @@ import { sendBack } from './stripe';
 const DAY = 86_400_000;
 /** The law counts whole days and moves a last day that falls on a weekend or holiday, so the button works a little longer. */
 const PERIOD = (WITHDRAW_DAYS + 6) * DAY;
-const MAX_NAME = 80;
+export const MAX_NAME = 80;
 /** Leaves alone what a request may still be working on. */
 const RETRY_AFTER = 5 * 60_000;
 /** After this long an address is not going to work any more. */
@@ -72,7 +74,7 @@ export async function withdraw(ctx: Ctx): Promise<PlayerState & { purchase: Purc
     const first = await record(ctx, user.id, user.email, row, body);
     row = (await find())!;
     if (first) {
-      await finish(ctx.env, row);
+      await finish(ctx.env, row, ctx.lang);
       if (row.sent === null) await alertOwner(ctx.env, row);
     }
   }
@@ -105,7 +107,7 @@ async function record({ env: { DB } }: Ctx, user: string, email: string, row: Ro
 }
 
 /** Refunds and confirms whatever is still open. Runs again every hour until both worked, so neither may happen twice. */
-async function finish(env: Env, row: Row): Promise<void> {
+async function finish(env: Env, row: Row, lang: Lang): Promise<void> {
   if (row.sent === null) {
     try {
       const sent = row.payment_intent ? await sendBack(env, row.payment_intent, row.amount, row.due, { id: row.id, at: row.withdrawn_at! }) : 0;
@@ -115,7 +117,7 @@ async function finish(env: Env, row: Row): Promise<void> {
   }
   if (row.mailed_at === null) {
     try {
-      await sendNotice(env, row.email, 'Your withdrawal is confirmed', statement(row));
+      await sendNotice(env, row.email, sayer(lang)('Your withdrawal is confirmed'), statement(row, lang), lang);
       row.mailed_at = Date.now();
       await env.DB.prepare('UPDATE withdrawals SET mailed_at = ? WHERE purchase_id = ?').bind(row.mailed_at, row.id).run();
     } catch (e) { console.error('Confirmation of a withdrawal failed', row.id, e); }
@@ -126,25 +128,27 @@ export async function finishWithdrawals(env: Env): Promise<void> {
   const now = Date.now();
   const { results } = await env.DB.prepare(`${SELECT} WHERE w.created_at < ?1 AND (w.sent IS NULL OR (w.mailed_at IS NULL AND w.created_at > ?2)) ORDER BY w.created_at LIMIT 100`)
     .bind(now - RETRY_AFTER, now - MAIL_TRIES).all<Row>();
-  for (const row of results) await finish(env, row);
+  // Which language they play in is not written down. A name in Cyrillic says it well enough for the rare late email.
+  for (const row of results) await finish(env, row, /[а-я]/i.test(row.name) ? 'bg' : 'en');
 }
 
-const on = (t: number): string => new Date(t).toLocaleDateString('en-GB', { dateStyle: 'long', timeZone: 'UTC' });
-const time = (t: number): string => new Date(t).toLocaleTimeString('en-GB', { timeStyle: 'short', timeZone: 'UTC' });
 
 /** The law asks for the content of the statement, with the date and time it was made. */
-function statement(r: Row): string {
-  const kept = itemNames(usedOf(r));
-  return `You have withdrawn from a purchase in Toybox Bastion. This is what we received:
-
-Name: ${r.name}
-Purchase: ${BOXES[r.box].name}, bought on ${on(r.paid_at)} for ${euros(r.amount)}
-Order: ${r.id}
-Received: ${on(r.withdrawn_at!)} at ${time(r.withdrawn_at!)} UTC
-Refund: ${euros(r.sent ?? r.due)}, to the card or account you paid with${r.sent === null ? ', within 14 days' : '. Banks usually need 5 to 10 business days'}${kept && `
-You keep: ${kept}, because you have played with it`}
-
-What you had not played with has left your account. If anything here is wrong, write to ${SUPPORT_EMAIL}.`;
+function statement(r: Row, lang: Lang): string {
+  const say = sayer(lang);
+  const on = (t: number): string => new Date(t).toLocaleDateString(LOCALE[lang], { dateStyle: 'long', timeZone: 'UTC' });
+  const time = (t: number): string => new Date(t).toLocaleTimeString(LOCALE.en, { timeStyle: 'short', timeZone: 'UTC' });
+  const kept = itemNames(usedOf(r), say);
+  return [
+    say('You have withdrawn from a purchase in Toybox Bastion. This is what we received:'), '',
+    say('Name: {0}', r.name),
+    say('Purchase: {0}, bought on {1} for {2}', say(BOXES[r.box].name), on(r.paid_at), euros(r.amount, lang)),
+    say('Order: {0}', r.id),
+    say('Received: {0} at {1} UTC', on(r.withdrawn_at!), time(r.withdrawn_at!)),
+    say(r.sent === null ? 'Refund: {0}, to the card or account you paid with, within 14 days' : 'Refund: {0}, to the card or account you paid with. Banks usually need 5 to 10 business days', euros(r.sent ?? r.due, lang)),
+    ...(kept ? [say('You keep: {0}, because you have played with it', kept)] : []), '',
+    say('What you had not played with has left your account. If anything here is wrong, write to {0}.', SUPPORT_EMAIL),
+  ].join('\n');
 }
 
 /** The player is owed money that did not go out, so whoever runs the game has to know. */

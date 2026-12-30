@@ -1,17 +1,18 @@
-import { BOXES, euros } from '../services/catalog';
+import { home, lang, locale, t } from '../i18n';
+import { BOXES, euros as price } from '../services/catalog';
 import { SUPPORT_EMAIL } from '../services/contact';
 import type { Session } from '../services/Session';
 import type { StoreService } from '../services/StoreService';
 import { itemNames, WITHDRAW_DAYS, type Purchase } from '../services/withdrawal';
 import { $, esc, Modal } from './dom';
 
-const day = (t: number): string => new Date(t).toLocaleDateString('en-GB', { dateStyle: 'long' });
-const TO_CARD = 'to the card or account you paid with. Banks usually need 5 to 10 business days.';
-const HELP = `<p class="mt-4 text-sm leading-snug">Read <a class="font-extrabold underline" href="/refunds" target="_blank">how refunds work</a>. If something is wrong with a purchase, write to <a class="font-extrabold underline select-text" href="mailto:${SUPPORT_EMAIL}">${SUPPORT_EMAIL}</a>.</p>`;
+const day = (time: number): string => new Date(time).toLocaleDateString(locale, { dateStyle: 'long' });
+const euros = (cents: number): string => price(cents, lang);
+const HELP = `<p class="mt-4 text-sm leading-snug">${t('Read {0}. If something is wrong with a purchase, write to {1}.', `<a class="font-extrabold underline" href="${home}refunds" target="_blank">${t('how refunds work')}</a>`, `<a class="font-extrabold underline select-text" href="mailto:${SUPPORT_EMAIL}">${SUPPORT_EMAIL}</a>`)}</p>`;
 
 /** Where a player withdraws from a purchase: pick it, see what goes back, and confirm. */
 export class Withdrawal {
-  readonly modal = new Modal('Withdraw from a purchase');
+  readonly modal = new Modal(t('Withdraw from a purchase'));
   private step: 'loading' | 'failed' | 'form' | 'sending' | 'done' = 'loading';
   private purchases: Purchase[] = [];
   private picked: Purchase | null = null;
@@ -42,7 +43,7 @@ export class Withdrawal {
       const act = (e.target as Element).closest<HTMLElement>('[data-w]')?.dataset.w;
       if (act === 'close') this.modal.close();
       else if (act === 'again') void this.load();
-      else if (act === 'sign-in') { this.modal.close(); this.signIn('Sign in to the account you bought the box with. You can then withdraw from the purchase here, under Account.'); }
+      else if (act === 'sign-in') { this.modal.close(); this.signIn(t('Sign in to the account you bought the box with. You can then withdraw from the purchase here, under Account.')); }
     });
   }
   open(): void {
@@ -90,45 +91,46 @@ export class Withdrawal {
   }
   private view(): string {
     const close = (label: string, look = ''): string => `<button class="btn mt-3 w-full ${look}" type="button" data-w="close">${label}</button>`;
-    if (this.step === 'loading') return '<p class="py-6 text-center" role="status">Looking up what you bought…</p>';
-    if (this.step === 'failed') return `<p role="alert" class="mb-3">${esc(this.error)}</p><button class="btn c-mint w-full" data-w="again">Try again</button>${close('Close')}${HELP}`;
-    if (this.step === 'done') return this.done(this.picked!) + close('Close', 'c-mint');
+    if (this.step === 'loading') return `<p class="py-6 text-center" role="status">${t('Looking up what you bought…')}</p>`;
+    if (this.step === 'failed') return `<p role="alert" class="mb-3">${esc(this.error)}</p><button class="btn c-mint w-full" data-w="again">${t('Try again')}</button>${close(t('Close'))}${HELP}`;
+    if (this.step === 'done') return this.done(this.picked!) + close(t('Close'), 'c-mint');
 
     const open = this.purchases.filter((p) => !p.refunded && p.due > 0);
     const past = this.purchases.filter((p) => !open.includes(p));
-    const earlier = past.length ? `<h3 class="mt-5 mb-1 text-lg font-black">Earlier</h3><ul class="grid gap-1.5 text-sm leading-snug">${past.map((p) => `<li><b>${BOXES[p.box].name}</b>, bought on ${day(p.at)}. ${this.outcome(p)}</li>`).join('')}</ul>` : '';
+    const earlier = past.length ? `<h3 class="mt-5 mb-1 text-lg font-black">${t('Earlier')}</h3><ul class="grid gap-1.5 text-sm leading-snug">${past.map((p) => `<li>${t('{0}, bought on {1}.', `<b>${t(BOXES[p.box].name)}</b>`, day(p.at))} ${this.outcome(p)}</li>`).join('')}</ul>` : '';
     const p = (this.picked = open.find((o) => o.id === this.picked?.id) ?? open[0] ?? null);
     if (!p) {
       const guest = this.session.user.isGuest;
-      return `<p class="leading-snug">${guest ? 'You are playing as a guest, and only accounts can buy boxes. Sign in to the account you bought the box with.' : past.length ? 'There is no purchase left to withdraw from.' : `You have not bought a box in the last ${WITHDRAW_DAYS} days, so there is nothing to withdraw from.`}</p>
-        ${guest ? '<button class="btn c-mint mt-3 w-full" data-w="sign-in">Sign in</button>' : ''}${earlier}${close('Close')}${HELP}`;
+      return `<p class="leading-snug">${guest ? t('You are playing as a guest, and only accounts can buy boxes. Sign in to the account you bought the box with.') : past.length ? t('There is no purchase left to withdraw from.') : t('You have not bought a box in the last {0} days, so there is nothing to withdraw from.', WITHDRAW_DAYS)}</p>
+        ${guest ? `<button class="btn c-mint mt-3 w-full" data-w="sign-in">${t('Sign in')}</button>` : ''}${earlier}${close(t('Close'))}${HELP}`;
     }
-    const kept = itemNames(p.used);
+    const kept = itemNames(p.used, t);
     const sending = this.step === 'sending';
+    const address = `<span class="wrap-anywhere">${esc(this.session.user.email ?? '')}</span>`;
     return `<form novalidate><fieldset ${sending ? 'disabled' : ''}>
-      <p class="mb-3 text-sm leading-snug">You can change your mind within ${WITHDRAW_DAYS} days, without giving a reason. What you have not played with leaves your account, and you get your money back for it.</p>
-      <div class="grid gap-2" role="radiogroup" aria-label="Purchase">${open.map((o) => `
+      <p class="mb-3 text-sm leading-snug">${t('You can change your mind within {0} days, without giving a reason. What you have not played with leaves your account, and you get your money back for it.', WITHDRAW_DAYS)}</p>
+      <div class="grid gap-2" role="radiogroup" aria-label="${t('Purchase')}">${open.map((o) => `
         <label class="card purchase"><input type="radio" name="purchase" value="${o.id}" ${o === p ? 'checked' : ''} /><i style="background:${BOXES[o.box].color}"></i>
-          <span class="flex-1"><b class="block font-black leading-tight">${BOXES[o.box].name}</b><span class="text-sm">Bought on ${day(o.at)}</span></span><b class="pt-0.5">${euros(o.amount)}</b></label>`).join('')}</div>
+          <span class="flex-1"><b class="block font-black leading-tight">${t(BOXES[o.box].name)}</b><span class="text-sm">${t('Bought on {0}', day(o.at))}</span></span><b class="pt-0.5">${euros(o.amount)}</b></label>`).join('')}</div>
       <dl class="my-4 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1.5 text-sm leading-snug">
-        ${kept ? `<dt>You keep</dt><dd><b>${kept}</b>, because you have played with ${p.used.heroes.length + p.used.towers.length + p.used.skins.length > 1 ? 'them' : 'it'}</dd>` : ''}
-        <dt>You get back</dt><dd><b>${euros(p.due)}</b>${kept ? ` of ${euros(p.amount)}` : ''}, to the card or account you paid with</dd>
-        <dt>Confirmation</dt><dd>By email to <span class="wrap-anywhere">${esc(this.session.user.email ?? '')}</span></dd></dl>
-      <label class="text-sm font-extrabold">Your name<input class="field" name="statement" autocomplete="name" maxlength="80" /></label>
+        ${kept ? `<dt>${t('You keep')}</dt><dd>${t(p.used.heroes.length + p.used.towers.length + p.used.skins.length > 1 ? '{0}, because you have played with them' : '{0}, because you have played with it', `<b>${kept}</b>`)}</dd>` : ''}
+        <dt>${t('You get back')}</dt><dd>${kept ? t('{0} of {1}, to the card or account you paid with', `<b>${euros(p.due)}</b>`, euros(p.amount)) : t('{0}, to the card or account you paid with', `<b>${euros(p.due)}</b>`)}</dd>
+        <dt>${t('Confirmation')}</dt><dd>${t('By email to {0}', address)}</dd></dl>
+      <label class="text-sm font-extrabold">${t('Your name')}<input class="field" name="statement" autocomplete="name" maxlength="80" /></label>
       <p role="alert" class="mt-2 text-sm font-extrabold text-[#b3261e]">${esc(this.error)}</p>
-      <button class="btn c-coral mt-2 w-full" type="submit">${sending ? 'Sending…' : 'Confirm withdrawal'}</button>
-      ${close('Keep the box')}</fieldset></form>${earlier}${HELP}`;
+      <button class="btn c-coral mt-2 w-full" type="submit">${t(sending ? 'Sending…' : 'Confirm withdrawal')}</button>
+      ${close(t('Keep the box'))}</fieldset></form>${earlier}${HELP}`;
   }
   private outcome({ withdrawn, refunded }: Purchase): string {
-    if (withdrawn) return `You withdrew on ${day(withdrawn.at)}. ${withdrawn.sent === null ? `${euros(withdrawn.due)} will follow.` : `${euros(withdrawn.sent)} went back.`}`;
-    return refunded ? 'It was refunded.' : 'You have played with everything in it, so there is nothing to refund.';
+    if (withdrawn) return withdrawn.sent === null ? t('You withdrew on {0}. {1} will follow.', day(withdrawn.at), euros(withdrawn.due)) : t('You withdrew on {0}. {1} went back.', day(withdrawn.at), euros(withdrawn.sent));
+    return t(refunded ? 'It was refunded.' : 'You have played with everything in it, so there is nothing to refund.');
   }
   private done({ box, withdrawn, used }: Purchase): string {
     const { due, sent } = withdrawn!;
-    const kept = itemNames(used);
-    return `<div role="status"><p class="mb-2 text-xl font-black leading-tight">Your withdrawal is confirmed</p>
-      <p class="mb-2 leading-snug">${kept ? `You keep ${kept}. Everything else from the ${BOXES[box].name} has left your account.` : `The ${BOXES[box].name} has left your account.`}</p>
-      <p class="mb-2 leading-snug">${sent === null ? `Your refund of ${euros(due)} will follow` : `${euros(sent)} is on its way back`}, ${TO_CARD}</p>
-      <p class="leading-snug">A confirmation goes to <span class="wrap-anywhere">${esc(this.session.user.email ?? '')}</span>.</p></div>`;
+    const kept = itemNames(used, t);
+    return `<div role="status"><p class="mb-2 text-xl font-black leading-tight">${t('Your withdrawal is confirmed')}</p>
+      <p class="mb-2 leading-snug">${kept ? t('You keep {0}. Everything else from the {1} has left your account.', kept, t(BOXES[box].name)) : t('The {0} has left your account.', t(BOXES[box].name))}</p>
+      <p class="mb-2 leading-snug">${sent === null ? t('Your refund of {0} will follow, to the card or account you paid with.', euros(due)) : t('{0} is on its way back, to the card or account you paid with.', euros(sent))} ${t('Banks usually need 5 to 10 business days.')}</p>
+      <p class="leading-snug">${t('A confirmation goes to {0}.', `<span class="wrap-anywhere">${esc(this.session.user.email ?? '')}</span>`)}</p></div>`;
   }
 }

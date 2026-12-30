@@ -76,6 +76,19 @@ To turn password resets off again, remove `MAIL_FROM`.
 
 Locally, emails are not sent. The dev server prints where it saved each one.
 
+## Bulgarian
+
+The game, its rule pages, its emails and Stripe's payment page also exist in Bulgarian, as "Крепост от играчки". It is the same game, database and shop, so an account and its purchases work in both. It is at `/bg/`, and the game and the pages link to it.
+
+To give it an address of its own:
+
+1. Add the address to the Worker in Cloudflare, under Settings, Domains & Routes, as a custom domain.
+2. Write it into `BG_SITE` in `wrangler.jsonc`, such as `"https://igrachki.example.com"`, and deploy.
+
+The Bulgarian game is then at the root of that address, and `/bg/` leads there. Guests start afresh, because a browser keeps their progress per address. Whoever has an account signs in and goes on.
+
+After changing a text in the game, add its Bulgarian version to `src/i18n/bg.ts`. `npm test` names every text that has none.
+
 ## CrazyGames
 
 `npm run build:crazygames` makes a version of the game that needs no server, in `dist-crazygames/`. Upload everything in that folder, with `index.html` at the top level. In the submission form, choose the option that saves progress with the **Data Module from the CrazyGames SDK**, or players lose their progress.

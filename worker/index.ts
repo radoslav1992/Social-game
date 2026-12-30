@@ -2,6 +2,7 @@ import { currentUser, forgot, register, resetPassword, signIn, signOut, state } 
 import { ApiError, Ctx, type Env } from './http';
 import { leaderboard, setNickname } from './leaderboard';
 import { sharePage } from './share';
+import { page, placeOf } from './site';
 import { confirmCheckout, startCheckout, stripeEvent } from './checkout';
 import { setWorkshop } from './goals';
 import { buy, equip, reportRun, startRun, usePowerup } from './player';
@@ -32,7 +33,7 @@ const ROUTES: [method: string, path: RegExp, handler: (ctx: Ctx, id: string) => 
 export default {
   async fetch(req, env, exec): Promise<Response> {
     const ctx = new Ctx(req, env, exec);
-    if (ctx.url.pathname === '/share') return sharePage(ctx.url);
+    if (!ctx.url.pathname.startsWith('/api/')) return placeOf(ctx.url, env).path === '/share' ? sharePage(ctx.url, env) : page(req, ctx.url, env);
     try {
       const matches = ROUTES.filter(([, path]) => path.test(ctx.url.pathname));
       const route = matches.find(([method]) => method === req.method);

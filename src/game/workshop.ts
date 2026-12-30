@@ -14,20 +14,20 @@ export const spent = (bench: Bench): number => Object.values(bench).reduce((n, s
 /** What one step adds. */
 const ADD = { crossbow: 0.08, cannon: 0.1, freeze: 0.04, tesla: 0.08, top: 0.15, pump: 0.12, rocket: 0.1, music: 0.04, hero: 0.1, purse: 25, crystal: 1, scrap: 0.1 } satisfies Record<TrackId, number>;
 const percent = (id: TrackId, step: number): string => `${Math.round(ADD[id] * step * 100)}%`;
-/** What a number of steps does, as a player reads it. */
-export const EFFECT: Record<TrackId, (step: number) => string> = {
-  hero: (n) => `Every hero hits ${percent('hero', n)} harder`,
-  purse: (n) => `Start with ${ADD.purse * n} more gold`,
-  crystal: (n) => `${ADD.crystal * n} more ${n === 1 ? 'life' : 'lives'} for the crystal`,
-  scrap: (n) => `Selling a tower returns ${Math.round((SELL_RATE + ADD.scrap * n) * 100)}%`,
-  crossbow: (n) => `Shoots ${percent('crossbow', n)} faster`,
-  cannon: (n) => `Bursts ${percent('cannon', n)} wider`,
-  freeze: (n) => `Slows ${percent('freeze', n)} more`,
-  tesla: (n) => `Hits ${percent('tesla', n)} harder`,
-  top: (n) => `Rolls ${percent('top', n)} further`,
-  pump: (n) => `Pushes ${percent('pump', n)} further`,
-  rocket: (n) => `Hits ${percent('rocket', n)} harder`,
-  music: (n) => `Speeds towers up by ${percent('music', n)} more`,
+/** What a number of steps does, as a player reads it: a text, and the value that goes where {0} is. */
+export const EFFECT: Record<TrackId, (step: number) => [text: string, value: string | number]> = {
+  hero: (n) => ['Every hero hits {0} harder', percent('hero', n)],
+  purse: (n) => ['Start with {0} more gold', ADD.purse * n],
+  crystal: (n) => [n === 1 ? '{0} more life for the crystal' : '{0} more lives for the crystal', ADD.crystal * n],
+  scrap: (n) => ['Selling a tower returns {0}', `${Math.round((SELL_RATE + ADD.scrap * n) * 100)}%`],
+  crossbow: (n) => ['Shoots {0} faster', percent('crossbow', n)],
+  cannon: (n) => ['Bursts {0} wider', percent('cannon', n)],
+  freeze: (n) => ['Slows {0} more', percent('freeze', n)],
+  tesla: (n) => ['Hits {0} harder', percent('tesla', n)],
+  top: (n) => ['Rolls {0} further', percent('top', n)],
+  pump: (n) => ['Pushes {0} further', percent('pump', n)],
+  rocket: (n) => ['Hits {0} harder', percent('rocket', n)],
+  music: (n) => ['Speeds towers up by {0} more', percent('music', n)],
 };
 
 const at = (bench: Bench, id: TrackId): number => ADD[id] * (bench[id] ?? 0);

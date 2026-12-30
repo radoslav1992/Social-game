@@ -1,4 +1,5 @@
 import type { HeroId, PowerupId, SkinId, TowerKind } from '../game/config';
+import type { Lang } from '../i18n/words';
 
 /** What things cost. The server charges from this file and the store displays it. Diamonds are only ever earned. */
 export const HERO_PRICES: Record<HeroId, number> = { captain: 0, snowbot: 250, sparky: 400, rex: 500, pip: 575, cosmo: 650, presto: 700 };
@@ -53,7 +54,7 @@ export const BOXES: Record<BoxId, Box> = {
   all: { name: 'The Whole Toybox', blurb: 'Every hero, tower and skin in the toybox today.', price: 1499, color: '#7a4a9c', heroes: HEROES_SOLD, towers: TOWERS_SOLD, skins: SKINS_SOLD },
 };
 export const BOX_ORDER = Object.keys(BOXES) as BoxId[];
-export const euros = (cents: number): string => `€${(cents / 100).toFixed(2)}`;
+export const euros = (cents: number, lang: Lang = 'en'): string => (lang === 'bg' ? `${(cents / 100).toFixed(2).replace('.', ',')} €` : `€${(cents / 100).toFixed(2)}`);
 /** What a player would get from a box that they do not have yet. */
 export const missing = (box: Box, has: Items): number =>
   LISTS.reduce((n, list) => n + (box[list] as string[]).filter((id) => !(has[list] as string[]).includes(id)).length, 0);

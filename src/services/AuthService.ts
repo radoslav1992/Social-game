@@ -1,12 +1,13 @@
+import { t } from '../i18n';
 import { api } from './api';
 import type { PlayerState } from './types';
 
 const ROUNDS = 600_000;
-const SHORT = 'Use a password with at least 8 characters.';
+const SHORT = t('Use a password with at least 8 characters.');
 
 /** Turns the password into the key the server checks. The password itself never leaves the page. */
 async function stretch(email: string, password: string): Promise<string> {
-  if (!globalThis.crypto?.subtle) throw new Error('Accounts need a secure (https) page.');
+  if (!globalThis.crypto?.subtle) throw new Error(t('Accounts need a secure (https) page.'));
   const text = new TextEncoder();
   const key = await crypto.subtle.importKey('raw', text.encode(password), 'PBKDF2', false, ['deriveBits']);
   const salt = text.encode(`toybox-bastion:${email.trim().toLowerCase()}`);

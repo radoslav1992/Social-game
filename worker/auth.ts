@@ -186,7 +186,7 @@ export async function forgot(ctx: Ctx): Promise<{ sent: true }> {
   const made = await ctx.env.DB.prepare(`INSERT INTO resets (user_id, token_hash, created_at) SELECT id, ?2, ?3 FROM users WHERE email = ?1
     ON CONFLICT (user_id) DO UPDATE SET token_hash = ?2, created_at = ?3 WHERE created_at < ?4`).bind(email, await sha256(token), now, now - RESET_GAP).run();
   // The token rides in the fragment, which browsers never send to a server, so it stays out of logs.
-  if (made.meta.changes) ctx.later(sendReset(ctx.env, email, `${ctx.url.origin}/#reset=${token}`).catch((e) => console.error('reset email', e)));
+  if (made.meta.changes) ctx.later(sendReset(ctx.env, email, `${ctx.home}#reset=${token}`, ctx.lang).catch((e) => console.error('reset email', e)));
   return { sent: true };
 }
 

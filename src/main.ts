@@ -10,6 +10,7 @@ import { daily, dayEnds } from './game/daily';
 import { Engine } from './game/Engine';
 import { MISSIONS, MISSION_PRIZE, STICKERS, STICKER_ORDER, STICKER_PRIZES, FOILS, type StickerId } from './game/goals';
 import { LEVELS, isLevel, isOpen, payAt, type Level } from './game/levels';
+import { FACE, home, t, tn } from './i18n';
 import { AuthService } from './services/AuthService';
 import { SaveService } from './services/SaveService';
 import { PORTAL, portal } from './services/portal';
@@ -50,7 +51,7 @@ async function boot(): Promise<void> {
   const waited = Promise.race([started, new Promise((done) => setTimeout(done, 1500))]);
 
   // The digit sprites are drawn with the display face, so it has to be ready first.
-  await document.fonts.load("900 40px 'Grandstander Variable'", '0123456789').catch(() => []);
+  await document.fonts.load(`900 40px '${FACE}'`, '0123456789').catch(() => []);
   await embedded;
   await loader.step();
 
@@ -138,13 +139,13 @@ async function boot(): Promise<void> {
 
   const usePower = (id: PowerupId): void => {
     if (engine.mode !== 'battle' || engine.paused) return;
-    if (engine.challenge !== null) { toast('Everyone plays the daily challenge without powerups.'); return; }
+    if (engine.challenge !== null) { toast(t('Everyone plays the daily challenge without powerups.')); return; }
     if (session.profile.powerups[id] < 1) {
-      openShop('powerups', `You are out of ${POWERUPS[id].name}. The battle is paused while you shop.`);
+      openShop('powerups', t('You are out of {0}. The battle is paused while you shop.', t(POWERUPS[id].name)));
       return;
     }
     if (id === 'meteor' ? engine.powerups.meteor() : engine.powerups.freeze()) session.usePowerup(id);
-    else { audio.play('deny'); toast(engine.enemies.list.length ? `${POWERUPS[id].name} is still working.` : 'No enemies on the board yet.'); }
+    else { audio.play('deny'); toast(engine.enemies.list.length ? t('{0} is still working.', t(POWERUPS[id].name)) : t('No enemies on the board yet.')); }
   };
   const setSound = (): void => {
     audio.setMuted(muted || portal.quiet);
@@ -157,17 +158,17 @@ async function boot(): Promise<void> {
     setSound();
   };
 
-  const pauseModal = new Modal('Paused');
+  const pauseModal = new Modal(t('Paused'));
   pauseModal.el.style.width = 'min(92vw, 380px)';
-  pauseModal.body.append(html(`<div class="grid gap-3"><p class="card px-3 pt-2.5 pb-2 leading-snug" data-rules hidden></p><button class="btn c-mint" data-a="resume">Resume</button>
-    <button class="btn" data-a="shop">Store</button><button class="btn" data-a="guide">Show me how to play</button><button class="btn" data-a="quit">Save and leave</button></div>`));
+  pauseModal.body.append(html(`<div class="grid gap-3"><p class="card px-3 pt-2.5 pb-2 leading-snug" data-rules hidden></p><button class="btn c-mint" data-a="resume">${t('Resume')}</button>
+    <button class="btn" data-a="shop">${t('Store')}</button><button class="btn" data-a="guide">${t('Show me how to play')}</button><button class="btn" data-a="quit">${t('Save and leave')}</button></div>`));
   const pause = (): void => {
     if (engine.mode !== 'battle' || engine.paused) return;
     engine.paused = true;
     const { name, line } = engine.challenge === null ? LEVELS[engine.level] : engine.twist;
     const rules = $(pauseModal.body, '[data-rules]');
     rules.hidden = engine.challenge === null && engine.level === 1;
-    rules.innerHTML = `<b class="block">${name}</b>${line}`;
+    rules.innerHTML = `<b class="block">${t(name)}</b>${t(line)}`;
     pauseModal.open();
   };
   const resumeIfClear = (): void => {
@@ -215,7 +216,7 @@ async function boot(): Promise<void> {
     unlock: (id) => {
       store.buyHero(id).then((ok) => {
         audio.play(ok ? 'buy' : 'deny');
-        if (!ok) shop.short('that hero');
+        if (!ok) shop.short(true);
       }, (e: Error) => { audio.play('deny'); toast(e.message); });
     },
     shop: () => shop.open(),
@@ -224,7 +225,7 @@ async function boot(): Promise<void> {
     ranking: () => ranking?.open(menu.list),
     goals: () => goals.open(toSpend(session.profile) ? 'workshop' : undefined),
   });
-  const guide = new Guide(engine, towerMenu, () => touch, () => toast('That is all you need. Protect the crystal.'));
+  const guide = new Guide(engine, towerMenu, () => touch, () => toast(t('That is all you need. Protect the crystal.')));
   ui.append(joystick.el, hud.el, towerMenu.el, guide.el, menu.el, notes);
 
   // ---- what they have earned ----
@@ -235,10 +236,10 @@ async function boot(): Promise<void> {
   const noteNews = (): void => {
     const { user, profile: p } = session;
     if (known.user === user.id) {
-      for (const id of p.week.paid.slice(known.week === p.week.n ? known.paid : 0)) news.push({ text: `Mission done: ${MISSIONS[id].text}`, diamonds: MISSION_PRIZE });
+      for (const id of p.week.paid.slice(known.week === p.week.n ? known.paid : 0)) news.push({ text: t('Mission done: {0}', t(MISSIONS[id].text)), diamonds: MISSION_PRIZE });
       for (const id of STICKER_ORDER) {
         const [had, has] = [known.stickers[id] ?? 0, p.stickers[id] ?? 0];
-        if (has > had) news.push({ text: `${FOILS[has - 1]} sticker: ${STICKERS[id].name}`, diamonds: STICKER_PRIZES.slice(had, has).reduce((n, d) => n + d, 0), sticker: id, foil: has });
+        if (has > had) news.push({ text: `${t(`${FOILS[has - 1]} sticker`)}: ${t(STICKERS[id].name)}`, diamonds: STICKER_PRIZES.slice(had, has).reduce((n, d) => n + d, 0), sticker: id, foil: has });
       }
     } else news = [];
     known = { user: user.id, week: p.week.n, paid: p.week.paid.length, stickers: { ...p.stickers } };
@@ -250,10 +251,10 @@ async function boot(): Promise<void> {
     if (!news.length || engine.mode !== 'menu') return;
     const some = news.slice(0, innerHeight < 480 ? 2 : 3);
     const more = news.length - some.length;
-    const t = html(`<ul class="toast card grid gap-2 px-4 py-2.5">${newsList(some)}${more ? `<li class="text-center text-sm">and ${more} more in Goals</li>` : ''}</ul>`);
+    const note = html(`<ul class="toast card grid gap-2 px-4 py-2.5">${newsList(some)}${more ? `<li class="text-center text-sm">${t('and {0} more in Goals', more)}</li>` : ''}</ul>`);
     news = [];
-    notes.replaceChildren(t);
-    setTimeout(() => t.remove(), 4200);
+    notes.replaceChildren(note);
+    setTimeout(() => note.remove(), 4200);
   };
 
   // ---- flow ----
@@ -265,9 +266,9 @@ async function boot(): Promise<void> {
   };
   /** Boss tricks that only a hero can spoil. Each is explained once a visit. */
   const tips: Partial<Record<EnemyKind, string>> = {
-    crab: 'The crab dived under the boards. Towers cannot reach it, but your hero can dig it out.',
-    saucer: 'The saucer is about to jump ahead. Hit it with your hero to stop it.',
-    duck: 'The duck blew a bubble around itself. Your hero can burst it with one hit.',
+    crab: t('The crab dived under the boards. Towers cannot reach it, but your hero can dig it out.'),
+    saucer: t('The saucer is about to jump ahead. Hit it with your hero to stop it.'),
+    duck: t('The duck blew a bubble around itself. Your hero can burst it with one hit.'),
   };
   const enterBattle = (): void => {
     noteUse();
@@ -291,9 +292,9 @@ async function boot(): Promise<void> {
     engine.startBattle(session.profile.hero, session.profile.skin, endless || challenge, day, at, session.profile.workshop);
     enterBattle();
     if (guide.active) return;
-    if (challenge) toast(`${engine.twist.name}. ${engine.twist.line}`);
-    else if (engine.level > 1) toast(`${LEVELS[engine.level].name}. ${LEVELS[engine.level].line}`);
-    else toast(touch ? 'Tap a glowing pad to build. Drag on the left to move.' : 'Click a glowing pad to build. Move with WASD or the arrow keys.');
+    if (challenge) toast(`${t(engine.twist.name)}. ${t(engine.twist.line)}`);
+    else if (engine.level > 1) toast(`${t(LEVELS[engine.level].name)}. ${t(LEVELS[engine.level].line)}`);
+    else toast(t(touch ? 'Tap a glowing pad to build. Drag on the left to move.' : 'Click a glowing pad to build. Move with WASD or the arrow keys.'));
   };
   const resumeBattle = (): void => {
     const saved = savedBattle.for(session.user.id);
@@ -302,7 +303,7 @@ async function boot(): Promise<void> {
     engine.resumeBattle(saved.game, session.profile.hero, session.profile.skin, session.profile.workshop);
     session.resumeBattle(saved.run);
     enterBattle();
-    toast('Here is where you left off. Get ready.');
+    toast(t('Here is where you left off. Get ready.'));
   };
   /** Phones close pages without warning, so this also runs every few seconds. */
   const keepBattle = (): void => {
@@ -321,14 +322,14 @@ async function boot(): Promise<void> {
     tellNews();
   };
 
-  const result = new Modal('Result', '', false);
+  const result = new Modal(t('Result'), '', false);
   result.el.style.width = 'min(92vw, 420px)';
   /** The server decides both of these, and its answer can come after the screen is built. */
   const syncResult = (): void => {
     const paid = result.body.querySelector('[data-earned]');
     if (paid) paid.textContent = String(session.earned);
     const unlocked = result.body.querySelector('[data-unlocked]');
-    if (unlocked) unlocked.textContent = session.profile.endlessUnlocked ? ' Endless Mode is unlocked.' : '';
+    if (unlocked) unlocked.textContent = session.profile.endlessUnlocked ? ` ${t('Endless Mode is unlocked.')}` : '';
     const streak = result.body.querySelector('[data-streak]');
     if (streak) streak.textContent = streakLine(session.profile.streak, engine.challenge);
     const list = result.body.querySelector<HTMLElement>('[data-news]');
@@ -337,7 +338,7 @@ async function boot(): Promise<void> {
     const spare = toSpend(session.profile);
     if (shopAt) {
       shopAt.hidden = !spare;
-      shopAt.innerHTML = `${icon.star}<span class="pt-0.5">Use your ${spare === 1 ? 'star' : `${spare} stars`} in the workshop</span>`;
+      shopAt.innerHTML = `${icon.star}<span class="pt-0.5">${tn(spare, 'Use your star in the workshop', 'Use your {0} stars in the workshop')}</span>`;
     }
   };
   /** Opens the phone's own share sheet, or copies the link where there is none. */
@@ -345,19 +346,19 @@ async function boot(): Promise<void> {
     const wave = engine.waves.cleared;
     const day = engine.challenge;
     const text = day !== null ? `${dailyResult(day, wave, session.profile.streak)}\n`
-      : engine.mode === 'won' ? 'I saved the crystal in Toybox Bastion. Can you?' : `I cleared ${wave} ${wave === 1 ? 'wave' : 'waves'} in Toybox Bastion. Can you beat that?`;
+      : engine.mode === 'won' ? t('I saved the crystal in Toybox Bastion. Can you?') : tn(wave, 'I cleared {0} wave in Toybox Bastion. Can you beat that?', 'I cleared {0} waves in Toybox Bastion. Can you beat that?');
     const query = [...(day === null ? [] : ['daily']), ...(wave ? [`wave=${wave}`] : [])].join('&');
-    const url = `${location.origin}/share${query && `?${query}`}`;
+    const url = `${location.origin}${home}share${query && `?${query}`}`;
     if (navigator.share) { await navigator.share({ text, url }).catch(() => {}); return; } // closing the sheet counts as an error
     const label = $(result.body, '[data-share]');
-    label.textContent = await navigator.clipboard.writeText(`${text}${day === null ? ' ' : ''}${url}`).then(() => 'Link copied', () => 'Could not copy');
+    label.textContent = await navigator.clipboard.writeText(`${text}${day === null ? ' ' : ''}${url}`).then(() => t('Link copied'), () => t('Could not copy'));
   };
   const showResult = (won: boolean): void => {
     savedBattle.clear();
     guide.stop();
     towerMenu.close();
-    $(result.el, '[data-title]').textContent = won ? 'The crystal is safe' : 'The crystal broke';
-    const opened = BOARD_ORDER.map((id) => BOARDS[id]).filter((b) => b.unlock > bestBefore && b.unlock <= engine.waves.cleared).map((b) => b.name);
+    $(result.el, '[data-title]').textContent = t(won ? 'The crystal is safe' : 'The crystal broke');
+    const opened = BOARD_ORDER.map((id) => BOARDS[id]).filter((b) => b.unlock > bestBefore && b.unlock <= engine.waves.cleared).map((b) => t(b.name));
     const { lives } = engine;
     const next = STAR_LIVES[starsFor(lives)];
     const { map, level: at } = engine;
@@ -365,14 +366,14 @@ async function boot(): Promise<void> {
     const fresh = above && !isOpen(starsBefore, map.id, above);
     result.body.innerHTML = `
       ${won ? `<div class="mb-2 text-center">${stars(starsFor(lives), 'size-14', at)}</div>` : ''}
-      <p class="mb-3 leading-snug">${won ? `You cleared all ten waves${at > 1 ? ` on ${LEVELS[at].name}` : ''} with ${lives} ${lives === 1 ? 'life' : 'lives'} left.${next ? ` Keep ${next} for ${next === STAR_LIVES[2] ? 'all three stars' : 'a second star'}.` : ''}${fresh ? ` ${LEVELS[above].name} is now open on this board.` : ''}<span data-unlocked></span>` : engine.challenge === null ? `You held out until wave ${engine.waves.wave}. Try more slowing towers near the bends.` : `You held out until wave ${engine.waves.wave} of today's challenge. Try again as often as you like: your best one counts.<span data-streak></span>`}${opened.length ? ` You opened ${opened.length > 1 ? 'new boards' : 'a new board'}: ${opened.join(' and ')}.` : ''}</p>
+      <p class="mb-3 leading-snug">${won ? `${at > 1 ? tn(lives, 'You cleared all ten waves on {1} with {0} life left.', 'You cleared all ten waves on {1} with {0} lives left.', t(LEVELS[at].name)) : tn(lives, 'You cleared all ten waves with {0} life left.', 'You cleared all ten waves with {0} lives left.')}${next ? ` ${t(next === STAR_LIVES[2] ? 'Keep {0} for all three stars.' : 'Keep {0} for a second star.', next)}` : ''}${fresh ? ` ${t('{0} is now open on this board.', t(LEVELS[above].name))}` : ''}<span data-unlocked></span>` : engine.challenge === null ? t('You held out until wave {0}. Try more slowing towers near the bends.', engine.waves.wave) : `${t('You held out until wave {0} of today’s challenge. Try again as often as you like: your best one counts.', engine.waves.wave)}<span data-streak></span>`}${opened.length ? ` ${t(opened.length > 1 ? 'You opened new boards: {0}.' : 'You opened a new board: {0}.', opened.join(t(' and ')))}` : ''}</p>
       <dl class="mb-4 grid grid-cols-[1fr_auto] items-center gap-y-1 card p-3">
-        <dt>Waves cleared</dt><dd class="text-right font-extrabold">${engine.waves.cleared}</dd>
-        <dt>Diamonds earned</dt><dd class="flex items-center justify-end gap-1 font-extrabold"><i class="size-5">${icon.diamond}</i><span data-earned>${session.earned}</span></dd></dl>
+        <dt>${t('Waves cleared')}</dt><dd class="text-right font-extrabold">${engine.waves.cleared}</dd>
+        <dt>${t('Diamonds earned')}</dt><dd class="flex items-center justify-end gap-1 font-extrabold"><i class="size-5">${icon.diamond}</i><span data-earned>${session.earned}</span></dd></dl>
       <ul class="mb-4 grid gap-2 card p-3" data-news hidden></ul>
-      <div class="grid gap-3"><button class="btn c-sun" data-a="workshop" hidden></button>${won ? `${above ? `<button class="btn c-coral" data-a="harder">Play it on ${LEVELS[above].name}</button>` : ''}<button class="btn c-mint" data-a="endless">Keep going in Endless</button>` : '<button class="btn c-coral" data-a="retry">Try again</button>'}
-        <div class="flex gap-3">${PORTAL ? '' : `<button class="btn c-sun flex-1" data-a="share">${icon.share}<span class="pt-0.5" data-share>Share</span></button>
-        <button class="btn !px-3" data-a="ranking" aria-label="This week's leaderboard">${icon.trophy}</button>`}<button class="btn flex-1 !px-2" data-a="menu">Main menu</button></div></div>`;
+      <div class="grid gap-3"><button class="btn c-sun" data-a="workshop" hidden></button>${won ? `${above ? `<button class="btn c-coral" data-a="harder">${t('Play it on {0}', t(LEVELS[above].name))}</button>` : ''}<button class="btn c-mint" data-a="endless">${t('Keep going in Endless')}</button>` : `<button class="btn c-coral" data-a="retry">${t('Try again')}</button>`}
+        <div class="flex gap-3">${PORTAL ? '' : `<button class="btn c-sun flex-1" data-a="share">${icon.share}<span class="pt-0.5" data-share>${t('Share')}</span></button>
+        <button class="btn !px-3" data-a="ranking" aria-label="${t('This week’s leaderboard')}">${icon.trophy}</button>`}<button class="btn flex-1 !px-2" data-a="menu">${t('Main menu')}</button></div></div>`;
     bestBefore = Math.max(bestBefore, engine.waves.cleared);
     noteNews();
     syncResult();
@@ -402,11 +403,11 @@ async function boot(): Promise<void> {
   engine.events.on('waveStart', (wave, boss) => {
     audio.play('wave');
     if (engine.towers.music) audio.play('tune');
-    banner(boss ? 'Boss wave' : `Wave ${wave}`, boss ? 'var(--color-coral)' : 'var(--color-sun)');
+    banner(boss ? t('Boss wave') : t('Wave {0}', wave), boss ? 'var(--color-coral)' : 'var(--color-sun)');
   });
   engine.events.on('built', noteUse);
   engine.events.on('waveCleared', (wave) => session.waveCleared(wave));
-  engine.events.on('bossDown', () => { session.bossDown(); toast(`Boss down. +${payAt(BOARDS[engine.map.id].pay, engine.level).boss} diamonds`); });
+  engine.events.on('bossDown', () => { session.bossDown(); toast(t('Boss down. +{0} diamonds', payAt(BOARDS[engine.map.id].pay, engine.level).boss)); });
   engine.events.on('trick', (kind) => {
     if (tips[kind]) toast(tips[kind]);
     delete tips[kind];
@@ -486,21 +487,21 @@ async function boot(): Promise<void> {
   const openLink = (): void => {
     const reset = /^#reset=([0-9a-f]{64})$/.exec(location.hash);
     if (reset) {
-      history.replaceState(null, '', '/');
+      history.replaceState(null, '', home);
       account?.openReset(reset[1]);
     }
     const paid = new URLSearchParams(location.search).get('box');
     if (paid || location.hash === '#boxes') { // back from Stripe, with or without having paid
-      history.replaceState(null, '', '/');
+      history.replaceState(null, '', home);
       void started.then(() => { if (paid) void shop.opened(paid); else shop.open('boxes'); });
     }
     addEventListener('pageshow', () => shop.back());
     if (location.hash === '#withdraw') { // from the page about refunds
-      history.replaceState(null, '', '/');
+      history.replaceState(null, '', home);
       void started.then(() => withdrawal?.open());
     }
     if (location.hash === '#daily') { // from a shared result
-      history.replaceState(null, '', '/');
+      history.replaceState(null, '', home);
       menu.showDaily();
     }
   };
@@ -510,12 +511,12 @@ async function boot(): Promise<void> {
   await loader.finish();
   portal.loaded();
   if (!PORTAL) openLink();
-  void started.then((online) => { if (!online) toast('The server could not be reached. You can play, but progress will not be saved.'); });
+  void started.then((online) => { if (!online) toast(t('The server could not be reached. You can play, but progress will not be saved.')); });
   if (import.meta.env.DEV) Object.assign(window, { game: engine, session });
 }
 
 boot().catch((err: unknown) => {
   console.error(err);
   document.querySelector('#loader')?.remove();
-  $(document, '#ui').append(html('<p class="panel absolute inset-x-4 top-1/3 mx-auto max-w-md p-5 text-center text-lg font-extrabold">Toybox Bastion needs WebGL 2. Turn on hardware acceleration or try another browser.</p>'));
+  $(document, '#ui').append(html(`<p class="panel absolute inset-x-4 top-1/3 mx-auto max-w-md p-5 text-center text-lg font-extrabold">${t('Toybox Bastion needs WebGL 2. Turn on hardware acceleration or try another browser.')}</p>`));
 });
